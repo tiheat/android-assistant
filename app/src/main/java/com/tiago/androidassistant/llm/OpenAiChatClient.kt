@@ -1,0 +1,201 @@
+package com.tiago.androidassistant.llm
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.job
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+
+/**
+ * Cliente OpenAI-compatible: `POST {baseUrl}/v1/chat/completions` com
+ * `stream: true` e leitura de SSE (`data: {...}` até `data: [DONE]`).
+ */
+class OpenAiChatClient(
+    private val httpClient: OkHttpClient = defaultHttpClient(),
+) : ChatClient {
+
+    override fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk> = flow {
+        val url = chatCompletionsUrl(config.baseUrl)
+            ?: throw LlmException.Protocol("URL base inválida: \"${config.baseUrl}\"")
+        if (config.model.isBlank()) {
+            throw LlmException.Protocol("Modelo não configurado")
+        }
+
+        val request = buildRequest(url, config, messages)
+        val call = httpClient.newCall(request)
+        // Cancela a chamada HTTP assim que a coroutine coletora for cancelada,
+        // desbloqueando leituras pendentes no socket.
+        val cancellationHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
+        }
+        try {
+            val response = try {
+                call.execute()
+            } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                throw mapIOException(e)
+            }
+            response.use { resp ->
+                if (!resp.isSuccessful) {
+                    val body = try {
+                        resp.body?.string().orEmpty()
+                    } catch (e: IOException) {
+                        currentCoroutineContext().ensureActive()
+                        ""
+                    }
+                    throw LlmException.Http(resp.code, body.trim().take(MAX_ERROR_BODY_CHARS))
+                }
+                val body = resp.body ?: throw LlmException.Protocol("Resposta sem corpo")
+                val source = body.source()
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val line = try {
+                        source.readUtf8Line()
+                    } catch (e: IOException) {
+                        currentCoroutineContext().ensureActive()
+                        throw mapIOException(e)
+                    } ?: break
+                    val data = extractSseData(line) ?: continue
+                    if (data == DONE_MARKER) break
+                    val chunk = parseChunk(data)
+                    if (chunk != null) emit(chunk)
+                }
+            }
+        } finally {
+            cancellationHandle.dispose()
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun buildRequest(url: String, config: LlmConfig, messages: List<ChatMessage>): Request {
+        val payloadMessages = buildList {
+            val systemPrompt = config.systemPrompt?.trim().orEmpty()
+            if (systemPrompt.isNotEmpty()) {
+                add(RequestMessage(role = "system", content = systemPrompt))
+            }
+            messages.forEach { add(RequestMessage(role = it.role, content = it.content)) }
+        }
+        val requestBody = ChatRequest(
+            model = config.model.trim(),
+            messages = payloadMessages,
+            stream = true,
+        )
+        val jsonBody = json.encodeToString(ChatRequest.serializer(), requestBody)
+            .toRequestBody(JSON_MEDIA_TYPE)
+
+        return Request.Builder()
+            .url(url)
+            .post(jsonBody)
+            .header("Accept", "text/event-stream")
+            .apply {
+                val apiKey = config.apiKey?.trim().orEmpty()
+                if (apiKey.isNotEmpty()) {
+                    header("Authorization", "Bearer $apiKey")
+                }
+            }
+            .build()
+    }
+
+    private fun parseChunk(data: String): ChatChunk? {
+        val parsed = try {
+            json.decodeFromString(StreamResponse.serializer(), data)
+        } catch (e: SerializationException) {
+            throw LlmException.Protocol("Evento SSE inválido: ${data.take(120)}", e)
+        }
+        val content = parsed.choices.firstOrNull()?.delta?.content
+        return if (content.isNullOrEmpty()) null else ChatChunk(delta = content)
+    }
+
+    private fun mapIOException(e: IOException): LlmException = when (e) {
+        is SocketTimeoutException, is InterruptedIOException -> LlmException.Timeout(e)
+        else -> LlmException.Network(e)
+    }
+
+    @Serializable
+    private data class RequestMessage(val role: String, val content: String)
+
+    @Serializable
+    private data class ChatRequest(
+        val model: String,
+        val messages: List<RequestMessage>,
+        val stream: Boolean,
+    )
+
+    @Serializable
+    private data class StreamResponse(
+        val choices: List<StreamChoice> = emptyList(),
+    )
+
+    @Serializable
+    private data class StreamChoice(
+        val delta: Delta? = null,
+    )
+
+    @Serializable
+    private data class Delta(
+        val content: String? = null,
+    )
+
+    companion object {
+        private const val DONE_MARKER = "[DONE]"
+        private const val MAX_ERROR_BODY_CHARS = 500
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        private val json = Json {
+            ignoreUnknownKeys = true
+            explicitNulls = false
+            encodeDefaults = true
+        }
+
+        /** Cliente padrão com timeouts para uso no app. */
+        fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+
+        /**
+         * Monta a URL de `/v1/chat/completions` a partir de [baseUrl].
+         *
+         * Remove espaços e barras finais; se a base já terminar em `/v1`, não
+         * duplica o segmento. Retorna null se a URL não for http(s) válida.
+         */
+        fun chatCompletionsUrl(baseUrl: String): String? {
+            val normalized = baseUrl.trim().trimEnd('/')
+            if (normalized.isEmpty()) return null
+            val parsed = normalized.toHttpUrlOrNull() ?: return null
+            if (parsed.scheme != "http" && parsed.scheme != "https") return null
+            return if (normalized.endsWith("/v1")) {
+                "$normalized/chat/completions"
+            } else {
+                "$normalized/v1/chat/completions"
+            }
+        }
+
+        /**
+         * Extrai o payload de uma linha SSE. Retorna null para linhas vazias,
+         * comentários (`:`) e outros campos SSE (`event:`, `id:`, `retry:`).
+         */
+        internal fun extractSseData(line: String): String? {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith(":")) return null
+            if (!trimmed.startsWith("data:")) return null
+            val data = trimmed.removePrefix("data:").trim()
+            return data.ifEmpty { null }
+        }
+    }
+}
