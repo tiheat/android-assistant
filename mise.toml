@@ -1,0 +1,11 @@
+[tools]
+java = "17"
+gradle = "8.14.3"
+
+[tasks.build]
+description = "Compila o APK de debug"
+run = "./gradlew assembleDebug"
+
+[tasks.clean]
+description = "Limpa artefatos de build"
+run = "./gradlew clean"

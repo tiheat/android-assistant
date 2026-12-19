@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Assistente</string>
+    <string name="assistant_title">Assistente</string>
+    <string name="assistant_status_label">Status</string>
+    <string name="assistant_status_paused">Em pausa</string>
+    <string name="assistant_status_hint">A escuta contínua ainda não foi implementada.</string>
+    <string name="settings_title">Configurações</string>
+    <string name="settings_placeholder">Nenhuma configuração disponível nesta versão.</string>
+    <string name="action_open_settings">Abrir configurações</string>
+    <string name="action_back">Voltar</string>
+</resources>
