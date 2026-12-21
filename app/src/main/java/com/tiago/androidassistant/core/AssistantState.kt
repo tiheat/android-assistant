@@ -80,6 +80,8 @@ data class AssistantConfig(
     val maxCaptureMs: Long = 25_000,
     /** Teto de Thinking + Speaking (LLM travado, TTS sem fim): volta a escutar com aviso. */
     val replyTimeoutMs: Long = 120_000,
+    /** Renovação do wake lock da sessão (o lock Android tem teto de segurança de 10 min). */
+    val wakeLockRefreshMs: Long = 5 * 60_000,
     /** Espera depois do fim do TTS antes de reabrir o microfone (cauda do alto-falante). */
     val reopenMicDelayMs: Long = 300,
 )

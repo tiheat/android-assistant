@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -62,6 +63,8 @@ import com.tiago.androidassistant.core.MessageStatus
 import com.tiago.androidassistant.core.isSessionActive
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.service.AssistantService
+import com.tiago.androidassistant.ui.settings.BatteryOptimization
+import com.tiago.androidassistant.ui.settings.rememberIgnoringBatteryOptimizations
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,17 +76,37 @@ fun AssistantScreen(
     val context = LocalContext.current
     val ui by viewModel.uiState.collectAsState()
 
+    // Pedido de permissão em curso foi para ligar o modo sempre ouvindo (não só a escuta).
+    var pendingAlways by rememberSaveable { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
         // POST_NOTIFICATIONS é opcional (só esconde a notificação); o microfone não.
-        if (AudioCapture.hasRecordPermission(context)) viewModel.startListening() else viewModel.onMicPermissionDenied()
+        when {
+            !AudioCapture.hasRecordPermission(context) -> viewModel.onMicPermissionDenied()
+            pendingAlways -> viewModel.setAlwaysListening(true)
+            else -> viewModel.startListening()
+        }
+        pendingAlways = false
     }
 
-    fun startListening() {
+    fun withPermissions(always: Boolean, action: () -> Unit) {
         val missing = AssistantService.missingPermissions(context)
-        if (missing.isEmpty()) viewModel.startListening() else permissions.launch(missing.toTypedArray())
+        if (missing.isEmpty()) {
+            action()
+        } else {
+            pendingAlways = always
+            permissions.launch(missing.toTypedArray())
+        }
     }
+
+    fun startListening() = withPermissions(always = false) { viewModel.startListening() }
+
+    fun setAlwaysListening(enabled: Boolean) {
+        if (enabled) withPermissions(always = true) { viewModel.setAlwaysListening(true) } else viewModel.setAlwaysListening(false)
+    }
+
+    val ignoringBattery = rememberIgnoringBatteryOptimizations()
 
     fun openAppSettings() {
         context.startActivity(
@@ -124,6 +147,20 @@ fun AssistantScreen(
                 onRetry = ::startListening,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
+
+            AlwaysListeningRow(
+                enabled = ui.alwaysListening,
+                onChange = ::setAlwaysListening,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+
+            if (ui.alwaysListening && !ignoringBattery) {
+                Banner(
+                    text = stringResource(R.string.assistant_battery_warning),
+                    action = stringResource(R.string.assistant_battery_allow),
+                    onAction = { BatteryOptimization.requestExemption(context) },
+                )
+            }
 
             if (ui.configured == false) {
                 Banner(
@@ -325,6 +362,27 @@ internal fun MessageBubble(message: ConversationMessage) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun AlwaysListeningRow(enabled: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.assistant_always_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(if (enabled) R.string.assistant_always_on else R.string.assistant_always_off),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = enabled, onCheckedChange = onChange)
     }
 }
 

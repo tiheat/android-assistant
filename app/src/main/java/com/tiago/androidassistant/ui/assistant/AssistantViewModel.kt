@@ -11,6 +11,7 @@ import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ConversationMessage
 import com.tiago.androidassistant.data.AppSettings
+import com.tiago.androidassistant.data.ListeningPreference
 import com.tiago.androidassistant.service.AssistantService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class AssistantUiState(
     val status: AssistantState = AssistantState.Stopped,
@@ -30,6 +32,8 @@ data class AssistantUiState(
     val configured: Boolean? = null,
     /** RECORD_AUDIO negada: a tela oferece abrir os ajustes do app. */
     val micPermissionDenied: Boolean = false,
+    /** Modo "sempre ouvindo" (persistido; restaurado no boot/atualização). */
+    val alwaysListening: Boolean = false,
 )
 
 /** Liga/desliga o foreground service de escuta (abstraído para não segurar Context na VM). */
@@ -54,6 +58,7 @@ class AssistantViewModel(
     private val controller: AssistantController,
     settings: Flow<AppSettings>,
     private val service: ListeningService,
+    private val preference: ListeningPreference,
 ) : ViewModel() {
 
     private val local = MutableStateFlow(LocalUi())
@@ -63,14 +68,15 @@ class AssistantViewModel(
         controller.messages,
         controller.notice,
         settings.map<AppSettings, Boolean?> { it.isConfigured }.catch { emit(false) },
-        local,
-    ) { status, messages, notice, configured, ui ->
+        combine(local, preference.alwaysListening.catch { emit(false) }, ::Pair),
+    ) { status, messages, notice, configured, (ui, always) ->
         AssistantUiState(
             status = status,
             messages = messages,
             notice = ui.startError ?: notice,
             configured = configured,
             micPermissionDenied = ui.micDenied,
+            alwaysListening = always,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState())
 
@@ -96,7 +102,19 @@ class AssistantViewModel(
         local.value = LocalUi(startError = service.start())
     }
 
-    fun stopListening() = service.stop()
+    /** Parar escuta: desliga também o modo sempre ouvindo (senão voltaria no boot). */
+    fun stopListening() {
+        viewModelScope.launch { preference.setAlwaysListening(false) }
+        service.stop()
+    }
+
+    /** Liga/desliga o modo sempre ouvindo; ligar já inicia a escuta (com RECORD_AUDIO concedida). */
+    fun setAlwaysListening(enabled: Boolean) {
+        viewModelScope.launch {
+            preference.setAlwaysListening(enabled)
+            if (enabled) startListening() else service.stop()
+        }
+    }
 
     fun cancelTurn() = controller.cancelTurn()
 
@@ -124,6 +142,7 @@ class AssistantViewModel(
                     controller = container.assistantController,
                     settings = container.settingsRepository.settings,
                     service = AndroidListeningService(app.applicationContext),
+                    preference = container.settingsRepository,
                 )
             }
         }

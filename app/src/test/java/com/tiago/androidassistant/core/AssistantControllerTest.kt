@@ -253,18 +253,42 @@ class AssistantControllerTest {
         var loadGate: CompletableDeferred<Unit>? = null
         var loadProgress: Float? = 0.5f
         var loads = 0
+        var wakeLoads = 0
+        var vadLoads = 0
+        var recognizerLoads = 0
+        var recognizerGate: CompletableDeferred<Unit>? = null
         var sessionEnds = 0
         val cues = FakeCues()
         val wakeLock = FakeWakeLock()
 
         val controller = AssistantController(
             scope = scope.backgroundScope,
-            engineLoader = VoiceEngineLoader { onProgress ->
-                loads++
-                onProgress(loadProgress)
-                loadGate?.await()
-                loadFailure?.let { throw it }
-                VoiceEngines(wake, VoiceActivityDetector(vadEngine), recognizer)
+            engineLoader = object : VoiceEngineLoader {
+                override suspend fun ensureModels(onProgress: (Float?) -> Unit) {
+                    loads++
+                    onProgress(loadProgress)
+                    loadGate?.await()
+                    loadFailure?.let { throw it }
+                }
+
+                override suspend fun loadWake(): WakeWordDetector {
+                    wakeLoads++
+                    wake.closed = false
+                    return wake
+                }
+
+                override suspend fun loadVad(): VoiceActivityDetector {
+                    vadLoads++
+                    vadEngine.closed = false
+                    return VoiceActivityDetector(vadEngine)
+                }
+
+                override suspend fun loadRecognizer(): SpeechRecognizer {
+                    recognizerLoads++
+                    recognizerGate?.await()
+                    recognizer.closed = false
+                    return recognizer
+                }
             },
             microphone = mic,
             chatClient = chat,
@@ -334,7 +358,10 @@ class AssistantControllerTest {
         assertTrue(h.mic.isOpen)
         assertEquals(2, h.mic.starts)
         assertFalse(h.focus.held)
-        assertFalse(h.wakeLock.held)
+        assertTrue("escuta contínua segura a CPU também em Listening", h.wakeLock.held)
+        assertTrue("Whisper solto depois do turno", h.recognizer.closed)
+        assertTrue("VAD solto depois do turno", h.vadEngine.closed)
+        assertFalse("KWS residente", h.wake.closed)
         assertNull(h.controller.notice.value)
         assertEquals(0, h.cues.errors)
 
@@ -558,7 +585,8 @@ class AssistantControllerTest {
         runCurrent()
         assertEquals(AssistantState.Stopped, h.state)
         assertFalse(h.mic.isOpen)
-        assertTrue(h.recognizer.closed)
+        assertTrue(h.wake.closed)
+        assertEquals("Whisper nem carregou só escutando", 0, h.recognizerLoads)
         assertEquals(1, h.sessionEnds)
     }
 
@@ -746,7 +774,7 @@ class AssistantControllerTest {
         h.chat.reply = { flow { awaitCancellation() } }
         h.start()
         runCurrent()
-        assertFalse("escutando não segura a CPU", h.wakeLock.held)
+        assertTrue("escutando segura a CPU (tela apagada)", h.wakeLock.held)
 
         h.speakCommand()
         runCurrent()
@@ -754,8 +782,8 @@ class AssistantControllerTest {
         assertTrue(h.wakeLock.held)
         h.controller.cancelTurn()
         runCurrent()
-        assertFalse(h.wakeLock.held)
         backToListening(h)
+        assertTrue("cancelar a interação não solta a escuta", h.wakeLock.held)
 
         h.speakCommand()
         runCurrent()
@@ -848,7 +876,7 @@ class AssistantControllerTest {
         // O texto tinha chegado inteiro: fica como resposta.
         assertEquals(MessageStatus.DONE, h.controller.messages.value.last().status)
         backToListening(h)
-        assertFalse(h.wakeLock.held)
+        assertTrue(h.wakeLock.held)
     }
 
     @Test
@@ -890,7 +918,7 @@ class AssistantControllerTest {
         assertEquals(AssistantController.NOTICE_FOCUS_DENIED, h.controller.notice.value)
         assertEquals(0, h.cues.errors)
         backToListening(h)
-        assertFalse(h.wakeLock.held)
+        assertTrue(h.wakeLock.held)
     }
 
     @Test
@@ -1076,6 +1104,134 @@ class AssistantControllerTest {
         runCurrent()
         assertEquals(AssistantController.NOTICE_NO_SPEECH, h.controller.notice.value)
         assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    // ------------------------------------------------------------ fase 2: motores por etapa, wake lock
+
+    @Test
+    fun `KWS residente e Whisper e VAD por turno`() = runTest {
+        val h = Harness(this)
+        h.synth.autoFinish = true
+        h.start()
+        runCurrent()
+        assertEquals(1, h.wakeLoads)
+        assertEquals(0, h.recognizerLoads)
+        assertEquals(0, h.vadLoads)
+
+        repeat(2) {
+            h.speakCommand()
+            runCurrent()
+            backToListening(h)
+            assertTrue("Whisper fechado depois do turno", h.recognizer.closed)
+            assertTrue("VAD fechado depois do turno", h.vadEngine.closed)
+        }
+        assertEquals("KWS carregado uma vez só", 1, h.wakeLoads)
+        assertEquals(2, h.recognizerLoads)
+        assertEquals(2, h.vadLoads)
+        assertFalse(h.wake.closed)
+    }
+
+    @Test
+    fun `invocacao one-shot nao carrega o KWS`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.synth.autoFinish = true
+        h.invoke()
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        assertEquals(AssistantState.Stopped, h.state)
+        assertEquals(0, h.wakeLoads)
+        assertEquals(1, h.recognizerLoads)
+    }
+
+    @Test
+    fun `iniciar escuta durante a invocacao carrega o KWS depois do turno`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.synth.autoFinish = true
+        h.invoke()
+        runCurrent()
+        h.start()
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        backToListening(h)
+        assertEquals(1, h.wakeLoads)
+    }
+
+    @Test
+    fun `Whisper mais lento que a captura - transcreve quando carregar`() = runTest {
+        val h = Harness(this)
+        h.recognizerGate = CompletableDeferred()
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Transcribing, h.state)
+        assertFalse("mic solto enquanto espera o Whisper", h.mic.isOpen)
+        h.recognizerGate!!.complete(Unit)
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+    }
+
+    @Test
+    fun `cancelar a captura com o Whisper ainda carregando nao trava`() = runTest {
+        val h = Harness(this)
+        h.recognizerGate = CompletableDeferred()
+        h.start()
+        runCurrent()
+        h.mic.emit(WAKE)
+        runCurrent()
+        assertTrue(h.state is AssistantState.Capturing)
+        h.controller.cancelTurn()
+        runCurrent()
+        backToListening(h)
+        assertTrue(h.vadEngine.closed)
+        assertEquals(0, h.recognizer.inputs.size)
+    }
+
+    @Test
+    fun `falha ao carregar o Whisper avisa e volta a escutar`() = runTest {
+        val h = Harness(this)
+        val failing = object : VoiceEngineLoader {
+            override suspend fun ensureModels(onProgress: (Float?) -> Unit) = Unit
+            override suspend fun loadWake(): WakeWordDetector = h.wake
+            override suspend fun loadVad() = VoiceActivityDetector(h.vadEngine)
+            override suspend fun loadRecognizer(): SpeechRecognizer = throw ModelLoadException("Falha ao carregar Whisper: x")
+        }
+        val c = AssistantController(
+            scope = backgroundScope, engineLoader = failing, microphone = h.mic, chatClient = h.chat,
+            synthesizer = h.synth, settings = { h.settings }, cues = h.cues, wakeLock = h.wakeLock,
+        )
+        c.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals("Falha ao carregar Whisper: x", c.notice.value)
+        assertEquals(1, h.cues.errors)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertEquals(AssistantState.Listening, c.state.value)
+    }
+
+    @Test
+    fun `wake lock da escuta e renovado antes do teto`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        val first = h.wakeLock.acquires
+        advanceTimeBy(AssistantConfig().wakeLockRefreshMs * 3 + 1)
+        runCurrent()
+        assertEquals(first + 3, h.wakeLock.acquires)
+        assertTrue(h.wakeLock.held)
+        h.controller.stop()
+        runCurrent()
+        assertFalse(h.wakeLock.held)
+        val afterStop = h.wakeLock.acquires
+        advanceTimeBy(AssistantConfig().wakeLockRefreshMs * 2)
+        runCurrent()
+        assertEquals("parou de renovar", afterStop, h.wakeLock.acquires)
     }
 
     private companion object {

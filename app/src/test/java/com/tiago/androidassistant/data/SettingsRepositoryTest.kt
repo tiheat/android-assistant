@@ -138,4 +138,38 @@ class SettingsRepositoryTest {
         assertNull(SettingsValidator.validateModel("gpt-test"))
         assertEquals(SettingsFieldError.REQUIRED, SettingsValidator.validateModel("  "))
     }
+
+    @Test
+    fun `escuta sempre ligada persiste sem mexer nas configuracoes do LLM`() = runBlocking {
+        val file = File(tempFolder.root, "always.preferences_pb")
+        val (_, repository) = newRepository(file)
+        repository.save(baseUrl = "http://llm:4000", model = "m", systemPrompt = "sp", apiKey = "segredo")
+        assertFalse("desligado por padrão", repository.isAlwaysListening())
+
+        repository.setAlwaysListening(true)
+        assertTrue(repository.isAlwaysListening())
+        val after = repository.read()
+        assertEquals("http://llm:4000", after.baseUrl)
+        assertEquals("segredo", after.apiKey)
+
+        // Salvar o LLM depois não desliga o modo.
+        repository.save(baseUrl = "http://outro:4000", model = "m2", systemPrompt = "")
+        assertTrue(repository.isAlwaysListening())
+        repository.setAlwaysListening(false)
+        assertFalse(repository.isAlwaysListening())
+    }
+
+    @Test
+    fun `escuta sempre ligada sobrevive a um novo processo`() = runBlocking {
+        val file = File(tempFolder.root, "restart.preferences_pb")
+        val first = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val repo1 = SettingsRepository(PreferenceDataStoreFactory.create(scope = first, produceFile = { file }), FakeSecretStore())
+        repo1.setAlwaysListening(true)
+        first.cancel() // "processo" morto
+
+        val second = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val repo2 = SettingsRepository(PreferenceDataStoreFactory.create(scope = second, produceFile = { file }), FakeSecretStore())
+        assertTrue("restaurado do disco", repo2.isAlwaysListening())
+        second.cancel()
+    }
 }

@@ -205,6 +205,8 @@ fun SettingsScreen(
         ) {
             AssistantRoleSection()
 
+            AlwaysListeningSection()
+
             OutlinedTextField(
                 value = baseUrl,
                 onValueChange = {

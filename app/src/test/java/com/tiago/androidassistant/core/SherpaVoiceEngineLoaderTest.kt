@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -70,13 +71,11 @@ class SherpaVoiceEngineLoaderTest {
     private val wake = ClosableWake()
     private val vad = ClosableVad()
     private val recognizer = ClosableRecognizer()
-    private val engines = VoiceEngines(wake, VoiceActivityDetector(vad), recognizer)
-    private val allClosed get() = wake.closed && vad.closed && recognizer.closed
 
     private fun file(path: String) = ModelFile(path, "http://nao.usar/$path", 3, "00")
 
     /** Stores com modelos minúsculos já "baixados" (só existência + tamanho contam). */
-    private fun loader(factory: () -> VoiceEngines): SherpaVoiceEngineLoader {
+    private fun loader(recognizerFactory: () -> SpeechRecognizer = { recognizer }): SherpaVoiceEngineLoader {
         val dir = tmp.newFolder("models")
         val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
         val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
@@ -88,37 +87,56 @@ class SherpaVoiceEngineLoaderTest {
             keywordsFile = { File(dir, "keywords.txt") },
             kwsBytes = kws.totalBytes,
             sttBytes = stt.totalBytes,
-            engineFactory = { _, _ -> factory() },
+            wakeFactory = { wake },
+            vadFactory = { VoiceActivityDetector(vad) },
+            recognizerFactory = { recognizerFactory() },
         )
     }
 
     @Test
-    fun `carrega e devolve os motores abertos`() = runBlocking {
-        val result = loader { engines }.load { }
-        assertSame(engines, result)
-        assertFalse(wake.closed || vad.closed || recognizer.closed)
+    fun `carrega cada motor por etapa sem baixar nada`() = runBlocking {
+        val l = loader()
+        var progress: Float? = -1f
+        l.ensureModels { progress = it }
+        assertNull("nada a baixar: só sinaliza carga", progress)
+        assertSame(wake, l.loadWake())
+        assertSame(recognizer, l.loadRecognizer())
+        l.loadVad().close()
+        assertTrue(vad.closed)
+        assertFalse(wake.closed || recognizer.closed)
     }
 
     @Test
-    fun `cancelar durante a criacao fecha os motores criados`() = runBlocking {
+    fun `falha nativa vira ModelLoadException`() = runBlocking {
+        val l = loader { throw UnsatisfiedLinkError("libsherpa") }
+        try {
+            l.loadRecognizer()
+            fail("esperava ModelLoadException")
+        } catch (e: ModelLoadException) {
+            assertTrue(e.message!!.contains("Whisper"))
+        }
+    }
+
+    @Test
+    fun `cancelar durante a criacao do Whisper fecha o que foi criado`() = runBlocking {
         val creating = CountDownLatch(1)
         val proceed = CountDownLatch(1)
         val l = loader {
             creating.countDown()
             proceed.await(5, TimeUnit.SECONDS) // criação nativa: não interrompível
-            engines
+            recognizer
         }
         // Como em produção: o controlador roda num dispatcher próprio (1 thread), diferente
         // do dispatcher do loader — a volta do withContext é uma retomada cancelável.
-        val load = async(Dispatchers.Default.limitedParallelism(1)) { l.load { } }
+        val load = async(Dispatchers.Default.limitedParallelism(1)) { l.loadRecognizer() }
         assertTrue(creating.await(5, TimeUnit.SECONDS))
-        load.cancel() // o usuário tocou Parar durante "Carregando"
+        load.cancel() // a interação foi cancelada enquanto o Whisper carregava
         proceed.countDown()
         try {
             load.await()
             fail("load deveria ter sido cancelado")
         } catch (_: CancellationException) {
         }
-        assertTrue("motores vazaram: wake=${wake.closed} vad=${vad.closed} stt=${recognizer.closed}", allClosed)
+        assertTrue("Whisper vazou", recognizer.closed)
     }
 }

@@ -1,6 +1,7 @@
 package com.tiago.androidassistant.core
 
 import com.tiago.androidassistant.audio.stt.STT_SAMPLE_RATE
+import com.tiago.androidassistant.audio.stt.SpeechRecognizer
 import com.tiago.androidassistant.audio.tts.SpeechSynthesizer
 import com.tiago.androidassistant.audio.tts.StreamingTts
 import com.tiago.androidassistant.audio.tts.TtsEvent
@@ -19,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -122,6 +124,9 @@ class AssistantController(
     private var session: Job? = null
     private var turn: Job? = null
     private var micOpen = false
+
+    /** KWS residente da sessão contínua (só no dispatcher de [scope]). */
+    private var wake: WakeWordDetector? = null
     private var nextMessageId = 1L
 
     /** Sessão aberta por [invoke]: termina sozinha depois de UMA interação. */
@@ -265,14 +270,16 @@ class AssistantController(
     // ---------------------------------------------------------------- sessão
 
     private suspend fun runSession() {
-        var engines: VoiceEngines? = null
         val audio = Channel<FloatArray>(AUDIO_BUFFER_CHUNKS, BufferOverflow.DROP_OLDEST)
         try {
             _state.value = AssistantState.Preparing(null)
-            // Invocação: o microfone abre já, e o que for dito durante a carga dos motores
-            // (~3 s) fica no buffer para o VAD. Se precisar baixar modelos, fecha.
+            // Sessão inteira, inclusive Listening: a escuta contínua precisa seguir com a tela
+            // apagada. Renovado em [AssistantConfig.wakeLockRefreshMs] (o lock tem teto).
+            wakeLock.acquire()
+            // Invocação: o microfone abre já, e o que for dito durante o preparo fica no
+            // buffer para o VAD. Se precisar baixar modelos, fecha.
             if (invokePending) openMic(audio)
-            engines = engineLoader.load { progress ->
+            engineLoader.ensureModels { progress ->
                 _state.value = AssistantState.Preparing(progress)
                 if (progress != null) closeMic(audio)
             }
@@ -281,8 +288,15 @@ class AssistantController(
                     val message = microphone.failures.first()
                     throw MicrophoneException("Microfone: $message")
                 }
-                listenLoop(engines, audio)
+                val keepAwake = launch {
+                    while (true) {
+                        delay(config.wakeLockRefreshMs)
+                        wakeLock.acquire()
+                    }
+                }
+                listenLoop(audio)
                 failures.cancel() // sessão one-shot terminou
+                keepAwake.cancel()
             }
             _state.value = AssistantState.Stopped
         } catch (e: CancellationException) {
@@ -295,22 +309,35 @@ class AssistantController(
             closeMic(audio)
             audioFocus.release()
             wakeLock.release()
-            engines?.close()
+            wake?.close()
+            wake = null
         }
     }
 
-    private suspend fun CoroutineScope.listenLoop(engines: VoiceEngines, audio: Channel<FloatArray>) {
+    private suspend fun CoroutineScope.listenLoop(audio: Channel<FloatArray>) {
         while (true) {
-            openMic(audio)
-            _state.value = AssistantState.Listening
-            val trigger = awaitTrigger(engines.wake, audio)
-            val job = launch { runInteraction(trigger, engines, audio) }
+            val trigger = if (invokePending) {
+                // Invocação: direto para a captura, sem precisar do KWS.
+                requests.tryReceive()
+                invokePending = false
+                openMic(audio)
+                Trigger.Invoke
+            } else {
+                // KWS sob demanda (uma sessão one-shot não o carrega) e residente depois.
+                val detector = wake ?: run {
+                    _state.value = AssistantState.Preparing(null)
+                    engineLoader.loadWake().also { wake = it }
+                }
+                openMic(audio)
+                _state.value = AssistantState.Listening
+                awaitTrigger(detector, audio)
+            }
+            val job = launch { runInteraction(trigger, audio) }
             turn = job
             job.join()
             turn = null
             closeMic(audio)
             audioFocus.release()
-            wakeLock.release()
             if (oneShot && !invokePending) return // invocação atendida: solta tudo
             delay(config.reopenMicDelayMs)
         }
@@ -345,13 +372,11 @@ class AssistantController(
         }
     }
 
-    private suspend fun runInteraction(trigger: Trigger, engines: VoiceEngines, audio: Channel<FloatArray>) {
+    private suspend fun runInteraction(trigger: Trigger, audio: Channel<FloatArray>) {
         // Sem foco (ex.: ligação em curso) não toca bipe, tom nem fala: responde só na tela.
         var focused = false
         try {
             _notice.value = null
-            // Do wake até voltar a escutar: com o microfone fechado nada mais segura a CPU.
-            wakeLock.acquire()
             focused = audioFocus.acquire(onLost = ::cancelTurn)
             if (!focused) log("Foco de áudio recusado", null)
             val text = when (trigger) {
@@ -362,21 +387,7 @@ class AssistantController(
                 is Trigger.Wake, Trigger.Invoke -> {
                     if (trigger is Trigger.Wake) log("Wake word: ${trigger.detection.keyword}", null)
                     else log("Invocação do sistema", null)
-                    if (focused) cues.onWake()
-                    _state.value = AssistantState.Capturing()
-                    val utterance = captureCommand(engines.vad, audio, fromBacklog = trigger == Trigger.Invoke)
-                    closeMic(audio)
-                    if (utterance == null) {
-                        warn(NOTICE_NO_SPEECH, tone = focused)
-                        return
-                    }
-                    _state.value = AssistantState.Transcribing
-                    val transcript = engines.recognizer.transcribe(utterance, STT_SAMPLE_RATE).trim()
-                    if (transcript.isEmpty()) {
-                        warn(NOTICE_EMPTY_TRANSCRIPT, tone = focused)
-                        return
-                    }
-                    transcript
+                    listenForCommand(fromBacklog = trigger == Trigger.Invoke, focused = focused, audio = audio) ?: return
                 }
             }
             converse(text, speak = focused)
@@ -388,6 +399,45 @@ class AssistantController(
             warn(e.message ?: e.javaClass.simpleName, tone = focused)
         }
     }
+
+    /**
+     * Captura (VAD) e transcreve um comando; `null` se não houve fala ou texto (já avisado).
+     *
+     * VAD e Whisper só existem durante esta etapa: o Whisper (~2 s para carregar) começa a
+     * carregar junto com a captura e é fechado logo depois da transcrição, antes do LLM.
+     */
+    private suspend fun listenForCommand(fromBacklog: Boolean, focused: Boolean, audio: Channel<FloatArray>): String? =
+        coroutineScope {
+            var recognizer: SpeechRecognizer? = null
+            val loading = async { runCatching { engineLoader.loadRecognizer().also { recognizer = it } } }
+            var vad: VoiceActivityDetector? = null
+            try {
+                vad = engineLoader.loadVad()
+                if (focused) cues.onWake()
+                _state.value = AssistantState.Capturing()
+                val utterance = captureCommand(vad, audio, fromBacklog)
+                vad.close()
+                vad = null
+                closeMic(audio)
+                if (utterance == null) {
+                    warn(NOTICE_NO_SPEECH, tone = focused)
+                    return@coroutineScope null
+                }
+                _state.value = AssistantState.Transcribing
+                val whisper = loading.await().getOrThrow()
+                val transcript = whisper.transcribe(utterance, STT_SAMPLE_RATE).trim()
+                if (transcript.isEmpty()) {
+                    warn(NOTICE_EMPTY_TRANSCRIPT, tone = focused)
+                    return@coroutineScope null
+                }
+                transcript
+            } finally {
+                vad?.close()
+                // Ainda carregando: o loader fecha o que criar depois do cancelamento.
+                loading.cancel()
+                recognizer?.close()
+            }
+        }
 
     /** VAD sobre o mesmo fluxo de áudio; devolve o comando ou `null` se ninguém falou. */
     private suspend fun captureCommand(

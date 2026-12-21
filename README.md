@@ -32,7 +32,7 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 |---|---|
 | Barge-in | Não há: o microfone fica fechado enquanto transcreve/pensa/fala (evita o eco do alto-falante disparar KWS/VAD). Interrompe-se pelo botão **Cancelar** (tela ou notificação). |
 | Foco de áudio | `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`) da wake word até voltar a escutar: música de outros apps abaixa. Perder o foco (ligação) cancela a interação. Foco **recusado** (ligação em curso): sem bipe, tom nem fala — a resposta fica só na tela, com aviso. |
-| Wake lock | `PARTIAL_WAKE_LOCK` (`AndroidAssistant:turn`) da wake word até voltar a escutar, para o turno não congelar com a tela apagada e o microfone fechado. Solto em todos os caminhos (fim, cancelar, erro, parar); teto de segurança de 10 min. |
+| Wake lock | `PARTIAL_WAKE_LOCK` (`AndroidAssistant:listening`) durante a sessão inteira, inclusive em Listening, para a escuta seguir com a tela apagada. Renovado a cada 5 min (o lock tem teto de 10 min) e solto em todos os caminhos (parar, erro, invocação atendida). |
 | Sinais sonoros | Bipe curto depois da wake word; tom grave de erro (`TONE_PROP_NACK`, 350 ms) quando a interação de voz falha (nada ouvido, texto vazio, sem configuração, LLM, resposta vazia, sem voz, teto de tempo) ou a sessão para por falha. Texto digitado sem sessão não toca. |
 | Teto da resposta | `replyTimeoutMs` = 120 s para Thinking + Speaking (LLM travado, TTS sem fim): para a fala e volta a escutar com aviso. |
 | Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações. A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
@@ -42,6 +42,51 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Erros | Da interação (sem configuração, rede/HTTP, resposta vazia, TTS indisponível, transcrição vazia): aviso na tela e volta a escutar. Da sessão (download/carga dos modelos, microfone): estado **Erro** com **Tentar de novo**. |
 
 Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
+
+## Escuta sempre ligada
+
+Switch **Sempre ouvindo** na tela principal (preferência no DataStore, `always_listening`).
+Ligado, o app ouve "Hey Jarvis" com a tela apagada e o app fechado:
+
+- **Serviço**: `AssistantService` (FGS `microphone`) é `START_STICKY`. Se o sistema matar o
+  processo, ele é recriado e volta a escutar. Tirar o app dos recentes não para a escuta
+  (`onTaskRemoved`); com o modo desligado ("Iniciar escuta" sob demanda), para.
+- **Restauração**: `ListeningRestoreReceiver` em `BOOT_COMPLETED` e `MY_PACKAGE_REPLACED`
+  (atualização do app). O `BOOT_COMPLETED` só chega depois do **1º desbloqueio** após reiniciar:
+  o app não é directBootAware, e DataStore e modelos ficam no armazenamento
+  credencial-encriptado. Antes disso não há escuta.
+- **Falhas** (ex.: microfone ocupado por uma ligação): a sessão é tentada de novo com espera
+  crescente (30 s, 1, 2, 4, 8, até 10 min), com a notificação de pé ("Tentando de novo em…").
+- **Parar** (notificação ou botão "Parar escuta") desliga também o modo, senão ele voltaria
+  no boot. "Forçar parada" nos ajustes do Android também desliga até o app ser aberto de novo:
+  o sistema não reinicia nada de um app parado à força.
+- **Android 14/15**: FGS de microfone iniciado do background é mais restrito. No Android 15
+  (targetSdk 35), `BOOT_COMPLETED` não pode iniciar FGS de microfone. Se o início for recusado,
+  aparece a notificação **Escuta pausada — toque para reativar**: um toque na notificação é
+  isenção válida. No Galaxy A32 (Android 13) a restauração funciona sozinha, inclusive com a
+  tela bloqueada, e o microfone não fica silenciado (o app é o assistente digital; ver abaixo).
+- **Bateria**: a tela avisa se o app está sob otimização de bateria e pede a isenção
+  (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`). Na Samsung, também:
+  1. Configurações → Bateria e cuidados do aparelho → Bateria → Limites de uso em segundo
+     plano: tirar o Assistente de "Apps em suspensão" e "Apps em suspensão profunda" e colocar
+     em "Apps que nunca são suspensos";
+  2. Configurações → Apps → Assistente → Bateria: "Sem restrições";
+  3. Recentes: tocar no ícone do Assistente → "Manter aberto" (cadeado).
+  Os mesmos passos aparecem em Configurações → *Escuta sempre ligada*.
+- **Memória**: só o KWS fica carregado escutando (heap nativo ~33 MB, PSS ~105 MB no A32,
+  contra ~158 MB de heap com os três motores). VAD e Whisper são criados a cada interação: o
+  Whisper carrega em paralelo com a captura e é solto logo depois da transcrição, antes do LLM.
+  Na invocação pelo sistema o KWS nem carrega, e a captura começa ~1 s depois do gesto.
+- **Consumo medido** (A32, 3 min com a tela apagada e Doze profundo forçado): o processo usa
+  ~42% de um núcleo, quase tudo na decodificação contínua do KWS (com a tela acesa é igual).
+  O batterystats estima ~31 mAh/h para o app (≈0,6%/h de 5000 mAh), sem contar o hardware de
+  áudio nem o aparelho impedido de dormir: espere mais na prática. Em Doze o wake lock segue
+  válido (FGS) e o microfone continua gravando.
+
+Testar sem UI (ex.: aparelho com PIN): `AlwaysListeningControlDeviceTest` liga/desliga o modo
+(`adb shell am instrument -w -e class com.tiago.androidassistant.service.AlwaysListeningControlDeviceTest
+-e alwaysListening true …`), e `adb install -r app-debug.apk` dispara a restauração
+(`MY_PACKAGE_REPLACED`). Atenção: o fim do `am instrument` faz "Forçar parada" do app.
 
 ## Assistente padrão do Android
 
@@ -73,8 +118,8 @@ continua sendo o KWS do próprio app, com a escuta ligada.
 - **Contexto da tela**: desligado (`setDisabledShowContext`): o assistente não recebe
   `AssistStructure` nem screenshot do app em uso.
 
-Limitações: sem hotword do sistema nem "Ok Google"-like com a tela apagada (só a escuta do
-próprio app, fase 2); o `recognitionService` exigido pelo schema é um stub que responde erro
+Limitações: sem hotword do sistema (a escuta com a tela apagada é a do próprio app, ver
+*Escuta sempre ligada*); o `recognitionService` exigido pelo schema é um stub que responde erro
 (no Android 12+ o atributo não tem efeito e o reconhecedor padrão continua o do sistema; no
 Android 8–11 ele viraria o reconhecedor padrão e quebraria a digitação por voz de outros
 apps que usam `SpeechRecognizer`); sem entrada de texto no painel.
@@ -88,7 +133,8 @@ apps que usam `SpeechRecognizer`); sem entrada de texto no painel.
 | `llm/` | `OpenAiChatClient`: `POST {baseUrl}/v1/chat/completions` com SSE. |
 | `data/` | `SettingsRepository` (DataStore) e `SecretStore` (API key cifrada com AES-GCM no Android Keystore). |
 | `voice/` | `AssistantInteractionService` (VoiceInteractionService), `AssistantSessionService`/`AssistantSession`, `AssistantRecognitionService` (stub do schema), `AssistActivity` (painel da invocação) e `AssistantRole` (estado do papel e seletor). Metadata em `res/xml/voice_interaction_service.xml`. |
-| `service/` | `AssistantService`: foreground service `microphone` dono da sessão; notificação com o estado, **Parar** e, durante uma interação, **Cancelar**. |
+| `service/` | `ListeningPolicy` (regras do modo sempre ligado: restaurar, recentes, novas tentativas), `ListeningRestoreReceiver` + `ListeningRestoreNotification` (boot/atualização, fallback "toque para reativar"). |
+| `service/` (serviço) | `AssistantService`: foreground service `microphone` dono da sessão; notificação com o estado, **Parar** e, durante uma interação, **Cancelar**. |
 | `ui/` | `AssistantScreen` + `AssistantViewModel` (estado, conversa, permissões) e `SettingsScreen`. |
 | `AppContainer` | DI manual por processo; só guarda o `applicationContext`. |
 

@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -49,6 +50,13 @@ class AssistantService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var stateJob: Job? = null
     private var inForeground = false
+    private var retryJob: Job? = null
+    private var retryAttempt = 0
+
+    /** Parado por Parar/recentes: não tenta de novo nem restaura nesta vida do serviço. */
+    private var stoppedByUser = false
+
+    private val settings get() = AppContainer.get(this).settingsRepository
 
     private val controller: AssistantController
         get() = AppContainer.get(this).assistantController
@@ -62,35 +70,101 @@ class AssistantService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
+            ACTION_STOP -> stopByUser()
+            ACTION_CANCEL_TURN -> controller.cancelTurn()
+            ACTION_INVOKE -> if (enterForeground(restoring = false)) {
+                watchState()
+                controller.invoke(::onSessionEnd)
+            }
+            ACTION_START -> if (enterForeground(restoring = false)) {
+                stoppedByUser = false
+                retryJob?.cancel()
+                watchState()
+                controller.start(::onSessionEnd)
+            }
+            // Boot/atualização (ACTION_RESTORE) ou reinício sticky depois de o sistema matar
+            // o processo (intent nulo): só volta a escutar com o modo "sempre ligada".
+            else -> if (enterForeground(restoring = true)) {
+                watchState()
+                scope.launch { restoreIfEnabled() }
+            }
+        }
+        // Sticky: se o sistema matar o processo, ele recria o serviço e restoreIfEnabled decide.
+        return START_STICKY
+    }
+
+    private suspend fun restoreIfEnabled() {
+        val always = settings.isAlwaysListening()
+        if (ListeningPolicy.shouldRestore(always, AudioCapture.hasRecordPermission(this))) {
+            Log.i(TAG, "Restaurando a escuta sempre ligada")
+            stoppedByUser = false
+            controller.start(::onSessionEnd)
+        } else {
+            shutdown()
+        }
+    }
+
+    /** O app saiu dos recentes: a escuta sob demanda acaba; a sempre ligada continua. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        scope.launch {
+            if (ListeningPolicy.stopOnTaskRemoved(settings.isAlwaysListening())) {
+                Log.i(TAG, "App removido dos recentes: parando a escuta sob demanda")
+                stoppedByUser = true
                 controller.stop()
                 shutdown()
             }
-            ACTION_CANCEL_TURN -> controller.cancelTurn()
-            else -> {
-                if (!enterForeground()) return START_NOT_STICKY
-                watchState()
-                // A sessão termina por stop(), por falha ou (invocação) depois da interação:
-                // o serviço sai junto.
-                val onSessionEnd = { scope.launch { shutdown() }; Unit }
-                if (intent?.action == ACTION_INVOKE) {
-                    controller.invoke(onSessionEnd)
-                } else {
-                    controller.start(onSessionEnd)
-                }
+        }
+    }
+
+    /** "Parar" (notificação): desliga também o modo sempre ligada, senão voltaria no boot. */
+    private fun stopByUser() {
+        stoppedByUser = true
+        retryJob?.cancel()
+        controller.stop()
+        scope.launch {
+            settings.setAlwaysListening(false)
+            shutdown()
+        }
+    }
+
+    /**
+     * A sessão terminou (parada, falha ou invocação atendida). No modo sempre ligada, uma
+     * falha (microfone ocupado por ligação, modelo…) é tentada de novo com espera crescente,
+     * com o serviço e a notificação de pé; senão o serviço sai.
+     */
+    private fun onSessionEnd() {
+        scope.launch {
+            val state = controller.state.value
+            val delayMs = if (state is AssistantState.Error) {
+                ListeningPolicy.retryDelayMs(settings.isAlwaysListening(), stoppedByUser, retryAttempt)
+            } else {
+                null
+            }
+            if (delayMs == null) {
+                shutdown()
+                return@launch
+            }
+            retryAttempt++
+            Log.i(TAG, "Sessão falhou (${(state as AssistantState.Error).message}); nova tentativa em ${delayMs / 1000} s")
+            updateNotification(getString(R.string.assistant_service_retrying, state.message, delayMs / 1000), false)
+            retryJob?.cancel()
+            retryJob = launch {
+                delay(delayMs)
+                if (!stoppedByUser) controller.start(::onSessionEnd)
             }
         }
-        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        retryJob?.cancel()
         controller.stop()
         scope.cancel()
         super.onDestroy()
     }
 
     /** startForeground logo no início (prazo de ~5 s depois de startForegroundService). */
-    private fun enterForeground(): Boolean {
+    private fun enterForeground(restoring: Boolean): Boolean {
         if (inForeground) return true
         if (!AudioCapture.hasRecordPermission(this)) {
             Log.w(TAG, "Sem RECORD_AUDIO: serviço não sobe")
@@ -109,11 +183,15 @@ class AssistantService : Service() {
                 },
             )
             inForeground = true
+            ListeningRestoreNotification.cancel(this)
             true
         } catch (e: Exception) {
             // SecurityException (sem permissão) ou ForegroundServiceStartNotAllowedException
             // (iniciado em background no Android 12+/14+).
             Log.w(TAG, "startForeground falhou", e)
+            // Restauração sem o usuário recusada (Android 14+ restringe FGS de microfone
+            // vindo do background): pede um toque na notificação para reativar.
+            if (restoring) ListeningRestoreNotification.post(this, e.message)
             stopSelf()
             false
         }
@@ -122,10 +200,16 @@ class AssistantService : Service() {
     private fun watchState() {
         if (stateJob != null) return
         stateJob = scope.launch {
+            launch {
+                // Escutando de novo: zera a espera das novas tentativas.
+                controller.state.collect { if (it == AssistantState.Listening) retryAttempt = 0 }
+            }
             controller.state
                 .map { s -> notificationText(s) to s.isTurnActive }
                 .distinctUntilChanged()
-                .collect { (text, cancellable) -> if (text != null) updateNotification(text, cancellable) }
+                .collect { (text, cancellable) ->
+                    if (text != null) updateNotification(text, cancellable)
+                }
         }
     }
 
@@ -203,6 +287,7 @@ class AssistantService : Service() {
         const val ACTION_STOP = "com.tiago.androidassistant.action.STOP"
         const val ACTION_CANCEL_TURN = "com.tiago.androidassistant.action.CANCEL_TURN"
         const val ACTION_INVOKE = "com.tiago.androidassistant.action.INVOKE"
+        const val ACTION_RESTORE = "com.tiago.androidassistant.action.RESTORE"
 
         /**
          * Permissões de runtime que a UI deve pedir antes de [start]: RECORD_AUDIO
@@ -230,6 +315,12 @@ class AssistantService : Service() {
          */
         fun invoke(context: Context): String? = send(context, ACTION_INVOKE)
 
+        /**
+         * Boot/atualização do app: sobe o serviço, que só volta a escutar se o modo
+         * "sempre ligada" estiver ativo. `null` = pedido aceito.
+         */
+        fun restore(context: Context): String? = send(context, ACTION_RESTORE)
+
         private fun send(context: Context, action: String): String? {
             if (!AudioCapture.hasRecordPermission(context)) return "Permissão de microfone não concedida"
             return try {
@@ -254,7 +345,7 @@ class AssistantService : Service() {
         private fun canPostNotifications(context: Context): Boolean =
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-        private fun ensureChannel(context: Context) {
+        internal fun ensureChannel(context: Context) {
             NotificationManagerCompat.from(context).createNotificationChannel(
                 NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
                     .setName(context.getString(R.string.assistant_service_channel))

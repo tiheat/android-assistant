@@ -17,7 +17,7 @@ import com.tiago.androidassistant.audio.stt.SttModelCatalog
 import com.tiago.androidassistant.audio.vad.SherpaSileroVadEngine
 import com.tiago.androidassistant.audio.vad.VadConfig
 import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
-import com.tiago.androidassistant.audio.stt.SttModelPaths
+import com.tiago.androidassistant.audio.stt.WhisperModelFiles
 import com.tiago.androidassistant.audio.wake.KwsModelCatalog
 import com.tiago.androidassistant.audio.wake.KwsModelFiles
 import com.tiago.androidassistant.audio.wake.KwsModelState
@@ -79,8 +79,13 @@ class AudioCaptureMicrophone(private val capture: AudioCapture) : Microphone {
 class ModelLoadException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
- * Garante os modelos (KWS ~6 MB, depois Whisper + Silero ~104 MB) com progresso
- * conjunto e cria os motores sherpa-onnx fora da main thread.
+ * Modelos e motores sherpa-onnx por etapa ([VoiceEngineLoader]): baixa KWS (~6 MB) e
+ * Whisper + Silero (~104 MB) com progresso conjunto; cria cada motor fora da main thread.
+ *
+ * A1 (vazamento): a criação nativa não é interrompível. O resultado fica fora do
+ * withContext(NonCancellable): se o chamador foi cancelado, a volta para o dispatcher dele
+ * (retomada cancelável) lança CancellationException e descartaria o valor — então o motor
+ * recém-criado é fechado aqui.
  */
 class SherpaVoiceEngineLoader(
     private val sttModels: ModelStore,
@@ -90,25 +95,28 @@ class SherpaVoiceEngineLoader(
     private val kwsBytes: Long = KwsModelCatalog.DEFAULT.totalBytes,
     private val sttBytes: Long = SttModelCatalog.DEFAULT.totalBytes,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    /** Cria os motores (bloqueante, nativo). Trocável nos testes JVM. */
-    private val engineFactory: (KwsModelFiles, SttModelPaths) -> VoiceEngines = { kws, stt ->
-        sherpaVoiceEngines(kws, stt, keywordsFile(), vadConfig)
+    /** Criação dos motores (bloqueante, nativo). Trocáveis nos testes JVM. */
+    private val wakeFactory: (KwsModelFiles) -> WakeWordDetector = { SherpaKwsWakeWordDetector(it, keywordsFile()) },
+    private val vadFactory: (File) -> VoiceActivityDetector = {
+        VoiceActivityDetector(SherpaSileroVadEngine(it, vadConfig), vadConfig.windowSize)
     },
+    private val recognizerFactory: (WhisperModelFiles) -> SpeechRecognizer = { SherpaWhisperRecognizer(it) },
     private val log: (String) -> Unit = {},
 ) : VoiceEngineLoader {
 
-    override suspend fun load(onProgress: (Float?) -> Unit): VoiceEngines {
+    override suspend fun ensureModels(onProgress: (Float?) -> Unit) {
         // O progresso mede só o que falta: conjuntos já no disco não contam.
         val alreadyPresent = (if (kwsModels.refresh() is KwsModelState.Ready) kwsBytes else 0L) +
             (if (sttModels.refresh() is ModelState.Ready) sttBytes else 0L)
-        val (kwsFiles, sttPaths) = coroutineScope {
+        coroutineScope {
             val progress = launch {
                 combine(kwsModels.state, sttModels.state) { k, s -> downloadProgress(k, s, alreadyPresent) }.collect { p ->
                     if (p != null) onProgress(p)
                 }
             }
             try {
-                kwsModels.ensureReady() to sttModels.ensureReady()
+                kwsModels.ensureReady()
+                sttModels.ensureReady()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -118,16 +126,46 @@ class SherpaVoiceEngineLoader(
             }
         }
         onProgress(null)
-        // A1: a criação nativa (~300 MB com o Whisper) não é interrompível. O resultado fica
-        // fora do withContext: se o chamador foi cancelado, a volta para o dispatcher dele
-        // (retomada cancelável) lança CancellationException e descartaria o valor devolvido.
-        var created: VoiceEngines? = null
+    }
+
+    override suspend fun loadWake(): WakeWordDetector {
+        val files = models { kwsModels.ensureReady() }
+        return create("palavra de ativação") { wakeFactory(files) }
+    }
+
+    override suspend fun loadVad(): VoiceActivityDetector {
+        val paths = models { sttModels.ensureReady() }
+        return create("VAD") { vadFactory(paths.sileroVad) }
+    }
+
+    override suspend fun loadRecognizer(): SpeechRecognizer {
+        val paths = models { sttModels.ensureReady() }
+        return create("Whisper") { recognizerFactory(paths.whisper) }
+    }
+
+    private suspend fun <T> models(block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw ModelLoadException("Modelos indisponíveis: ${e.message ?: e.javaClass.simpleName}", e)
+    }
+
+    private suspend fun <T : AutoCloseable> create(what: String, factory: () -> T): T {
+        var created: T? = null
         try {
-            withContext(NonCancellable + dispatcher) { created = engineFactory(kwsFiles, sttPaths) }
+            withContext(NonCancellable + dispatcher) {
+                created = try {
+                    factory()
+                } catch (e: Throwable) {
+                    // Inclui UnsatisfiedLinkError (lib nativa) — não pode derrubar o app.
+                    throw ModelLoadException("Falha ao carregar $what: ${e.message ?: e.javaClass.simpleName}", e)
+                }
+            }
             currentCoroutineContext().ensureActive()
         } catch (e: CancellationException) {
-            created?.close()
-            log("Carga cancelada: motores recém-criados fechados")
+            created?.let { runCatching { it.close() } }
+            log("Carga cancelada: $what recém-criado fechado")
             throw e
         }
         return checkNotNull(created)
@@ -149,30 +187,6 @@ class SherpaVoiceEngineLoader(
         val toDownload = kwsBytes + sttBytes - alreadyPresent
         val done = kwsDone + sttDone - alreadyPresent
         return if (toDownload <= 0) 0f else (done.toFloat() / toDownload).coerceIn(0f, 1f)
-    }
-}
-
-/** Motores sherpa-onnx de uma sessão; fecha o que já criou se algo falhar no meio. */
-internal fun sherpaVoiceEngines(
-    kwsFiles: KwsModelFiles,
-    sttPaths: SttModelPaths,
-    keywordsFile: File,
-    vadConfig: VadConfig,
-): VoiceEngines {
-    var wake: WakeWordDetector? = null
-    var vad: VoiceActivityDetector? = null
-    var recognizer: SpeechRecognizer? = null
-    try {
-        wake = SherpaKwsWakeWordDetector(kwsFiles, keywordsFile)
-        vad = VoiceActivityDetector(SherpaSileroVadEngine(sttPaths.sileroVad, vadConfig), vadConfig.windowSize)
-        recognizer = SherpaWhisperRecognizer(sttPaths.whisper)
-        return VoiceEngines(wake, vad, recognizer)
-    } catch (e: Throwable) {
-        // Inclui UnsatisfiedLinkError (lib nativa) — não pode derrubar o app.
-        runCatching { wake?.close() }
-        runCatching { vad?.close() }
-        runCatching { recognizer?.close() }
-        throw ModelLoadException("Falha ao carregar os modelos: ${e.message ?: e.javaClass.simpleName}", e)
     }
 }
 
@@ -242,13 +256,13 @@ class ToneAudioCues : AudioCues {
 }
 
 /**
- * `PARTIAL_WAKE_LOCK` de uma interação. Não contado (acquire repetido não empilha) e com
+ * `PARTIAL_WAKE_LOCK` da sessão de escuta (inclusive Listening com a tela apagada). Não contado (acquire repetido não empilha) e com
  * teto de segurança [maxHoldMs], para nunca ficar preso se algum caminho esquecer o release.
  */
 class AndroidCpuWakeLock(context: Context, private val maxHoldMs: Long = 10 * 60_000L) : CpuWakeLock {
     private val lock: PowerManager.WakeLock? = context.applicationContext
         .getSystemService(PowerManager::class.java)
-        ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AndroidAssistant:turn")
+        ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AndroidAssistant:listening")
         ?.apply { setReferenceCounted(false) }
 
     @Synchronized

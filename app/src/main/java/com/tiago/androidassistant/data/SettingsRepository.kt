@@ -3,6 +3,7 @@ package com.tiago.androidassistant.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -13,6 +14,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/** Preferência do modo "escuta sempre ligada" (separada para a UI testar sem DataStore). */
+interface ListeningPreference {
+    val alwaysListening: Flow<Boolean>
+    suspend fun setAlwaysListening(enabled: Boolean)
+}
 
 /** Configurações do app, incluindo a API key já decifrada em memória. */
 data class AppSettings(
@@ -52,12 +59,25 @@ class SettingsRepository(
     private val dataStore: DataStore<Preferences>,
     private val secretStore: SecretStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) {
+) : ListeningPreference {
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         withContext(ioDispatcher) { prefs.toSettings() }
     }
 
     suspend fun read(): AppSettings = settings.first()
+
+    /**
+     * Modo "escuta sempre ligada": a escuta sobrevive ao fechamento do app e volta depois de
+     * reiniciar o aparelho, atualizar o app ou o sistema matar o processo. Chave própria:
+     * não mexe nas configurações do LLM.
+     */
+    override val alwaysListening: Flow<Boolean> = dataStore.data.map { it[Keys.ALWAYS_LISTENING] == true }
+
+    suspend fun isAlwaysListening(): Boolean = alwaysListening.first()
+
+    override suspend fun setAlwaysListening(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[Keys.ALWAYS_LISTENING] = enabled }
+    }
 
     /**
      * Salva as configurações. [apiKey] `null` mantém a chave atual; string
@@ -106,6 +126,7 @@ class SettingsRepository(
         val MODEL = stringPreferencesKey("model")
         val SYSTEM_PROMPT = stringPreferencesKey("system_prompt")
         val API_KEY_ENCRYPTED = stringPreferencesKey("api_key_encrypted")
+        val ALWAYS_LISTENING = booleanPreferencesKey("always_listening")
     }
 }
 

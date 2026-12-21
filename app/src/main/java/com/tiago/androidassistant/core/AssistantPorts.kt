@@ -26,23 +26,28 @@ interface Microphone {
 
 class MicrophoneException(message: String) : Exception(message)
 
-/** Motores nativos de uma sessão: wake word, VAD e STT. */
-class VoiceEngines(
-    val wake: WakeWordDetector,
-    val vad: VoiceActivityDetector,
-    val recognizer: SpeechRecognizer,
-) : AutoCloseable {
-    override fun close() {
-        runCatching { wake.close() }
-        runCatching { vad.close() }
-        runCatching { recognizer.close() }
-    }
-}
+/**
+ * Motores on-device por etapa, para a escuta contínua não segurar ~300 MB: só o KWS fica
+ * carregado enquanto escuta; VAD e Whisper são criados por interação e fechados ao fim dela.
+ *
+ * Cada `load*` é seguro sob cancelamento: o que foi criado e não chegou a ser entregue é
+ * fechado pelo próprio loader. Quem recebe um motor fecha (close é idempotente).
+ */
+interface VoiceEngineLoader {
+    /**
+     * Garante todos os modelos no disco (baixa o que faltar). [onProgress]: fração do
+     * download em 0..1, ou `null` enquanto verifica/carrega.
+     */
+    suspend fun ensureModels(onProgress: (Float?) -> Unit)
 
-/** Garante os modelos no disco (baixando o que faltar) e cria os [VoiceEngines]. */
-fun interface VoiceEngineLoader {
-    /** [onProgress]: fração do download em 0..1, ou `null` enquanto carrega. */
-    suspend fun load(onProgress: (Float?) -> Unit): VoiceEngines
+    /** KWS "Hey Jarvis" (residente durante a escuta contínua). */
+    suspend fun loadWake(): WakeWordDetector
+
+    /** Silero VAD (leve) para a captura de um comando. */
+    suspend fun loadVad(): VoiceActivityDetector
+
+    /** Whisper (~100 MB nativos) para transcrever um comando. */
+    suspend fun loadRecognizer(): SpeechRecognizer
 }
 
 /** Foco de áudio durante a interação (abaixa música/vídeo de outros apps). */
