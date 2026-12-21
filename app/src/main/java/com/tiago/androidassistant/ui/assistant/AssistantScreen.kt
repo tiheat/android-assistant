@@ -1,125 +1,95 @@
 package com.tiago.androidassistant.ui.assistant
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.tiago.androidassistant.AppContainer
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tiago.androidassistant.R
-import com.tiago.androidassistant.llm.ChatMessage
-import com.tiago.androidassistant.llm.LlmConfig
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-
-private const val ROLE_USER = "user"
-private const val ROLE_ASSISTANT = "assistant"
-
-private data class UiMessage(
-    val role: String,
-    val content: String,
-)
+import com.tiago.androidassistant.audio.AudioCapture
+import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.core.MessageRole
+import com.tiago.androidassistant.core.MessageStatus
+import com.tiago.androidassistant.core.isSessionActive
+import com.tiago.androidassistant.core.isTurnActive
+import com.tiago.androidassistant.service.AssistantService
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssistantScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    viewModel: AssistantViewModel = viewModel(factory = AssistantViewModel.Factory),
 ) {
     val context = LocalContext.current
-    val container = remember { AppContainer.get(context) }
-    val scope = rememberCoroutineScope()
+    val ui by viewModel.uiState.collectAsState()
 
-    var messages by remember { mutableStateOf(listOf<UiMessage>()) }
-    var input by remember { mutableStateOf("") }
-    var isStreaming by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
-        }
+    val permissions = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        // POST_NOTIFICATIONS é opcional (só esconde a notificação); o microfone não.
+        if (AudioCapture.hasRecordPermission(context)) viewModel.startListening() else viewModel.onMicPermissionDenied()
     }
 
-    fun sendMessage() {
-        val text = input.trim()
-        if (text.isEmpty() || isStreaming) return
-        input = ""
-        errorMessage = null
+    fun startListening() {
+        val missing = AssistantService.missingPermissions(context)
+        if (missing.isEmpty()) viewModel.startListening() else permissions.launch(missing.toTypedArray())
+    }
 
-        val userMessage = UiMessage(role = ROLE_USER, content = text)
-        val assistantIndex = messages.size + 1
-        val history = messages + userMessage
-        messages = history + UiMessage(role = ROLE_ASSISTANT, content = "")
-        isStreaming = true
-
-        scope.launch {
-            try {
-                val settings = container.settingsRepository.read()
-                if (!settings.isConfigured) {
-                    errorMessage = context.getString(R.string.assistant_error_not_configured)
-                    messages = messages.filterNot { it.role == ROLE_ASSISTANT && it.content.isEmpty() }
-                    return@launch
-                }
-                val config = LlmConfig(
-                    baseUrl = settings.baseUrl,
-                    model = settings.model,
-                    apiKey = settings.apiKey.ifBlank { null },
-                    systemPrompt = settings.systemPrompt.ifBlank { null },
-                )
-                val requestMessages = history.map { ChatMessage(role = it.role, content = it.content) }
-                container.chatClient.streamChat(config, requestMessages).collect { chunk ->
-                    messages = messages.mapIndexed { index, message ->
-                        if (index == assistantIndex) {
-                            message.copy(content = message.content + chunk.delta)
-                        } else {
-                            message
-                        }
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errorMessage = context.getString(
-                    R.string.assistant_error_prefix,
-                    e.message ?: e.javaClass.simpleName,
-                )
-                messages = messages.filterNot { it.role == ROLE_ASSISTANT && it.content.isEmpty() }
-            } finally {
-                isStreaming = false
-            }
-        }
+    fun openAppSettings() {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 
     Scaffold(
@@ -128,6 +98,11 @@ fun AssistantScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.assistant_title)) },
                 actions = {
+                    if (ui.messages.isNotEmpty()) {
+                        TextButton(onClick = viewModel::clearConversation) {
+                            Text(stringResource(R.string.assistant_clear))
+                        }
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Filled.Settings,
@@ -141,67 +116,124 @@ fun AssistantScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
         ) {
-            if (messages.isEmpty()) {
+            StatusPanel(
+                status = ui.status,
+                onRetry = ::startListening,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+
+            if (ui.configured == false) {
+                Banner(
+                    text = stringResource(R.string.assistant_error_not_configured),
+                    action = stringResource(R.string.assistant_open_settings),
+                    onAction = onOpenSettings,
+                )
+            }
+
+            ui.notice?.let { notice ->
+                Banner(
+                    text = notice,
+                    action = stringResource(
+                        if (ui.micPermissionDenied) R.string.assistant_open_app_settings else R.string.assistant_dismiss,
+                    ),
+                    onAction = {
+                        if (ui.micPermissionDenied) openAppSettings()
+                        viewModel.dismissNotice()
+                    },
+                    isError = true,
+                )
+            }
+
+            Conversation(messages = ui.messages, modifier = Modifier.weight(1f))
+
+            Controls(
+                status = ui.status,
+                onStart = ::startListening,
+                onStop = viewModel::stopListening,
+                onCancel = viewModel::cancelTurn,
+                onSend = viewModel::sendText,
+            )
+        }
+    }
+}
+
+private data class StatusLook(val label: Int, val hint: Int?, val color: Color)
+
+@Composable
+private fun statusLook(status: AssistantState): StatusLook {
+    val scheme = MaterialTheme.colorScheme
+    return when (status) {
+        AssistantState.Stopped -> StatusLook(R.string.assistant_status_stopped, R.string.assistant_hint_stopped, scheme.outline)
+        is AssistantState.Preparing -> StatusLook(
+            if (status.progress != null) R.string.assistant_status_downloading else R.string.assistant_status_loading,
+            R.string.assistant_hint_preparing,
+            scheme.tertiary,
+        )
+        AssistantState.Listening -> StatusLook(R.string.assistant_status_listening, R.string.assistant_hint_listening, scheme.primary)
+        is AssistantState.Capturing -> StatusLook(
+            R.string.assistant_status_capturing,
+            if (status.speechDetected) R.string.assistant_hint_capturing_speech else R.string.assistant_hint_capturing,
+            Color(0xFF2E7D32),
+        )
+        AssistantState.Transcribing -> StatusLook(R.string.assistant_status_transcribing, null, scheme.secondary)
+        AssistantState.Thinking -> StatusLook(R.string.assistant_status_thinking, null, scheme.secondary)
+        AssistantState.Speaking -> StatusLook(R.string.assistant_status_speaking, R.string.assistant_hint_speaking, scheme.primary)
+        is AssistantState.Error -> StatusLook(R.string.assistant_status_error, null, scheme.error)
+    }
+}
+
+@Composable
+private fun StatusPanel(status: AssistantState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val look = statusLook(status)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.assistant_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    itemsIndexed(messages) { _, message ->
-                        MessageBubble(message)
+                        .size(12.dp)
+                        .background(look.color, CircleShape),
+                )
+                Spacer(Modifier.width(10.dp))
+                val label = stringResource(look.label)
+                Text(
+                    text = if (status is AssistantState.Preparing && status.progress != null) {
+                        "$label ${(status.progress * 100).toInt()}%"
+                    } else {
+                        label
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            when (status) {
+                is AssistantState.Preparing -> {
+                    val progress = status.progress
+                    if (progress != null) {
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }
+                AssistantState.Transcribing, AssistantState.Thinking ->
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                else -> Unit
             }
-
-            errorMessage?.let { error ->
-                Text(
-                    text = error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text(stringResource(R.string.assistant_input_hint)) },
-                    enabled = !isStreaming,
-                    maxLines = 4,
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = ::sendMessage,
-                    enabled = input.isNotBlank() && !isStreaming,
-                ) {
-                    Text(stringResource(R.string.assistant_send))
+            if (status is AssistantState.Error) {
+                Text(status.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.assistant_retry)) }
+            } else {
+                look.hint?.let {
+                    Text(
+                        stringResource(it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -209,34 +241,139 @@ fun AssistantScreen(
 }
 
 @Composable
-private fun MessageBubble(message: UiMessage) {
-    val isUser = message.role == ROLE_USER
-    val bubbleColor = if (isUser) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
+private fun Banner(text: String, action: String, onAction: () -> Unit, isError: Boolean = false) {
+    Surface(
+        color = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = onAction) { Text(action) }
+        }
     }
+}
+
+@Composable
+private fun Conversation(messages: List<ConversationMessage>, modifier: Modifier = Modifier) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+    if (messages.isEmpty()) {
+        Box(modifier = modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.assistant_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(messages, key = { it.id }) { MessageBubble(it) }
+    }
+}
+
+@Composable
+private fun MessageBubble(message: ConversationMessage) {
+    val isUser = message.role == MessageRole.USER
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
     ) {
         Text(
-            text = stringResource(
-                if (isUser) R.string.assistant_role_user else R.string.assistant_role_assistant,
-            ),
+            text = stringResource(if (isUser) R.string.assistant_role_user else R.string.assistant_role_assistant),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Surface(
-            color = bubbleColor,
+            color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.padding(top = 2.dp),
         ) {
             Text(
-                text = message.content.ifEmpty { "…" },
+                text = message.text.ifEmpty { "…" },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             )
+        }
+        when (message.status) {
+            MessageStatus.INTERRUPTED -> R.string.assistant_message_interrupted
+            MessageStatus.FAILED -> R.string.assistant_message_failed
+            else -> null
+        }?.let {
+            Text(
+                stringResource(it),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Controls(
+    status: AssistantState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onCancel: () -> Unit,
+    onSend: (String) -> Unit,
+) {
+    var input by rememberSaveable { mutableStateOf("") }
+    // Texto aceito sem sessão (só na tela) ou com a sessão esperando a wake word (com voz).
+    val canSend = status == AssistantState.Stopped || status == AssistantState.Listening ||
+        status is AssistantState.Error
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text(stringResource(R.string.assistant_input_hint)) },
+                maxLines = 4,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                onClick = {
+                    onSend(input)
+                    input = ""
+                },
+                enabled = canSend && input.isNotBlank(),
+            ) { Text(stringResource(R.string.assistant_send)) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (status.isSessionActive) {
+                Button(
+                    onClick = onStop,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.assistant_stop_listening)) }
+            } else {
+                Button(onClick = onStart, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.assistant_start_listening))
+                }
+            }
+            if (status.isTurnActive) {
+                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.assistant_cancel))
+                }
+            }
         }
     }
 }

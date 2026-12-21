@@ -53,7 +53,7 @@ class SherpaKwsWakeWordDetector private constructor(
 /** [KwsEngine] sobre um `KeywordSpotter` + um `OnlineStream`. */
 internal class SherpaKwsEngine(config: KeywordSpotterConfig) : KwsEngine {
     private val spotter = KeywordSpotter(assetManager = null, config = config)
-    private val stream: OnlineStream = spotter.createStream()
+    private var stream: OnlineStream = spotter.createStream()
     private var released = false
 
     override fun acceptWaveform(samples: FloatArray) = stream.acceptWaveform(samples, STT_SAMPLE_RATE)
@@ -65,6 +65,12 @@ internal class SherpaKwsEngine(config: KeywordSpotterConfig) : KwsEngine {
     override fun keyword(): String = spotter.getResult(stream).keyword
 
     override fun reset() = spotter.reset(stream)
+
+    override fun restart() {
+        if (released) return
+        stream.release()
+        stream = spotter.createStream()
+    }
 
     override fun close() {
         if (!released) {

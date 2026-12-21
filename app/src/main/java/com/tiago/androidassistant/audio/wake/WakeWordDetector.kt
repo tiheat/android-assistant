@@ -53,6 +53,13 @@ interface KwsEngine : AutoCloseable {
 
     /** Reinicia o stream (obrigatório depois de uma detecção, como nos exemplos oficiais). */
     fun reset()
+
+    /**
+     * Descarta TODO o contexto acústico (estado do encoder incluído), como um stream novo.
+     * O [reset] do spotter só limpa o resultado: sem isto a detecção depende do áudio
+     * ouvido antes (visto no device com WAVs perto do limiar).
+     */
+    fun restart() = reset()
 }
 
 /**
@@ -97,7 +104,7 @@ class KwsWakeWordDetector(
 
     override fun reset() {
         check(!closed) { "WakeWordDetector já foi fechado" }
-        engine.reset()
+        engine.restart()
         processed = 0
         lastDetection = Long.MIN_VALUE
     }

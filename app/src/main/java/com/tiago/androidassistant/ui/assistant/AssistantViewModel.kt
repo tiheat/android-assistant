@@ -1,0 +1,110 @@
+package com.tiago.androidassistant.ui.assistant
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.tiago.androidassistant.AppContainer
+import com.tiago.androidassistant.core.AssistantController
+import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.data.AppSettings
+import com.tiago.androidassistant.service.AssistantService
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+data class AssistantUiState(
+    val status: AssistantState = AssistantState.Stopped,
+    val messages: List<ConversationMessage> = emptyList(),
+    /** Aviso da última interação ou falha ao iniciar. */
+    val notice: String? = null,
+    /** `null` enquanto as configurações não foram lidas. */
+    val configured: Boolean? = null,
+    /** RECORD_AUDIO negada: a tela oferece abrir os ajustes do app. */
+    val micPermissionDenied: Boolean = false,
+)
+
+/** Liga/desliga o foreground service de escuta (abstraído para não segurar Context na VM). */
+interface ListeningService {
+    /** `null` = pedido de início aceito; senão o motivo da recusa. */
+    fun start(): String?
+    fun stop()
+}
+
+private class AndroidListeningService(private val appContext: Context) : ListeningService {
+    override fun start(): String? = AssistantService.start(appContext)
+    override fun stop() = AssistantService.stop(appContext)
+}
+
+private data class LocalUi(val startError: String? = null, val micDenied: Boolean = false)
+
+class AssistantViewModel(
+    private val controller: AssistantController,
+    settings: Flow<AppSettings>,
+    private val service: ListeningService,
+) : ViewModel() {
+
+    private val local = MutableStateFlow(LocalUi())
+
+    val uiState: StateFlow<AssistantUiState> = combine(
+        controller.state,
+        controller.messages,
+        controller.notice,
+        settings.map<AppSettings, Boolean?> { it.isConfigured }.catch { emit(false) },
+        local,
+    ) { status, messages, notice, configured, ui ->
+        AssistantUiState(
+            status = status,
+            messages = messages,
+            notice = ui.startError ?: notice,
+            configured = configured,
+            micPermissionDenied = ui.micDenied,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState())
+
+    /** Chamado depois de RECORD_AUDIO concedida. */
+    fun startListening() {
+        local.value = LocalUi(startError = service.start())
+    }
+
+    fun stopListening() = service.stop()
+
+    fun cancelTurn() = controller.cancelTurn()
+
+    fun sendText(text: String) = controller.submitText(text)
+
+    fun clearConversation() = controller.clearConversation()
+
+    fun onMicPermissionDenied() {
+        local.value = LocalUi(startError = MIC_DENIED, micDenied = true)
+    }
+
+    fun dismissNotice() {
+        local.value = LocalUi()
+        controller.dismissNotice()
+    }
+
+    companion object {
+        const val MIC_DENIED = "Sem a permissão de microfone o assistente não consegue ouvir."
+
+        val Factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                val container = AppContainer.get(app)
+                AssistantViewModel(
+                    controller = container.assistantController,
+                    settings = container.settingsRepository.settings,
+                    service = AndroidListeningService(app.applicationContext),
+                )
+            }
+        }
+    }
+}

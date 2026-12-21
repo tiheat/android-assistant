@@ -1,0 +1,83 @@
+package com.tiago.androidassistant.core
+
+/**
+ * Fase do loop de voz do [AssistantController].
+ *
+ * Ciclo normal: [Stopped] → [Preparing] → [Listening] → (wake word) [Capturing] →
+ * [Transcribing] → [Thinking] → [Speaking] → [Listening]. Falhas de uma interação
+ * (texto vazio, LLM, TTS) voltam a [Listening] e aparecem em
+ * [AssistantController.notice]; falhas da sessão (modelo, microfone) param em [Error].
+ */
+sealed interface AssistantState {
+    /** Microfone fechado, sem sessão. */
+    data object Stopped : AssistantState
+
+    /**
+     * Baixando ([progress] em 0..1) ou carregando (`null`) os modelos de wake word,
+     * VAD e STT.
+     */
+    data class Preparing(val progress: Float?) : AssistantState
+
+    /** Microfone aberto, KWS esperando "Hey Jarvis". */
+    data object Listening : AssistantState
+
+    /** Wake word ouvida: o VAD está segmentando o comando. [speechDetected] = já há fala. */
+    data class Capturing(val speechDetected: Boolean = false) : AssistantState
+
+    /** Microfone solto; Whisper transcrevendo o comando. */
+    data object Transcribing : AssistantState
+
+    /** Esperando/recebendo a resposta do LLM (ainda sem fala). */
+    data object Thinking : AssistantState
+
+    /** TTS falando a resposta (o LLM pode ainda estar transmitindo). */
+    data object Speaking : AssistantState
+
+    /** A sessão parou por uma falha; [AssistantController.start] tenta de novo. */
+    data class Error(val message: String) : AssistantState
+}
+
+/** `true` nas fases de uma interação em curso, que [AssistantController.cancelTurn] interrompe. */
+val AssistantState.isTurnActive: Boolean
+    get() = this is AssistantState.Capturing || this == AssistantState.Transcribing ||
+        this == AssistantState.Thinking || this == AssistantState.Speaking
+
+/** `true` enquanto há sessão de escuta (do preparo até parar). */
+val AssistantState.isSessionActive: Boolean
+    get() = this != AssistantState.Stopped && this !is AssistantState.Error
+
+enum class MessageRole { USER, ASSISTANT }
+
+enum class MessageStatus {
+    /** Resposta ainda chegando do LLM. */
+    STREAMING,
+    DONE,
+
+    /** Cancelada pelo usuário no meio. */
+    INTERRUPTED,
+
+    /** O LLM falhou no meio da resposta. */
+    FAILED,
+}
+
+/** Uma fala na conversa exibida na UI. */
+data class ConversationMessage(
+    val id: Long,
+    val role: MessageRole,
+    val text: String,
+    val status: MessageStatus = MessageStatus.DONE,
+)
+
+/** Parâmetros do loop de voz. Tempos de captura contados em amostras de áudio (16 kHz). */
+data class AssistantConfig(
+    /** Trocas (usuário + assistente) enviadas ao LLM como contexto. */
+    val maxHistoryExchanges: Int = 10,
+    /** Mensagens mantidas na tela. */
+    val maxUiMessages: Int = 100,
+    /** Depois da wake word, desiste se não começar fala neste tempo. */
+    val noSpeechTimeoutMs: Long = 6_000,
+    /** Teto do comando: fecha o que tiver (o VAD já corta em 20 s de fala contínua). */
+    val maxCaptureMs: Long = 25_000,
+    /** Espera depois do fim do TTS antes de reabrir o microfone (cauda do alto-falante). */
+    val reopenMicDelayMs: Long = 300,
+)

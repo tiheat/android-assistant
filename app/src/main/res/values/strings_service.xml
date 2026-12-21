@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Textos do AssistantService (foreground service de escuta). -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <string name="assistant_service_channel">Escuta do assistente</string>
     <string name="assistant_service_title">Assistente</string>
-    <string name="assistant_service_preparing">Preparando a palavra de ativação…</string>
-    <string name="assistant_service_downloading">Baixando o modelo de ativação: %1$d%%</string>
+    <string name="assistant_service_preparing">Carregando os modelos de voz…</string>
+    <string name="assistant_service_downloading">Baixando os modelos de voz: %1$d%%</string>
     <string name="assistant_service_listening">Diga “Hey Jarvis”</string>
-    <string name="assistant_service_wake_detected">Palavra de ativação detectada</string>
+    <string name="assistant_service_capturing">Ouvindo o comando…</string>
+    <string name="assistant_service_transcribing">Transcrevendo…</string>
+    <string name="assistant_service_thinking">Pensando…</string>
+    <string name="assistant_service_speaking">Falando…</string>
     <string name="assistant_service_error">Erro: %1$s</string>
     <string name="assistant_service_stop">Parar</string>
+    <string name="assistant_service_cancel">Cancelar</string>
 </resources>

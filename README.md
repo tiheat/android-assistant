@@ -1,35 +1,115 @@
 # Android Assistant
 
-Fundação do app Android "assistente de IA": Kotlin + Jetpack Compose (Material 3), módulo único `:app`.
+Assistente de voz para Android: diga **"Hey Jarvis"**, fale o pedido em português e ouça a
+resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word, VAD e transcrição rodam
+no aparelho (sherpa-onnx); só o texto vai ao LLM. Kotlin + Jetpack Compose (Material 3),
+módulo único `:app`, minSdk 26, targetSdk 35.
 
-Nesta etapa existem apenas:
+## Fluxo
 
-- `MainActivity` com tema Material 3;
-- navegação mínima entre **Assistente** (placeholder com status "Em pausa") e **Configurações** (placeholder);
-- permissões declaradas no manifest (`RECORD_AUDIO`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`);
-- pacotes reservados para as próximas frentes: `service/`, `audio/`, `llm/`, `data/`.
+```
+Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturing ─fim de fala─▶ Transcribing
+                 (baixa/carrega   (KWS)                   (VAD, mesmo mic)          (Whisper, mic solto)
+                  modelos)          ▲                                                    │
+                                    │                                                    ▼
+                                    └──── reabre o mic ◀── Speaking ◀── Thinking ◀── texto
+                                          (+300 ms)        (TTS frase   (LLM em
+                                                            a frase)     streaming)
+```
 
-Ainda **não** implementado: wake word (Porcupine), STT (sherpa-onnx), TTS, cliente LLM e foreground service.
+- **Um único `AudioRecord`** (`AudioCapture`, 16 kHz mono, blocos de 100 ms). No
+  `Listening` cada bloco vai para o KWS; depois da wake word o mesmo fluxo passa ao VAD
+  (Silero) até `SpeechEnded`, sem reabrir o microfone. Um bipe curto marca o início.
+- O microfone é **solto** durante transcrição, LLM e fala, e reaberto quando a fala termina.
+- A resposta chega em streaming: aparece na tela enquanto chega e o `StreamingTts`
+  (`SentenceChunker` + `TextToSpeech` nativo pt-BR) fala frase a frase.
+- Também dá para **digitar**: com a escuta ligada o texto segue o mesmo caminho (com voz);
+  com ela desligada a resposta sai só na tela.
+
+### Decisões
+
+| Tema | Decisão |
+|---|---|
+| Barge-in | Não há: o microfone fica fechado enquanto transcreve/pensa/fala (evita o eco do alto-falante disparar KWS/VAD). Interrompe-se pelo botão **Cancelar** (tela ou notificação). |
+| Foco de áudio | `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`) da wake word até voltar a escutar: música de outros apps abaixa. Perder o foco (ligação) cancela a interação. |
+| Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações. A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
+| Captura | Desiste se ninguém falar em 6 s depois da wake word; teto de 25 s por comando (o VAD já corta em 20 s de fala contínua). |
+| Reabertura | 300 ms depois do fim do TTS (cauda do alto-falante). |
+| Erros | Da interação (sem configuração, rede/HTTP, resposta vazia, TTS indisponível, transcrição vazia): aviso na tela e volta a escutar. Da sessão (download/carga dos modelos, microfone): estado **Erro** com **Tentar de novo**. |
+
+Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
+
+## Arquitetura
+
+| Pacote | Conteúdo |
+|---|---|
+| `core/` | `AssistantController` (máquina de estados, `StateFlow<AssistantState>`, conversa, avisos), portas (`Microphone`, `VoiceEngineLoader`, `AudioFocus`, `WakeCue`) e as implementações Android (`AudioCaptureMicrophone`, `SherpaVoiceEngineLoader`, `AndroidAudioFocus`, `ToneWakeCue`). |
+| `audio/` | `AudioCapture` (fan-out), `wake/` (KWS sherpa-onnx "HEY JARVIS", `KwsModelStore`), `vad/` (Silero), `stt/` (Whisper tiny INT8, `ModelStore`), `tts/` (`AndroidTtsSynthesizer`, `SentenceChunker`, `StreamingTts`). |
+| `llm/` | `OpenAiChatClient`: `POST {baseUrl}/v1/chat/completions` com SSE. |
+| `data/` | `SettingsRepository` (DataStore) e `SecretStore` (API key cifrada com AES-GCM no Android Keystore). |
+| `service/` | `AssistantService`: foreground service `microphone` dono da sessão; notificação com o estado, **Parar** e, durante uma interação, **Cancelar**. |
+| `ui/` | `AssistantScreen` + `AssistantViewModel` (estado, conversa, permissões) e `SettingsScreen`. |
+| `AppContainer` | DI manual por processo; só guarda o `applicationContext`. |
+
+O controlador roda num dispatcher de uma thread (`Dispatchers.Default.limitedParallelism(1)`):
+o estado é serializado e KWS/VAD ficam fora da main thread.
+
+**Modelos** (baixados na 1ª escuta para `filesDir/models`, com tamanho + SHA-256 conferidos):
+KWS gigaspeech 3.3M (~6 MB, ModelScope), Whisper tiny INT8 + Silero VAD (~104 MB,
+Hugging Face/GitHub). Use Wi-Fi na primeira vez.
+
+**Permissões**: `RECORD_AUDIO` (obrigatória) e `POST_NOTIFICATIONS` (Android 13+, só para a
+notificação aparecer) são pedidas ao tocar **Iniciar escuta**. O serviço só sobe a partir da
+UI visível, como exige o Android 14 para FGS de microfone.
 
 ## Requisitos
 
-- JDK 17
+- JDK 17 e Gradle 8.14.3 via `mise install` (ver `mise.toml`)
 - Android SDK com `platforms;android-35` e `build-tools;36.0.0` (`ANDROID_HOME` apontando para o SDK)
-- Gradle vem pelo wrapper (`./gradlew`); `mise install` instala JDK 17 e Gradle 8.14.3 definidos em `mise.toml`
+- O AAR do sherpa-onnx 2.0.4 não está no Maven Central: `mise run deps` baixa para `app/libs/` (SHA-256 conferido); as outras tasks já dependem dela.
 
-## Como construir
-
-```sh
-./gradlew assembleDebug
-```
-
-ou via mise:
+## Tasks
 
 ```sh
-mise run build
+mise run build        # APK de debug em app/build/outputs/apk/debug/app-debug.apk
+mise run test         # testes JVM
+mise run lint         # Android lint
+mise run check        # testDebugUnitTest + assembleDebug + lintDebug (antes de commitar)
+mise run install      # instala no device (ANDROID_SERIAL=<serial> escolhe o device)
+mise run device-test  # testes instrumentados sem desinstalar o app (mantém os modelos)
+TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run device-test
 ```
 
-O APK de debug é gerado em `app/build/outputs/apk/debug/app-debug.apk`.
+## Testes
+
+- **JVM** (`app/src/test`): `AssistantControllerTest` cobre a máquina de estados com fakes
+  (microfone, KWS, VAD, Whisper, LLM, TTS): fluxo feliz, histórico, texto vazio, sem fala,
+  sem configuração, erro do LLM (antes e no meio), TTS indisponível, cancelar em
+  transcrição/Thinking/Speaking, parar, falha de modelo e de microfone, tentar de novo.
+  Além dos testes de cada peça (captura, VAD, KWS, chunker, streaming TTS, cliente LLM, settings).
+- **Device** (`app/src/androidTest`, assets em `androidTest/assets`):
+  - `WakeWordDeviceTest`: KWS real com "Hey Jarvis" sintetizado (`say -v Samantha|Daniel|Eddy`
+    → `afconvert -f WAVE -d LEI16@16000 -c 1`), sem falso positivo em frases pt-BR.
+  - `VoicePipelineDeviceTest`: controlador real com KWS + Silero + Whisper + TTS do device;
+    só o microfone (WAV "Hey Jarvis" + frase) e o LLM (resposta fixa) são fakes.
+  - `SttInferenceDeviceTest`, `ModelDownloadDeviceTest`: Whisper/VAD e download dos modelos.
+
+## Teste manual (Galaxy A32, Android 13)
+
+1. `ANDROID_SERIAL=RX8T802MFAH mise run install` e abra o app.
+2. **Configurações** (engrenagem): URL base do LiteLLM (`http://host:4000`, com ou sem `/v1`),
+   modelo, API key (opcional, fica cifrada) e system prompt. **Testar conexão** deve responder.
+3. **Iniciar escuta** → permita microfone e notificações. Na 1ª vez aparece
+   "Baixando modelos de voz N%" (Wi-Fi), depois "Carregando" e "Ouvindo “Hey Jarvis”".
+   A notificação mostra o estado e tem **Parar**.
+4. Diga "Hey Jarvis", espere o bipe e fale o pedido; pare de falar. A tela passa por
+   "Ouvindo o comando" → "Transcrevendo" → "Pensando" → "Falando" e volta a "Ouvindo".
+5. Confira: **Cancelar** durante a fala volta a ouvir; desligar o Wi-Fi gera aviso
+   "Erro do LLM: Falha de rede…" sem fechar a sessão; **Parar** na notificação encerra o
+   serviço e solta o microfone.
+
+Sem LiteLLM à mão, um servidor OpenAI-compatible local com SSE e `adb reverse tcp:8765 tcp:8765`
+(URL base `http://127.0.0.1:8765`) serve para testar o caminho inteiro.
 
 ## Versões
 

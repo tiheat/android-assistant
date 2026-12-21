@@ -25,3 +25,34 @@ run = "./gradlew assembleDebug"
 [tasks.clean]
 description = "Limpa artefatos de build"
 run = "./gradlew clean"
+
+[tasks.test]
+description = "Testes JVM (unit)"
+depends = ["deps"]
+run = "./gradlew testDebugUnitTest"
+
+[tasks.lint]
+description = "Android lint do debug"
+depends = ["deps"]
+run = "./gradlew lintDebug"
+
+[tasks.check]
+description = "Testes JVM, APK de debug e lint (validação antes de commitar)"
+depends = ["deps"]
+run = "./gradlew testDebugUnitTest assembleDebug lintDebug"
+
+[tasks.install]
+description = "Instala o APK de debug no device (ANDROID_SERIAL escolhe o device)"
+depends = ["deps"]
+run = "./gradlew installDebug"
+
+[tasks.device-test]
+description = "Testes instrumentados no device sem desinstalar o app (mantém os ~110 MB de modelos). ANDROID_SERIAL escolhe o device; TEST_CLASS filtra (ex.: com.tiago.androidassistant.audio.WakeWordDeviceTest)"
+depends = ["deps"]
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+./gradlew installDebug installDebugAndroidTest
+out=$(adb shell am instrument -w ${TEST_CLASS:+-e class "$TEST_CLASS"} com.tiago.androidassistant.test/androidx.test.runner.AndroidJUnitRunner | tee /dev/stderr)
+grep -q '^OK (' <<<"$out"
+"""

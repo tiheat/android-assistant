@@ -16,49 +16,42 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.R
 import com.tiago.androidassistant.audio.AudioCapture
-import com.tiago.androidassistant.audio.AudioCaptureState
-import com.tiago.androidassistant.audio.AudioChunkListener
-import com.tiago.androidassistant.audio.wake.KwsModelState
-import com.tiago.androidassistant.audio.wake.KwsModelStore
-import com.tiago.androidassistant.audio.wake.SherpaKwsWakeWordDetector
-import com.tiago.androidassistant.audio.wake.WakeKeywords
-import com.tiago.androidassistant.audio.wake.WakeWordDetector
-import kotlinx.coroutines.CancellationException
+import com.tiago.androidassistant.core.AssistantController
+import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.isTurnActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * Foreground service (tipo `microphone`) do assistente: notificação persistente com
- * ação "Parar", um único [AudioCapture] e o KWS "hey jarvis" no idle.
+ * Foreground service (tipo `microphone`) que mantém a sessão do [AssistantController]
+ * viva com o app em segundo plano: notificação persistente com o estado atual, ação
+ * "Parar" e, durante uma interação, "Cancelar".
  *
- * Ao detectar a wake word publica [AssistantEvents.publishWake] e para o KWS e o
- * microfone (stub: o pipeline STT/LLM/TTS entra na integração e deve, em vez de parar,
- * redirecionar o fan-out do mesmo [AudioCapture] para VAD/STT). [listen] rearma o KWS.
+ * O serviço é dono do ciclo de vida da sessão: [start] → `controller.start()`; quando a
+ * sessão termina (parada ou falha) o serviço sai do foreground e se encerra.
  *
  * Android 14+: FGS de microfone só pode iniciar com RECORD_AUDIO concedida e com o
- * app visível (restrição while-in-use); por isso [start] deve ser chamado pela UI.
+ * app visível (restrição while-in-use); por isso [start] é chamado pela UI.
  * Android 13+: sem POST_NOTIFICATIONS o serviço roda, mas a notificação fica oculta
- * (aparece só no gerenciador de tarefas) — a UI deve pedir a permissão antes.
+ * (aparece só no gerenciador de tarefas) — a UI pede a permissão antes.
  */
 class AssistantService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var setupJob: Job? = null
-    private var capture: AudioCapture? = null
-    private var detector: WakeWordDetector? = null
-
-    // Escrito também pela thread de captura (ao detectar).
-    @Volatile
-    private var kwsListener: AudioChunkListener? = null
+    private var stateJob: Job? = null
     private var inForeground = false
+
+    private val controller: AssistantController
+        get() = AppContainer.get(this).assistantController
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -68,20 +61,25 @@ class AssistantService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            shutdown()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                controller.stop()
+                shutdown()
+            }
+            ACTION_CANCEL_TURN -> controller.cancelTurn()
+            else -> {
+                if (!enterForeground()) return START_NOT_STICKY
+                watchState()
+                // A sessão termina por stop() ou por falha: o serviço sai junto.
+                controller.start(onSessionEnd = { scope.launch { shutdown() } })
+            }
         }
-        if (!enterForeground()) return START_NOT_STICKY
-        // START ou LISTEN: o setup arma o KWS ao terminar; depois dele, LISTEN rearma.
-        if (setupJob == null) setup() else armKws()
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        controller.stop()
         scope.cancel()
-        releaseAudio()
-        AssistantEvents.publish(AssistantServiceStatus.Stopped)
         super.onDestroy()
     }
 
@@ -89,14 +87,15 @@ class AssistantService : Service() {
     private fun enterForeground(): Boolean {
         if (inForeground) return true
         if (!AudioCapture.hasRecordPermission(this)) {
-            fail("Permissão de microfone não concedida")
+            Log.w(TAG, "Sem RECORD_AUDIO: serviço não sobe")
+            stopSelf()
             return false
         }
         return try {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
-                buildNotification(getString(R.string.assistant_service_preparing)),
+                buildNotification(getString(R.string.assistant_service_preparing), cancellable = false),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 } else {
@@ -109,96 +108,37 @@ class AssistantService : Service() {
             // SecurityException (sem permissão) ou ForegroundServiceStartNotAllowedException
             // (iniciado em background no Android 12+/14+).
             Log.w(TAG, "startForeground falhou", e)
-            fail(e.message ?: e.javaClass.simpleName)
+            stopSelf()
             false
         }
     }
 
-    private fun setup() {
-        setupJob = scope.launch {
-            try {
-                val store = KwsModelStore.create(applicationContext)
-                val progressJob = launch {
-                    store.state.collectLatest { s ->
-                        if (s is KwsModelState.Downloading) publish(AssistantServiceStatus.Preparing(s.progress))
-                    }
-                }
-                publish(AssistantServiceStatus.Preparing(null))
-                val files = store.ensureReady()
-                progressJob.cancel()
-                val det = withContext(Dispatchers.Default) {
-                    val keywords = WakeKeywords.materialize(applicationContext)
-                    SherpaKwsWakeWordDetector(files, keywords)
-                }
-                detector = det
-                capture = AudioCapture.create(applicationContext).also(::watchCapture)
-                armKws()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Falha ao preparar o wake word", e)
-                fail(e.message ?: e.javaClass.simpleName)
-            }
+    private fun watchState() {
+        if (stateJob != null) return
+        stateJob = scope.launch {
+            controller.state
+                .map { s -> notificationText(s) to s.isTurnActive }
+                .distinctUntilChanged()
+                .collect { (text, cancellable) -> if (text != null) updateNotification(text, cancellable) }
         }
     }
 
-    /** Liga o KWS no fan-out e abre o microfone. Chamado na main thread. */
-    private fun armKws() {
-        val det = detector ?: return // setup ainda em curso: ele arma ao terminar
-        val cap = capture ?: return
-        if (kwsListener != null && cap.isRunning) return // já escutando
-        kwsListener?.let(cap::removeListener)
-        det.reset()
-        val listener = AudioChunkListener { chunk ->
-            // Thread de captura.
-            val detection = det.accept(chunk.samples).firstOrNull() ?: return@AudioChunkListener
-            kwsListener?.let(cap::removeListener)
-            kwsListener = null
-            // Stub: sem pipeline ainda, solta o microfone até listen().
-            cap.stop()
-            AssistantEvents.publishWake(detection)
-            scope.launch { updateNotification(getString(R.string.assistant_service_wake_detected)) }
-        }
-        kwsListener = listener
-        cap.addListener(listener)
-        if (cap.start()) {
-            publish(AssistantServiceStatus.Listening)
-        }
-        // Falha de start já chega por watchCapture.
+    private fun notificationText(state: AssistantState): String? = when (state) {
+        is AssistantState.Preparing -> state.progress
+            ?.let { getString(R.string.assistant_service_downloading, (it * 100).toInt()) }
+            ?: getString(R.string.assistant_service_preparing)
+        AssistantState.Listening -> getString(R.string.assistant_service_listening)
+        is AssistantState.Capturing -> getString(R.string.assistant_service_capturing)
+        AssistantState.Transcribing -> getString(R.string.assistant_service_transcribing)
+        AssistantState.Thinking -> getString(R.string.assistant_service_thinking)
+        AssistantState.Speaking -> getString(R.string.assistant_service_speaking)
+        is AssistantState.Error -> getString(R.string.assistant_service_error, state.message)
+        AssistantState.Stopped -> null
     }
 
-    private fun watchCapture(cap: AudioCapture) {
-        scope.launch {
-            cap.state.collect { s ->
-                if (s is AudioCaptureState.Error) fail("Microfone: ${s.message} (${s.error})")
-            }
-        }
-    }
-
-    private fun publish(status: AssistantServiceStatus) {
-        AssistantEvents.publish(status)
-        val text = when (status) {
-            is AssistantServiceStatus.Preparing -> status.progress
-                ?.let { getString(R.string.assistant_service_downloading, (it * 100).toInt()) }
-                ?: getString(R.string.assistant_service_preparing)
-            AssistantServiceStatus.Listening -> getString(R.string.assistant_service_listening)
-            is AssistantServiceStatus.WakeDetected -> getString(R.string.assistant_service_wake_detected)
-            is AssistantServiceStatus.Error -> getString(R.string.assistant_service_error, status.message)
-            AssistantServiceStatus.Stopped -> return
-        }
-        updateNotification(text)
-    }
-
-    /** Publica o erro e encerra: sem captura, o FGS de microfone não deve ficar de pé. */
-    private fun fail(message: String) {
-        AssistantEvents.publish(AssistantServiceStatus.Error(message))
-        shutdown(keepStatus = true)
-    }
-
-    private fun shutdown(keepStatus: Boolean = false) {
-        setupJob?.cancel()
-        releaseAudio()
-        if (!keepStatus) AssistantEvents.publish(AssistantServiceStatus.Stopped)
+    private fun shutdown() {
+        stateJob?.cancel()
+        stateJob = null
         if (inForeground) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             inForeground = false
@@ -206,30 +146,16 @@ class AssistantService : Service() {
         stopSelf()
     }
 
-    private fun releaseAudio() {
-        capture?.release() // espera a thread de captura: depois disso o detector está livre
-        capture = null
-        kwsListener = null
-        detector?.close()
-        detector = null
-    }
-
-    private fun updateNotification(text: String) {
+    private fun updateNotification(text: String, cancellable: Boolean) {
         if (!inForeground || !canPostNotifications(this)) return
         try {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(text))
+            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(text, cancellable))
         } catch (e: SecurityException) {
             Log.w(TAG, "Sem permissão para notificar", e)
         }
     }
 
-    private fun buildNotification(text: String): Notification {
-        val stop = PendingIntent.getService(
-            this,
-            REQUEST_STOP,
-            Intent(this, AssistantService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+    private fun buildNotification(text: String, cancellable: Boolean): Notification {
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             PendingIntent.getActivity(this, REQUEST_OPEN, it, PendingIntent.FLAG_IMMUTABLE)
         }
@@ -243,9 +169,21 @@ class AssistantService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
-            .addAction(0, getString(R.string.assistant_service_stop), stop)
+            .apply {
+                if (cancellable) {
+                    addAction(0, getString(R.string.assistant_service_cancel), actionIntent(ACTION_CANCEL_TURN, REQUEST_CANCEL))
+                }
+            }
+            .addAction(0, getString(R.string.assistant_service_stop), actionIntent(ACTION_STOP, REQUEST_STOP))
             .build()
     }
+
+    private fun actionIntent(action: String, requestCode: Int): PendingIntent = PendingIntent.getService(
+        this,
+        requestCode,
+        Intent(this, AssistantService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     companion object {
         private const val TAG = "AssistantService"
@@ -253,10 +191,11 @@ class AssistantService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val REQUEST_STOP = 1
         private const val REQUEST_OPEN = 2
+        private const val REQUEST_CANCEL = 3
 
         const val ACTION_START = "com.tiago.androidassistant.action.START"
         const val ACTION_STOP = "com.tiago.androidassistant.action.STOP"
-        const val ACTION_LISTEN = "com.tiago.androidassistant.action.LISTEN"
+        const val ACTION_CANCEL_TURN = "com.tiago.androidassistant.action.CANCEL_TURN"
 
         /**
          * Permissões de runtime que a UI deve pedir antes de [start]: RECORD_AUDIO
@@ -273,35 +212,28 @@ class AssistantService : Service() {
         }
 
         /**
-         * Inicia o serviço (com o app em primeiro plano). Devolve `false` sem
-         * RECORD_AUDIO ou se o sistema recusar o início do FGS.
+         * Inicia o serviço e a sessão de escuta (com o app em primeiro plano).
+         * Devolve `null` se pediu o início, ou o motivo da recusa.
          */
-        fun start(context: Context): Boolean = send(context, ACTION_START)
-
-        /** Rearma o KWS depois de uma wake word (até a integração do pipeline). */
-        fun listen(context: Context): Boolean = send(context, ACTION_LISTEN)
-
-        fun stop(context: Context) {
-            context.stopService(Intent(context, AssistantService::class.java))
-        }
-
-        private fun send(context: Context, action: String): Boolean {
-            if (!AudioCapture.hasRecordPermission(context)) {
-                AssistantEvents.publish(AssistantServiceStatus.Error("Permissão de microfone não concedida"))
-                return false
-            }
+        fun start(context: Context): String? {
+            if (!AudioCapture.hasRecordPermission(context)) return "Permissão de microfone não concedida"
             return try {
                 ContextCompat.startForegroundService(
                     context,
-                    Intent(context, AssistantService::class.java).setAction(action),
+                    Intent(context, AssistantService::class.java).setAction(ACTION_START),
                 )
-                true
+                null
             } catch (e: IllegalStateException) {
                 // ForegroundServiceStartNotAllowedException (Android 12+) é IllegalStateException.
                 Log.w(TAG, "Início do serviço recusado", e)
-                AssistantEvents.publish(AssistantServiceStatus.Error(e.message ?: "Início do serviço recusado"))
-                false
+                e.message ?: "Início do serviço recusado pelo sistema"
             }
+        }
+
+        /** Para a sessão e o serviço. */
+        fun stop(context: Context) {
+            AppContainer.get(context).assistantController.stop()
+            context.stopService(Intent(context, AssistantService::class.java))
         }
 
         private fun canPostNotifications(context: Context): Boolean =
