@@ -31,7 +31,7 @@ class SherpaConfigTest {
         assertEquals("/m/tokens.txt", model.tokens)
         assertEquals("whisper", model.modelType)
         assertEquals("cpu", model.provider)
-        assertEquals(2, model.numThreads)
+        assertEquals(4, model.numThreads)
     }
 
     @Test

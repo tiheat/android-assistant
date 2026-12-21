@@ -12,6 +12,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** Threads do ORT para o Whisper: 4 deu RTF 0,33 no Galaxy A32 (2 threads: 0,43). */
+const val DEFAULT_WHISPER_THREADS: Int = 4
+
 /** Caminhos dos arquivos do Whisper exportado para sherpa-onnx. */
 data class WhisperModelFiles(
     val encoder: File,
@@ -33,7 +36,7 @@ data class WhisperModelFiles(
 class SherpaWhisperRecognizer(
     files: WhisperModelFiles,
     language: String = "pt",
-    numThreads: Int = 2,
+    numThreads: Int = DEFAULT_WHISPER_THREADS,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : SpeechRecognizer {
 
@@ -58,7 +61,7 @@ class SherpaWhisperRecognizer(
                 try {
                     stream.acceptWaveform(samples, sampleRate)
                     recognizer.decode(stream)
-                    recognizer.getResult(stream).text.trim()
+                    cleanWhisperText(recognizer.getResult(stream).text)
                 } finally {
                     stream.release()
                     // close() chamado durante o decode: libera agora, com o lock.
@@ -95,7 +98,7 @@ class SherpaWhisperRecognizer(
 internal fun buildWhisperRecognizerConfig(
     files: WhisperModelFiles,
     language: String = "pt",
-    numThreads: Int = 2,
+    numThreads: Int = DEFAULT_WHISPER_THREADS,
 ): OfflineRecognizerConfig = OfflineRecognizerConfig(
     featConfig = FeatureConfig(sampleRate = STT_SAMPLE_RATE, featureDim = 80),
     modelConfig = OfflineModelConfig(

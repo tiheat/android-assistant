@@ -2,6 +2,7 @@ package com.tiago.androidassistant.audio
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tiago.androidassistant.audio.stt.DEFAULT_WHISPER_THREADS
 import com.tiago.androidassistant.audio.stt.ModelStore
 import com.tiago.androidassistant.audio.stt.STT_SAMPLE_RATE
 import com.tiago.androidassistant.audio.stt.SherpaWhisperRecognizer
@@ -30,9 +31,9 @@ class SttInferenceDeviceTest {
         private lateinit var paths: SttModelPaths
         private lateinit var recognizer: SherpaWhisperRecognizer
 
-        /** `-e threads N` (padrão 2, o mesmo do app). */
+        /** `-e threads N` (padrão: o do app, DEFAULT_WHISPER_THREADS). */
         private val threads: Int
-            get() = InstrumentationRegistry.getArguments().getString("threads")?.toIntOrNull() ?: 2
+            get() = InstrumentationRegistry.getArguments().getString("threads")?.toIntOrNull() ?: DEFAULT_WHISPER_THREADS
 
         @JvmStatic
         @BeforeClass
