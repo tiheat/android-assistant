@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reconhecedor só para cumprir o schema do assistente: não deve virar o padrão do sistema. -->
+<!-- selectableAsDefault só existe no 31+; antes disso é ignorado (e não faz mal). -->
+<recognition-service xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:selectableAsDefault="false"
+    tools:ignore="UnusedAttribute" />

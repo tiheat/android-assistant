@@ -251,6 +251,7 @@ class AssistantControllerTest {
         var settings = AppSettings(baseUrl = "http://llm.local", model = "modelo", systemPrompt = "Seja breve.")
         var loadFailure: Exception? = null
         var loadGate: CompletableDeferred<Unit>? = null
+        var loadProgress: Float? = 0.5f
         var loads = 0
         var sessionEnds = 0
         val cues = FakeCues()
@@ -260,7 +261,7 @@ class AssistantControllerTest {
             scope = scope.backgroundScope,
             engineLoader = VoiceEngineLoader { onProgress ->
                 loads++
-                onProgress(0.5f)
+                onProgress(loadProgress)
                 loadGate?.await()
                 loadFailure?.let { throw it }
                 VoiceEngines(wake, VoiceActivityDetector(vadEngine), recognizer)
@@ -904,6 +905,177 @@ class AssistantControllerTest {
         runCurrent()
         assertFalse(h.synth.isSpeaking.value)
         backToListening(h)
+    }
+
+    // ------------------------------------------------------------ invocação do sistema (fase 1)
+
+    private fun Harness.invoke() = controller.invoke(onSessionEnd = { sessionEnds++ })
+
+    /** Comando falado SEM wake word (a invocação do sistema já é explícita). */
+    private fun Harness.speakOnlyCommand() {
+        mic.emit(SPEECH, times = 3)
+        mic.emit(SILENCE, times = 2)
+    }
+
+    @Test
+    fun `invocacao sem sessao captura sem wake word e encerra tudo depois`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.synth.autoFinish = true
+        h.invoke()
+        runCurrent()
+        assertEquals(AssistantState.Capturing(), h.state)
+        assertEquals(1, h.cues.wakes)
+
+        h.speakOnlyCommand()
+        runCurrent()
+        assertEquals(0L, h.wake.processed) // o KWS nem foi usado
+        assertEquals("que horas são", h.chat.requests.single().second.last().content)
+        assertEquals(AssistantState.Stopped, h.state)
+        assertFalse(h.mic.isOpen)
+        assertFalse(h.wakeLock.held)
+        assertFalse(h.focus.held)
+        assertTrue(h.recognizer.closed)
+        assertEquals(1, h.sessionEnds)
+        assertEquals("São dez horas. Algo mais?", h.controller.messages.value.last().text)
+    }
+
+    @Test
+    fun `invocacao abre o microfone durante a carga e nao perde o comando`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.loadGate = CompletableDeferred()
+        h.synth.autoFinish = true
+        h.invoke()
+        runCurrent()
+        assertEquals(AssistantState.Preparing(null), h.state)
+        assertTrue("microfone aberto já no preparo", h.mic.isOpen)
+
+        h.speakOnlyCommand() // usuário fala enquanto o Whisper carrega
+        h.loadGate!!.complete(Unit)
+        runCurrent()
+        assertEquals(1, h.chat.requests.size)
+        assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    @Test
+    fun `invocacao que precisa baixar modelos nao segura o microfone no download`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = 0.3f
+        h.loadGate = CompletableDeferred()
+        h.invoke()
+        runCurrent()
+        assertEquals(AssistantState.Preparing(0.3f), h.state)
+        assertFalse(h.mic.isOpen)
+        h.loadGate!!.complete(Unit)
+        runCurrent()
+        assertEquals(AssistantState.Capturing(), h.state)
+        assertTrue(h.mic.isOpen)
+    }
+
+    @Test
+    fun `invocacao com escuta continua antecipa o comando e volta a escutar`() = runTest {
+        val h = Harness(this)
+        h.synth.autoFinish = true
+        h.start()
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
+
+        h.invoke()
+        runCurrent()
+        assertEquals(AssistantState.Capturing(), h.state)
+        h.speakOnlyCommand()
+        runCurrent()
+        backToListening(h)
+        assertTrue(h.mic.isOpen)
+        assertEquals(0, h.sessionEnds)
+
+        h.controller.endInvocation() // fechar a superfície não desliga a escuta contínua
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
+    }
+
+    @Test
+    fun `invocacao durante a fala interrompe e escuta de novo`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+
+        h.invoke()
+        runCurrent()
+        assertFalse(h.synth.isSpeaking.value)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertEquals(AssistantState.Capturing(), h.state)
+    }
+
+    @Test
+    fun `fechar a superficie encerra a sessao da invocacao`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.invoke()
+        runCurrent()
+        assertEquals(AssistantState.Capturing(), h.state)
+        h.controller.endInvocation()
+        runCurrent()
+        assertEquals(AssistantState.Stopped, h.state)
+        assertFalse(h.mic.isOpen)
+        assertFalse(h.wakeLock.held)
+        assertEquals(1, h.sessionEnds)
+    }
+
+    @Test
+    fun `iniciar escuta durante a invocacao torna a sessao continua`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.synth.autoFinish = true
+        h.invoke()
+        runCurrent()
+        h.start()
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        backToListening(h)
+        assertEquals(1, h.loads)
+        assertEquals(0, h.sessionEnds)
+    }
+
+    @Test
+    fun `invocacao sem ninguem falar avisa com tom e encerra`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.invoke()
+        runCurrent()
+        h.mic.emit(SILENCE, times = 60)
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_NO_SPEECH, h.controller.notice.value)
+        assertEquals(1, h.cues.errors)
+        assertEquals(AssistantState.Stopped, h.state)
+        assertFalse(h.mic.isOpen)
+    }
+
+    @Test
+    fun `prazo sem fala da invocacao comeca no bipe e nao na carga`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.loadGate = CompletableDeferred()
+        h.invoke()
+        runCurrent()
+        h.mic.emit(SILENCE, times = 40) // 4 s de silêncio enquanto os motores carregam
+        h.loadGate!!.complete(Unit)
+        runCurrent()
+        assertTrue(h.state is AssistantState.Capturing)
+
+        h.mic.emit(SILENCE, times = 59) // 5,9 s depois do bipe
+        runCurrent()
+        assertTrue("ainda ouvindo o comando", h.state is AssistantState.Capturing)
+        h.mic.emit(SILENCE) // 6 s depois do bipe
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_NO_SPEECH, h.controller.notice.value)
+        assertEquals(AssistantState.Stopped, h.state)
     }
 
     private companion object {

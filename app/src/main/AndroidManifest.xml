@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -24,6 +25,55 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Superfície da invocação do assistente; não exportada (só a sessão abre). -->
+        <activity
+            android:name=".voice.AssistActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.tiago.androidassistant.assist"
+            android:theme="@style/Theme.AndroidAssistant.Assist" />
+
+        <!--
+          Assistente digital (RoleManager.ROLE_ASSISTANT): schema em
+          platforms/android-35/data/res/values/attrs.xml (VoiceInteractionService).
+          BIND_VOICE_INTERACTION é de assinatura: só o sistema vincula.
+        -->
+        <service
+            android:name=".voice.AssistantInteractionService"
+            android:exported="true"
+            android:label="@string/voice_service_label"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".voice.AssistantSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!--
+          Exigido pelo schema (recognitionService); responde erro, não é selecionável como padrão.
+          Exportado sem permissão como todo RecognitionService (clientes de SpeechRecognizer).
+        -->
+        <service
+            android:name=".voice.AssistantRecognitionService"
+            android:exported="true"
+            android:label="@string/voice_service_label"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/recognition_service" />
+        </service>
 
         <service
             android:name=".service.AssistantService"

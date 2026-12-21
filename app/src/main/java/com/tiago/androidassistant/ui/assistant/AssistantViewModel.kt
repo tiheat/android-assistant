@@ -36,11 +36,15 @@ data class AssistantUiState(
 interface ListeningService {
     /** `null` = pedido de início aceito; senão o motivo da recusa. */
     fun start(): String?
+
+    /** Invocação do assistente (sem wake word); mesmo contrato de [start]. */
+    fun invoke(): String?
     fun stop()
 }
 
 private class AndroidListeningService(private val appContext: Context) : ListeningService {
     override fun start(): String? = AssistantService.start(appContext)
+    override fun invoke(): String? = AssistantService.invoke(appContext)
     override fun stop() = AssistantService.stop(appContext)
 }
 
@@ -69,6 +73,23 @@ class AssistantViewModel(
             micPermissionDenied = ui.micDenied,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState())
+
+    private val _invocationStart = MutableStateFlow<Long?>(null)
+
+    /**
+     * Id da última mensagem antes da invocação atual: a superfície de assistência (que
+     * pode estar sobre a tela de bloqueio) mostra só o que veio depois.
+     */
+    val invocationStart: StateFlow<Long?> = _invocationStart
+
+    /** Invocação do sistema; chamado com RECORD_AUDIO concedida. */
+    fun invokeAssistant() {
+        _invocationStart.value = controller.messages.value.lastOrNull()?.id ?: 0L
+        local.value = LocalUi(startError = service.invoke())
+    }
+
+    /** A superfície de assistência fechou: solta a sessão se era só da invocação. */
+    fun endInvocation() = controller.endInvocation()
 
     /** Chamado depois de RECORD_AUDIO concedida. */
     fun startListening() {

@@ -70,8 +70,14 @@ class AssistantService : Service() {
             else -> {
                 if (!enterForeground()) return START_NOT_STICKY
                 watchState()
-                // A sessão termina por stop() ou por falha: o serviço sai junto.
-                controller.start(onSessionEnd = { scope.launch { shutdown() } })
+                // A sessão termina por stop(), por falha ou (invocação) depois da interação:
+                // o serviço sai junto.
+                val onSessionEnd = { scope.launch { shutdown() }; Unit }
+                if (intent?.action == ACTION_INVOKE) {
+                    controller.invoke(onSessionEnd)
+                } else {
+                    controller.start(onSessionEnd)
+                }
             }
         }
         return START_NOT_STICKY
@@ -196,6 +202,7 @@ class AssistantService : Service() {
         const val ACTION_START = "com.tiago.androidassistant.action.START"
         const val ACTION_STOP = "com.tiago.androidassistant.action.STOP"
         const val ACTION_CANCEL_TURN = "com.tiago.androidassistant.action.CANCEL_TURN"
+        const val ACTION_INVOKE = "com.tiago.androidassistant.action.INVOKE"
 
         /**
          * Permissões de runtime que a UI deve pedir antes de [start]: RECORD_AUDIO
@@ -215,12 +222,20 @@ class AssistantService : Service() {
          * Inicia o serviço e a sessão de escuta (com o app em primeiro plano).
          * Devolve `null` se pediu o início, ou o motivo da recusa.
          */
-        fun start(context: Context): String? {
+        fun start(context: Context): String? = send(context, ACTION_START)
+
+        /**
+         * Invocação do assistente (botão/gesto do sistema): captura um comando sem wake word.
+         * Chamado pela superfície de assistência visível (FGS de microfone exige app visível).
+         */
+        fun invoke(context: Context): String? = send(context, ACTION_INVOKE)
+
+        private fun send(context: Context, action: String): String? {
             if (!AudioCapture.hasRecordPermission(context)) return "Permissão de microfone não concedida"
             return try {
                 ContextCompat.startForegroundService(
                     context,
-                    Intent(context, AssistantService::class.java).setAction(ACTION_START),
+                    Intent(context, AssistantService::class.java).setAction(action),
                 )
                 null
             } catch (e: IllegalStateException) {

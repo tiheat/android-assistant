@@ -43,6 +43,42 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 
 Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
 
+## Assistente padrão do Android
+
+O app pode ser o **assistente digital** do sistema (`RoleManager.ROLE_ASSISTANT`), via
+`VoiceInteractionService` do SDK público. Nada de API privilegiada: o hotword do sistema
+(`HotwordDetectionService`/`AlwaysOnHotwordDetector`) exige app de sistema, então a wake word
+continua sendo o KWS do próprio app, com a escuta ligada.
+
+- **Escolher**: Configurações do app → *Assistente padrão do Android* → **Escolher assistente
+  digital**. O pedido pelo RoleManager não mostra diálogo para este papel (o sistema recusa na
+  hora), então a tela abre `ACTION_VOICE_INPUT_SETTINGS` (no Galaxy: *Aplic. auxílio aparelho*;
+  fallback *Apps padrão*). Escolha **Assistente** e confirme.
+- **Invocar**: botão/gesto de assistente do sistema (ex.: segurar o botão Início/gesto do canto;
+  `adb shell input keyevent KEYCODE_ASSIST`), com o app em segundo plano, com a tela bloqueada
+  ou apagada. A `AssistantSession` abre a `AssistActivity`: painel inferior translúcido que
+  aparece sobre a tela de bloqueio e acende a tela.
+- **Fluxo**: a invocação já é explícita, então o painel captura o comando sem "Hey Jarvis". Sem
+  escuta ligada, abre uma sessão de **uma interação** (`AssistantController.invoke`): o
+  microfone abre já durante a carga dos motores (~3 s; o que for dito entra no buffer), o
+  prazo de 6 s sem fala conta a partir do bipe, e no fim (resposta falada, erro ou nada ouvido)
+  microfone, motores, wake lock e serviço são soltos. Com a escuta contínua ligada, a invocação
+  só antecipa a próxima interação e a escuta continua depois. Invocar durante uma resposta
+  interrompe e escuta de novo.
+- **Fechar** (voltar, Fechar, Home, toque fora) encerra a sessão da invocação; apagar a tela
+  pelo botão de energia não corta a resposta em curso. A tela fica acesa só enquanto há sessão.
+- **Tela bloqueada**: a resposta é falada e mostrada no painel, que só exibe a troca desta
+  invocação; histórico e Configurações (API key) ficam no app, e **Abrir app** pede o
+  desbloqueio (`requestDismissKeyguard`).
+- **Contexto da tela**: desligado (`setDisabledShowContext`): o assistente não recebe
+  `AssistStructure` nem screenshot do app em uso.
+
+Limitações: sem hotword do sistema nem "Ok Google"-like com a tela apagada (só a escuta do
+próprio app, fase 2); o `recognitionService` exigido pelo schema é um stub que responde erro
+(no Android 12+ o atributo não tem efeito e o reconhecedor padrão continua o do sistema; no
+Android 8–11 ele viraria o reconhecedor padrão e quebraria a digitação por voz de outros
+apps que usam `SpeechRecognizer`); sem entrada de texto no painel.
+
 ## Arquitetura
 
 | Pacote | Conteúdo |
@@ -51,6 +87,7 @@ Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
 | `audio/` | `AudioCapture` (fan-out), `wake/` (KWS sherpa-onnx "HEY JARVIS", `KwsModelStore`), `vad/` (Silero), `stt/` (Whisper tiny INT8, `ModelStore`), `tts/` (`AndroidTtsSynthesizer`, `SentenceChunker`, `StreamingTts`). |
 | `llm/` | `OpenAiChatClient`: `POST {baseUrl}/v1/chat/completions` com SSE. |
 | `data/` | `SettingsRepository` (DataStore) e `SecretStore` (API key cifrada com AES-GCM no Android Keystore). |
+| `voice/` | `AssistantInteractionService` (VoiceInteractionService), `AssistantSessionService`/`AssistantSession`, `AssistantRecognitionService` (stub do schema), `AssistActivity` (painel da invocação) e `AssistantRole` (estado do papel e seletor). Metadata em `res/xml/voice_interaction_service.xml`. |
 | `service/` | `AssistantService`: foreground service `microphone` dono da sessão; notificação com o estado, **Parar** e, durante uma interação, **Cancelar**. |
 | `ui/` | `AssistantScreen` + `AssistantViewModel` (estado, conversa, permissões) e `SettingsScreen`. |
 | `AppContainer` | DI manual por processo; só guarda o `applicationContext`. |
@@ -92,6 +129,9 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   transcrição/Thinking/Speaking, parar, falha de modelo e de microfone, tentar de novo,
   tom de erro, wake lock, corrida stop/start, teto de resposta, foco recusado/perdido.
   `SherpaVoiceEngineLoaderTest`: parar durante a carga fecha os motores criados.
+  Invocação do sistema: captura sem wake word, sessão de uma interação, microfone na carga,
+  prazo a partir do bipe, com escuta contínua, durante a fala, fechar o painel.
+  `AssistantRoleTest`: ordem do seletor de assistente por versão do Android.
   Além dos testes de cada peça (captura, VAD, KWS, chunker, streaming TTS, cliente LLM, settings).
 - **Device** (`app/src/androidTest`, assets em `androidTest/assets`):
   - `WakeWordDeviceTest`: KWS real com "Hey Jarvis" sintetizado (`say -v Samantha|Daniel|Eddy`
@@ -99,6 +139,7 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   - `VoicePipelineDeviceTest`: controlador real com KWS + Silero + Whisper + TTS do device;
     só o microfone (WAV "Hey Jarvis" + frase) e o LLM (resposta fixa) são fakes.
   - `AndroidPortsDeviceTest`: tons de wake/erro, wake lock e foco de áudio reais.
+  - `VoiceInteractionManifestDeviceTest`: serviço de voz, permissão e `voice-interaction-service` como o sistema lê.
   - `SttInferenceDeviceTest`, `ModelDownloadDeviceTest`: Whisper/VAD e download dos modelos.
 
 ## Teste manual (Galaxy A32, Android 13)
@@ -111,7 +152,10 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
    A notificação mostra o estado e tem **Parar**.
 4. Diga "Hey Jarvis", espere o bipe e fale o pedido; pare de falar. A tela passa por
    "Ouvindo o comando" → "Transcrevendo" → "Pensando" → "Falando" e volta a "Ouvindo".
-5. Confira: **Cancelar** durante a fala volta a ouvir; desligar o Wi-Fi gera aviso
+5. Assistente padrão: Configurações → **Escolher assistente digital** → *Assistente*. Com o
+   app fechado e depois com a tela bloqueada, segure o botão/gesto de assistente: o painel
+   abre, bipa e ouve o pedido sem "Hey Jarvis"; ao terminar, a notificação some.
+6. Confira: **Cancelar** durante a fala volta a ouvir; desligar o Wi-Fi gera aviso
    "Erro do LLM: Falha de rede…" sem fechar a sessão; **Parar** na notificação encerra o
    serviço e solta o microfone.
 

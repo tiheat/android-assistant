@@ -37,6 +37,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Máquina de estados do assistente de voz (ver [AssistantState]).
@@ -105,7 +106,13 @@ class AssistantController(
     )
     private val streamingTts = StreamingTts(synthesizer, ttsScope)
 
-    private val textRequests = Channel<String>(Channel.CONFLATED)
+    /** Pedidos que interrompem a espera da wake word: texto digitado ou invocação do sistema. */
+    private sealed interface Request {
+        class Text(val text: String) : Request
+        data object Invoke : Request
+    }
+
+    private val requests = Channel<Request>(Channel.CONFLATED)
 
     // start()/stop() suspendem (cancelAndJoin): sem isto um stop() podia rodar no meio de
     // um start() e deixar uma sessão órfã com o microfone aberto.
@@ -117,17 +124,61 @@ class AssistantController(
     private var micOpen = false
     private var nextMessageId = 1L
 
+    /** Sessão aberta por [invoke]: termina sozinha depois de UMA interação. */
+    private var oneShot = false
+
+    /** Há um [Request.Invoke] na fila (a sessão one-shot não pode terminar antes dele). */
+    private var invokePending = false
+
+    // Amostras entregues pelo microfone (thread de captura) e consumidas do canal: a
+    // diferença é o áudio acumulado (ex.: durante a carga numa invocação), que não conta
+    // nos prazos de captura — o prazo começa no bipe.
+    private val samplesIn = AtomicLong()
+    private var samplesOut = 0L
+
     /**
-     * Inicia a sessão de escuta (ou tenta de novo depois de um [AssistantState.Error]).
-     * Ignorado se já houver sessão. [onSessionEnd] é chamado quando ESTA sessão
-     * termina, por [stop] ou por falha (o serviço usa para se encerrar).
+     * Inicia a sessão de escuta contínua (ou tenta de novo depois de um [AssistantState.Error]).
+     * Com uma sessão já aberta por [invoke], ela passa a ser contínua. [onSessionEnd] é
+     * chamado quando a sessão criada aqui termina, por [stop] ou por falha (o serviço usa
+     * para se encerrar).
      */
-    fun start(onSessionEnd: () -> Unit = {}) {
+    fun start(onSessionEnd: () -> Unit = {}) = launchSession(continuous = true, invoke = false, onSessionEnd)
+
+    /**
+     * Invocação explícita (botão/gesto de assistente do sistema): captura o comando já,
+     * sem esperar "Hey Jarvis". Sem sessão, abre uma sessão de UMA interação, que termina
+     * sozinha (microfone e motores soltos). Com a escuta contínua ligada, só antecipa a
+     * próxima interação e volta a escutar depois; uma interação em curso é cancelada.
+     */
+    fun invoke(onSessionEnd: () -> Unit = {}) = launchSession(continuous = false, invoke = true, onSessionEnd)
+
+    /**
+     * A superfície da invocação foi fechada: encerra a sessão se ela é só da invocação.
+     * A escuta contínua (ligada pelo usuário) continua.
+     */
+    fun endInvocation() {
+        scope.launch {
+            lifecycle.withLock { if (oneShot) stopLocked() }
+        }
+    }
+
+    private fun launchSession(continuous: Boolean, invoke: Boolean, onSessionEnd: () -> Unit) {
         scope.launch {
             lifecycle.withLock {
-                if (session?.isActive == true) return@withLock
+                if (session?.isActive == true) {
+                    if (continuous) oneShot = false
+                    if (invoke) {
+                        turn?.cancel()
+                        queueInvoke()
+                    }
+                    return@withLock
+                }
                 turn?.cancelAndJoin() // interação por texto avulsa
                 _notice.value = null
+                while (requests.tryReceive().isSuccess) Unit // pedidos de sessões anteriores
+                invokePending = false
+                oneShot = !continuous
+                if (invoke) queueInvoke()
                 // UNDISPATCHED: o try/finally já vale mesmo se um stop() cancelar antes do
                 // 1º dispatch — onSessionEnd é sempre chamado.
                 session = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -141,16 +192,24 @@ class AssistantController(
         }
     }
 
+    private fun queueInvoke() {
+        invokePending = true
+        requests.trySend(Request.Invoke)
+    }
+
     /** Encerra a sessão e solta o microfone. Mantém um [AssistantState.Error] visível. */
     fun stop() {
         scope.launch {
-            lifecycle.withLock {
-                session?.cancelAndJoin()
-                session = null
-                turn?.cancelAndJoin()
-                if (_state.value !is AssistantState.Error) _state.value = AssistantState.Stopped
-            }
+            lifecycle.withLock { stopLocked() }
         }
+    }
+
+    private suspend fun stopLocked() {
+        session?.cancelAndJoin()
+        session = null
+        turn?.cancelAndJoin()
+        oneShot = false
+        if (_state.value !is AssistantState.Error) _state.value = AssistantState.Stopped
     }
 
     /** Interrompe a interação em curso (captura, transcrição, LLM ou fala) e volta a escutar. */
@@ -168,7 +227,7 @@ class AssistantController(
         scope.launch {
             if (session?.isActive == true) {
                 if (_state.value == AssistantState.Listening) {
-                    textRequests.trySend(trimmed)
+                    requests.trySend(Request.Text(trimmed))
                 } else {
                     _notice.value = "Aguarde o fim da interação atual."
                 }
@@ -210,15 +269,22 @@ class AssistantController(
         val audio = Channel<FloatArray>(AUDIO_BUFFER_CHUNKS, BufferOverflow.DROP_OLDEST)
         try {
             _state.value = AssistantState.Preparing(null)
-            engines = engineLoader.load { progress -> _state.value = AssistantState.Preparing(progress) }
-            while (textRequests.tryReceive().isSuccess) Unit // pedidos velhos
+            // Invocação: o microfone abre já, e o que for dito durante a carga dos motores
+            // (~3 s) fica no buffer para o VAD. Se precisar baixar modelos, fecha.
+            if (invokePending) openMic(audio)
+            engines = engineLoader.load { progress ->
+                _state.value = AssistantState.Preparing(progress)
+                if (progress != null) closeMic(audio)
+            }
             coroutineScope {
-                launch {
+                val failures = launch {
                     val message = microphone.failures.first()
                     throw MicrophoneException("Microfone: $message")
                 }
                 listenLoop(engines, audio)
+                failures.cancel() // sessão one-shot terminou
             }
+            _state.value = AssistantState.Stopped
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -245,6 +311,7 @@ class AssistantController(
             closeMic(audio)
             audioFocus.release()
             wakeLock.release()
+            if (oneShot && !invokePending) return // invocação atendida: solta tudo
             delay(config.reopenMicDelayMs)
         }
     }
@@ -252,6 +319,7 @@ class AssistantController(
     private sealed interface Trigger {
         class Wake(val detection: WakeWordDetection) : Trigger
         class Text(val text: String) : Trigger
+        data object Invoke : Trigger
     }
 
     /** KWS sobre o fluxo do microfone até a wake word (ou um comando por texto). */
@@ -259,8 +327,19 @@ class AssistantController(
         wake.reset()
         while (true) {
             val trigger = select<Trigger?> {
-                textRequests.onReceive { Trigger.Text(it) }
-                audio.onReceive { samples -> wake.accept(samples).firstOrNull()?.let(Trigger::Wake) }
+                requests.onReceive { request ->
+                    when (request) {
+                        is Request.Text -> Trigger.Text(request.text)
+                        Request.Invoke -> {
+                            invokePending = false
+                            Trigger.Invoke
+                        }
+                    }
+                }
+                audio.onReceive { samples ->
+                    samplesOut += samples.size
+                    wake.accept(samples).firstOrNull()?.let(Trigger::Wake)
+                }
             }
             if (trigger != null) return trigger
         }
@@ -280,11 +359,12 @@ class AssistantController(
                     closeMic(audio)
                     trigger.text
                 }
-                is Trigger.Wake -> {
-                    log("Wake word: ${trigger.detection.keyword}", null)
+                is Trigger.Wake, Trigger.Invoke -> {
+                    if (trigger is Trigger.Wake) log("Wake word: ${trigger.detection.keyword}", null)
+                    else log("Invocação do sistema", null)
                     if (focused) cues.onWake()
                     _state.value = AssistantState.Capturing()
-                    val utterance = captureCommand(engines.vad, audio)
+                    val utterance = captureCommand(engines.vad, audio, fromBacklog = trigger == Trigger.Invoke)
                     closeMic(audio)
                     if (utterance == null) {
                         warn(NOTICE_NO_SPEECH, tone = focused)
@@ -310,14 +390,21 @@ class AssistantController(
     }
 
     /** VAD sobre o mesmo fluxo de áudio; devolve o comando ou `null` se ninguém falou. */
-    private suspend fun captureCommand(vad: VoiceActivityDetector, audio: Channel<FloatArray>): FloatArray? {
+    private suspend fun captureCommand(
+        vad: VoiceActivityDetector,
+        audio: Channel<FloatArray>,
+        fromBacklog: Boolean,
+    ): FloatArray? {
         vad.reset()
-        val noSpeechLimit = samplesFor(config.noSpeechTimeoutMs)
-        val captureLimit = samplesFor(config.maxCaptureMs)
+        // Invocação: o áudio acumulado durante a carga é processado, mas o prazo vale do bipe.
+        val backlog = if (fromBacklog) (samplesIn.get() - samplesOut).coerceAtLeast(0) else 0L
+        val noSpeechLimit = samplesFor(config.noSpeechTimeoutMs) + backlog
+        val captureLimit = samplesFor(config.maxCaptureMs) + backlog
         var heard = 0L
         var started = false
         while (true) {
             val samples = audio.receive()
+            samplesOut += samples.size
             heard += samples.size
             for (event in vad.accept(samples)) {
                 when (event) {
@@ -479,7 +566,10 @@ class AssistantController(
 
     private fun openMic(audio: Channel<FloatArray>) {
         if (micOpen) return
-        microphone.start { samples -> audio.trySend(samples) }
+        microphone.start { samples ->
+            samplesIn.addAndGet(samples.size.toLong())
+            audio.trySend(samples)
+        }
         micOpen = true
     }
 
@@ -489,6 +579,7 @@ class AssistantController(
             micOpen = false
         }
         while (audio.tryReceive().isSuccess) Unit // descarta o áudio antigo
+        samplesOut = samplesIn.get()
     }
 
     private fun samplesFor(ms: Long): Long = ms * STT_SAMPLE_RATE / 1000
@@ -497,7 +588,7 @@ class AssistantController(
         /** ~6 s de folga com blocos de 100 ms; além disso descarta o mais antigo. */
         private const val AUDIO_BUFFER_CHUNKS = 64
 
-        const val NOTICE_NO_SPEECH = "Não ouvi nenhum comando depois da palavra de ativação."
+        const val NOTICE_NO_SPEECH = "Não ouvi nenhum comando."
         const val NOTICE_EMPTY_TRANSCRIPT = "Não entendi o que foi dito."
         const val NOTICE_NOT_CONFIGURED =
             "Configure a URL base e o modelo em Configurações para o assistente responder."

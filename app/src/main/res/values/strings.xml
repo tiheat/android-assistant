@@ -32,7 +32,15 @@
     <string name="assistant_role_user">Você</string>
     <string name="assistant_role_assistant">Assistente</string>
     <string name="assistant_error_not_configured">Configure a URL base e o modelo do LLM para o assistente responder.</string>
+    <string name="assist_talk_again">Falar de novo</string>
+    <string name="assist_open_app">Abrir app</string>
+    <string name="assist_close">Fechar</string>
+    <string name="voice_service_label">Assistente (voz)</string>
     <string name="settings_title">Configurações</string>
+    <string name="settings_assistant_role_title">Assistente padrão do Android</string>
+    <string name="settings_assistant_role_on">Este app é o assistente digital: o botão ou gesto de assistente do sistema abre o painel e já escuta o pedido, inclusive com a tela bloqueada.</string>
+    <string name="settings_assistant_role_off">Este app não é o assistente digital. Escolha “Assistente” em Assistente digital (na Samsung: Aplic. auxílio aparelho) para abri-lo pelo botão ou gesto de assistente.</string>
+    <string name="settings_assistant_role_button">Escolher assistente digital</string>
     <string name="settings_base_url_label">URL base</string>
     <string name="settings_base_url_hint">http://host:port ou https://host (com ou sem /v1)</string>
     <string name="settings_model_label">Modelo</string>

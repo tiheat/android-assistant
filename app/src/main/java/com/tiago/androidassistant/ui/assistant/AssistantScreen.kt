@@ -186,7 +186,12 @@ private fun statusLook(status: AssistantState): StatusLook {
 }
 
 @Composable
-private fun StatusPanel(status: AssistantState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StatusPanel(
+    status: AssistantState,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    showHints: Boolean = true,
+) {
     val look = statusLook(status)
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -227,7 +232,7 @@ private fun StatusPanel(status: AssistantState, onRetry: () -> Unit, modifier: M
             if (status is AssistantState.Error) {
                 Text(status.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.assistant_retry)) }
-            } else {
+            } else if (showHints) {
                 look.hint?.let {
                     Text(
                         stringResource(it),
@@ -287,7 +292,7 @@ private fun Conversation(messages: List<ConversationMessage>, modifier: Modifier
 }
 
 @Composable
-private fun MessageBubble(message: ConversationMessage) {
+internal fun MessageBubble(message: ConversationMessage) {
     val isUser = message.role == MessageRole.USER
     Column(
         modifier = Modifier.fillMaxWidth(),

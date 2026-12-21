@@ -203,6 +203,8 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            AssistantRoleSection()
+
             OutlinedTextField(
                 value = baseUrl,
                 onValueChange = {

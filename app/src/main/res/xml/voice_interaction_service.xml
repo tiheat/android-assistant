@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Schema: declare-styleable VoiceInteractionService (platforms/android-35/data/res/values/attrs.xml).
+  sessionService e recognitionService são obrigatórios (no Android 12+ recognitionService não faz
+  nada, mas sem ele o sistema reseta o assistente). Sem hotwordDetectionService: API privilegiada.
+-->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.tiago.androidassistant.voice.AssistantSessionService"
+    android:recognitionService="com.tiago.androidassistant.voice.AssistantRecognitionService"
+    android:settingsActivity="com.tiago.androidassistant.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />
