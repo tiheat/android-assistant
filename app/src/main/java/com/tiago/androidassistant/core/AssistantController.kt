@@ -34,6 +34,9 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Máquina de estados do assistente de voz (ver [AssistantState]).
@@ -48,6 +51,10 @@ import kotlinx.coroutines.selects.select
  * 4. **Thinking**: histórico + pergunta vão ao [ChatClient] em streaming; os deltas
  *    aparecem em [messages] e alimentam o [StreamingTts] frase a frase (**Speaking**).
  * 5. Fim da fala → espera [AssistantConfig.reopenMicDelayMs] → reabre o microfone.
+ *
+ * Wake lock parcial e foco de áudio da wake word até voltar a escutar; sem foco
+ * (ligação em curso) a resposta fica só na tela. Falhas no caminho de voz tocam um tom
+ * de erro ([AudioCues.onError]) além do aviso; LLM/TTS têm teto [AssistantConfig.replyTimeoutMs].
  *
  * Decisões: sem barge-in (microfone fechado enquanto transcreve/pensa/fala, evita
  * eco do alto-falante no KWS/VAD; interrupção só por [cancelTurn]); foco de áudio
@@ -70,7 +77,8 @@ class AssistantController(
     private val synthesizer: SpeechSynthesizer,
     private val settings: suspend () -> AppSettings,
     private val audioFocus: AudioFocus = AudioFocus.None,
-    private val wakeCue: WakeCue = WakeCue.None,
+    private val cues: AudioCues = AudioCues.None,
+    private val wakeLock: CpuWakeLock = CpuWakeLock.None,
     private val config: AssistantConfig = AssistantConfig(),
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
 ) {
@@ -99,6 +107,10 @@ class AssistantController(
 
     private val textRequests = Channel<String>(Channel.CONFLATED)
 
+    // start()/stop() suspendem (cancelAndJoin): sem isto um stop() podia rodar no meio de
+    // um start() e deixar uma sessão órfã com o microfone aberto.
+    private val lifecycle = Mutex()
+
     // Só tocados no dispatcher de [scope].
     private var session: Job? = null
     private var turn: Job? = null
@@ -112,14 +124,18 @@ class AssistantController(
      */
     fun start(onSessionEnd: () -> Unit = {}) {
         scope.launch {
-            if (session?.isActive == true) return@launch
-            turn?.cancelAndJoin() // interação por texto avulsa
-            _notice.value = null
-            session = launch {
-                try {
-                    runSession()
-                } finally {
-                    onSessionEnd()
+            lifecycle.withLock {
+                if (session?.isActive == true) return@withLock
+                turn?.cancelAndJoin() // interação por texto avulsa
+                _notice.value = null
+                // UNDISPATCHED: o try/finally já vale mesmo se um stop() cancelar antes do
+                // 1º dispatch — onSessionEnd é sempre chamado.
+                session = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        runSession()
+                    } finally {
+                        onSessionEnd()
+                    }
                 }
             }
         }
@@ -128,10 +144,12 @@ class AssistantController(
     /** Encerra a sessão e solta o microfone. Mantém um [AssistantState.Error] visível. */
     fun stop() {
         scope.launch {
-            session?.cancelAndJoin()
-            session = null
-            turn?.cancelAndJoin()
-            if (_state.value !is AssistantState.Error) _state.value = AssistantState.Stopped
+            lifecycle.withLock {
+                session?.cancelAndJoin()
+                session = null
+                turn?.cancelAndJoin()
+                if (_state.value !is AssistantState.Error) _state.value = AssistantState.Stopped
+            }
         }
     }
 
@@ -206,9 +224,11 @@ class AssistantController(
         } catch (e: Exception) {
             log("Sessão do assistente falhou", e)
             _state.value = AssistantState.Error(e.message ?: e.javaClass.simpleName)
+            cues.onError()
         } finally {
             closeMic(audio)
             audioFocus.release()
+            wakeLock.release()
             engines?.close()
         }
     }
@@ -224,6 +244,7 @@ class AssistantController(
             turn = null
             closeMic(audio)
             audioFocus.release()
+            wakeLock.release()
             delay(config.reopenMicDelayMs)
         }
     }
@@ -246,9 +267,14 @@ class AssistantController(
     }
 
     private suspend fun runInteraction(trigger: Trigger, engines: VoiceEngines, audio: Channel<FloatArray>) {
+        // Sem foco (ex.: ligação em curso) não toca bipe, tom nem fala: responde só na tela.
+        var focused = false
         try {
             _notice.value = null
-            audioFocus.acquire(onLost = ::cancelTurn)
+            // Do wake até voltar a escutar: com o microfone fechado nada mais segura a CPU.
+            wakeLock.acquire()
+            focused = audioFocus.acquire(onLost = ::cancelTurn)
+            if (!focused) log("Foco de áudio recusado", null)
             val text = when (trigger) {
                 is Trigger.Text -> {
                     closeMic(audio)
@@ -256,29 +282,30 @@ class AssistantController(
                 }
                 is Trigger.Wake -> {
                     log("Wake word: ${trigger.detection.keyword}", null)
-                    wakeCue.play()
+                    if (focused) cues.onWake()
                     _state.value = AssistantState.Capturing()
                     val utterance = captureCommand(engines.vad, audio)
                     closeMic(audio)
                     if (utterance == null) {
-                        _notice.value = NOTICE_NO_SPEECH
+                        warn(NOTICE_NO_SPEECH, tone = focused)
                         return
                     }
                     _state.value = AssistantState.Transcribing
                     val transcript = engines.recognizer.transcribe(utterance, STT_SAMPLE_RATE).trim()
                     if (transcript.isEmpty()) {
-                        _notice.value = NOTICE_EMPTY_TRANSCRIPT
+                        warn(NOTICE_EMPTY_TRANSCRIPT, tone = focused)
                         return
                     }
                     transcript
                 }
             }
-            converse(text, speak = true)
+            converse(text, speak = focused)
+            if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log("Interação falhou", e)
-            _notice.value = e.message ?: e.javaClass.simpleName
+            warn(e.message ?: e.javaClass.simpleName, tone = focused)
         }
     }
 
@@ -310,11 +337,12 @@ class AssistantController(
 
     // ---------------------------------------------------------------- LLM + TTS
 
+    /** [speak]: fala a resposta e toca o tom de erro nas falhas (caminho de voz). */
     private suspend fun converse(text: String, speak: Boolean) {
         val current = settings()
         addMessage(MessageRole.USER, text)
         if (!current.isConfigured) {
-            _notice.value = NOTICE_NOT_CONFIGURED
+            warn(NOTICE_NOT_CONFIGURED, tone = speak)
             return
         }
         val llmConfig = LlmConfig(
@@ -345,37 +373,43 @@ class AssistantController(
             }
 
         var ttsError: String? = null
+        var timedOut = false
         try {
-            if (speak) {
-                coroutineScope {
-                    val watchers = launch(start = CoroutineStart.UNDISPATCHED) {
-                        launch(start = CoroutineStart.UNDISPATCHED) {
-                            synthesizer.isSpeaking.first { it }
-                            if (_state.value == AssistantState.Thinking) _state.value = AssistantState.Speaking
-                        }
-                        launch(start = CoroutineStart.UNDISPATCHED) {
-                            synthesizer.events.filterIsInstance<TtsEvent.Error>().collect { e ->
-                                if (ttsError == null) ttsError = e.message
+            // B2: teto para LLM travado ou TTS sem onDone (o microfone está fechado).
+            val finished = withTimeoutOrNull(config.replyTimeoutMs) {
+                if (speak) {
+                    coroutineScope {
+                        val watchers = launch(start = CoroutineStart.UNDISPATCHED) {
+                            launch(start = CoroutineStart.UNDISPATCHED) {
+                                synthesizer.isSpeaking.first { it }
+                                if (_state.value == AssistantState.Thinking) _state.value = AssistantState.Speaking
+                            }
+                            launch(start = CoroutineStart.UNDISPATCHED) {
+                                synthesizer.events.filterIsInstance<TtsEvent.Error>().collect { e ->
+                                    if (ttsError == null) ttsError = e.message
+                                }
                             }
                         }
+                        val speech = streamingTts.speak(deltas)
+                        try {
+                            speech.join()
+                        } finally {
+                            if (!speech.isCompleted) streamingTts.stop()
+                            watchers.cancel()
+                        }
                     }
-                    val speech = streamingTts.speak(deltas)
+                } else {
                     try {
-                        speech.join()
-                    } finally {
-                        if (!speech.isCompleted) streamingTts.stop()
-                        watchers.cancel()
+                        deltas.collect { }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Já registrado em `failure` pelo onCompletion.
                     }
                 }
-            } else {
-                try {
-                    deltas.collect { }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Já registrado em `failure` pelo onCompletion.
-                }
+                true
             }
+            timedOut = finished == null
         } catch (e: CancellationException) {
             // Cancelado: se o texto já tinha chegado inteiro, a troca vale para o contexto.
             if (completed) {
@@ -386,22 +420,35 @@ class AssistantController(
             throw e
         }
 
+        if (timedOut) {
+            log("Resposta passou de ${config.replyTimeoutMs} ms", null)
+            if (completed) finishReply(replyId, text, reply.toString())
+            else endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
+            warn(NOTICE_REPLY_TIMEOUT, tone = speak)
+            return
+        }
         val error = failure
         when {
             error != null -> {
                 endReply(replyId, reply.toString(), MessageStatus.FAILED)
-                _notice.value = llmErrorMessage(error)
+                warn(llmErrorMessage(error), tone = speak)
             }
             !completed -> endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
             reply.isBlank() -> {
                 endReply(replyId, "", MessageStatus.DONE)
-                _notice.value = NOTICE_EMPTY_REPLY
+                warn(NOTICE_EMPTY_REPLY, tone = speak)
             }
             else -> {
                 finishReply(replyId, text, reply.toString())
-                ttsError?.let { _notice.value = "Sem voz: $it" }
+                ttsError?.let { warn("Sem voz: $it", tone = speak) }
             }
         }
+    }
+
+    /** Aviso na tela e, no caminho de voz, o tom de erro (falha não fica muda). */
+    private fun warn(message: String, tone: Boolean) {
+        _notice.value = message
+        if (tone) cues.onError()
     }
 
     private fun finishReply(id: Long, user: String, reply: String) {
@@ -455,6 +502,9 @@ class AssistantController(
         const val NOTICE_NOT_CONFIGURED =
             "Configure a URL base e o modelo em Configurações para o assistente responder."
         const val NOTICE_EMPTY_REPLY = "O servidor não retornou texto."
+        const val NOTICE_REPLY_TIMEOUT = "A resposta demorou demais e foi interrompida."
+        const val NOTICE_FOCUS_DENIED =
+            "Áudio ocupado por outro app (ligação?): a resposta ficou só na tela."
 
         fun llmErrorMessage(error: Throwable): String = when (error) {
             is LlmException -> "Erro do LLM: ${error.message}"

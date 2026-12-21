@@ -31,10 +31,14 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Tema | Decisão |
 |---|---|
 | Barge-in | Não há: o microfone fica fechado enquanto transcreve/pensa/fala (evita o eco do alto-falante disparar KWS/VAD). Interrompe-se pelo botão **Cancelar** (tela ou notificação). |
-| Foco de áudio | `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`) da wake word até voltar a escutar: música de outros apps abaixa. Perder o foco (ligação) cancela a interação. |
+| Foco de áudio | `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`) da wake word até voltar a escutar: música de outros apps abaixa. Perder o foco (ligação) cancela a interação. Foco **recusado** (ligação em curso): sem bipe, tom nem fala — a resposta fica só na tela, com aviso. |
+| Wake lock | `PARTIAL_WAKE_LOCK` (`AndroidAssistant:turn`) da wake word até voltar a escutar, para o turno não congelar com a tela apagada e o microfone fechado. Solto em todos os caminhos (fim, cancelar, erro, parar); teto de segurança de 10 min. |
+| Sinais sonoros | Bipe curto depois da wake word; tom grave de erro (`TONE_PROP_NACK`, 350 ms) quando a interação de voz falha (nada ouvido, texto vazio, sem configuração, LLM, resposta vazia, sem voz, teto de tempo) ou a sessão para por falha. Texto digitado sem sessão não toca. |
+| Teto da resposta | `replyTimeoutMs` = 120 s para Thinking + Speaking (LLM travado, TTS sem fim): para a fala e volta a escutar com aviso. |
 | Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações. A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
 | Captura | Desiste se ninguém falar em 6 s depois da wake word; teto de 25 s por comando (o VAD já corta em 20 s de fala contínua). |
 | Reabertura | 300 ms depois do fim do TTS (cauda do alto-falante). |
+| Ciclo de vida | `start()`/`stop()` serializados por um `Mutex`: um stop no meio de um start não deixa sessão órfã com o microfone aberto. Motores criados durante um stop no "Carregando" são fechados na hora. |
 | Erros | Da interação (sem configuração, rede/HTTP, resposta vazia, TTS indisponível, transcrição vazia): aviso na tela e volta a escutar. Da sessão (download/carga dos modelos, microfone): estado **Erro** com **Tentar de novo**. |
 
 Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
@@ -85,13 +89,16 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
 - **JVM** (`app/src/test`): `AssistantControllerTest` cobre a máquina de estados com fakes
   (microfone, KWS, VAD, Whisper, LLM, TTS): fluxo feliz, histórico, texto vazio, sem fala,
   sem configuração, erro do LLM (antes e no meio), TTS indisponível, cancelar em
-  transcrição/Thinking/Speaking, parar, falha de modelo e de microfone, tentar de novo.
+  transcrição/Thinking/Speaking, parar, falha de modelo e de microfone, tentar de novo,
+  tom de erro, wake lock, corrida stop/start, teto de resposta, foco recusado/perdido.
+  `SherpaVoiceEngineLoaderTest`: parar durante a carga fecha os motores criados.
   Além dos testes de cada peça (captura, VAD, KWS, chunker, streaming TTS, cliente LLM, settings).
 - **Device** (`app/src/androidTest`, assets em `androidTest/assets`):
   - `WakeWordDeviceTest`: KWS real com "Hey Jarvis" sintetizado (`say -v Samantha|Daniel|Eddy`
     → `afconvert -f WAVE -d LEI16@16000 -c 1`), sem falso positivo em frases pt-BR.
   - `VoicePipelineDeviceTest`: controlador real com KWS + Silero + Whisper + TTS do device;
     só o microfone (WAV "Hey Jarvis" + frase) e o LLM (resposta fixa) são fakes.
+  - `AndroidPortsDeviceTest`: tons de wake/erro, wake lock e foco de áudio reais.
   - `SttInferenceDeviceTest`, `ModelDownloadDeviceTest`: Whisper/VAD e download dos modelos.
 
 ## Teste manual (Galaxy A32, Android 13)

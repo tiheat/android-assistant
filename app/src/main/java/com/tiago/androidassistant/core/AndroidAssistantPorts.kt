@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.PowerManager
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.audio.AudioCaptureState
 import com.tiago.androidassistant.audio.AudioChunkListener
@@ -16,7 +17,9 @@ import com.tiago.androidassistant.audio.stt.SttModelCatalog
 import com.tiago.androidassistant.audio.vad.SherpaSileroVadEngine
 import com.tiago.androidassistant.audio.vad.VadConfig
 import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
+import com.tiago.androidassistant.audio.stt.SttModelPaths
 import com.tiago.androidassistant.audio.wake.KwsModelCatalog
+import com.tiago.androidassistant.audio.wake.KwsModelFiles
 import com.tiago.androidassistant.audio.wake.KwsModelState
 import com.tiago.androidassistant.audio.wake.KwsModelStore
 import com.tiago.androidassistant.audio.wake.SherpaKwsWakeWordDetector
@@ -24,6 +27,9 @@ import com.tiago.androidassistant.audio.wake.WakeWordDetector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -84,6 +90,11 @@ class SherpaVoiceEngineLoader(
     private val kwsBytes: Long = KwsModelCatalog.DEFAULT.totalBytes,
     private val sttBytes: Long = SttModelCatalog.DEFAULT.totalBytes,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Cria os motores (bloqueante, nativo). Trocável nos testes JVM. */
+    private val engineFactory: (KwsModelFiles, SttModelPaths) -> VoiceEngines = { kws, stt ->
+        sherpaVoiceEngines(kws, stt, keywordsFile(), vadConfig)
+    },
+    private val log: (String) -> Unit = {},
 ) : VoiceEngineLoader {
 
     override suspend fun load(onProgress: (Float?) -> Unit): VoiceEngines {
@@ -107,24 +118,19 @@ class SherpaVoiceEngineLoader(
             }
         }
         onProgress(null)
-        return withContext(dispatcher) {
-            var wake: WakeWordDetector? = null
-            var vad: VoiceActivityDetector? = null
-            var recognizer: SpeechRecognizer? = null
-            try {
-                wake = SherpaKwsWakeWordDetector(kwsFiles, keywordsFile())
-                vad = VoiceActivityDetector(SherpaSileroVadEngine(sttPaths.sileroVad, vadConfig), vadConfig.windowSize)
-                recognizer = SherpaWhisperRecognizer(sttPaths.whisper)
-                VoiceEngines(wake, vad, recognizer)
-            } catch (e: Throwable) {
-                // Inclui UnsatisfiedLinkError (lib nativa) — não pode derrubar o app.
-                runCatching { wake?.close() }
-                runCatching { vad?.close() }
-                runCatching { recognizer?.close() }
-                if (e is CancellationException) throw e
-                throw ModelLoadException("Falha ao carregar os modelos: ${e.message ?: e.javaClass.simpleName}", e)
-            }
+        // A1: a criação nativa (~300 MB com o Whisper) não é interrompível. O resultado fica
+        // fora do withContext: se o chamador foi cancelado, a volta para o dispatcher dele
+        // (retomada cancelável) lança CancellationException e descartaria o valor devolvido.
+        var created: VoiceEngines? = null
+        try {
+            withContext(NonCancellable + dispatcher) { created = engineFactory(kwsFiles, sttPaths) }
+            currentCoroutineContext().ensureActive()
+        } catch (e: CancellationException) {
+            created?.close()
+            log("Carga cancelada: motores recém-criados fechados")
+            throw e
         }
+        return checkNotNull(created)
     }
 
     /** Fração baixada do que faltava, ou `null` se nada está baixando agora. */
@@ -146,6 +152,30 @@ class SherpaVoiceEngineLoader(
     }
 }
 
+/** Motores sherpa-onnx de uma sessão; fecha o que já criou se algo falhar no meio. */
+internal fun sherpaVoiceEngines(
+    kwsFiles: KwsModelFiles,
+    sttPaths: SttModelPaths,
+    keywordsFile: File,
+    vadConfig: VadConfig,
+): VoiceEngines {
+    var wake: WakeWordDetector? = null
+    var vad: VoiceActivityDetector? = null
+    var recognizer: SpeechRecognizer? = null
+    try {
+        wake = SherpaKwsWakeWordDetector(kwsFiles, keywordsFile)
+        vad = VoiceActivityDetector(SherpaSileroVadEngine(sttPaths.sileroVad, vadConfig), vadConfig.windowSize)
+        recognizer = SherpaWhisperRecognizer(sttPaths.whisper)
+        return VoiceEngines(wake, vad, recognizer)
+    } catch (e: Throwable) {
+        // Inclui UnsatisfiedLinkError (lib nativa) — não pode derrubar o app.
+        runCatching { wake?.close() }
+        runCatching { vad?.close() }
+        runCatching { recognizer?.close() }
+        throw ModelLoadException("Falha ao carregar os modelos: ${e.message ?: e.javaClass.simpleName}", e)
+    }
+}
+
 /**
  * Foco transitório com ducking (`USAGE_ASSISTANT`): a música de outro app abaixa da
  * wake word até a volta a escutar. Perder o foco (ligação, outro app) cancela a interação.
@@ -155,8 +185,9 @@ class AndroidAudioFocus(context: Context) : AudioFocus {
     private var request: AudioFocusRequest? = null
 
     @Synchronized
-    override fun acquire(onLost: () -> Unit) {
-        if (request != null || audioManager == null) return
+    override fun acquire(onLost: () -> Unit): Boolean {
+        if (request != null) return true
+        if (audioManager == null) return true // sem AudioManager: não há com quem disputar
         val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -170,8 +201,12 @@ class AndroidAudioFocus(context: Context) : AudioFocus {
                 }
             }
             .build()
-        runCatching { audioManager.requestAudioFocus(req) }
+        val result = runCatching { audioManager.requestAudioFocus(req) }
+            .getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        // FAILED: ligação em curso ou app com foco exclusivo — não falar por cima.
+        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
         request = req
+        return true
     }
 
     @Synchronized
@@ -182,13 +217,47 @@ class AndroidAudioFocus(context: Context) : AudioFocus {
     }
 }
 
-/** Bipe curto (120 ms, abaixo do `minSpeechDuration` do VAD) depois da wake word. */
-class ToneWakeCue : WakeCue {
+/**
+ * Bipe curto (120 ms, abaixo do `minSpeechDuration` do VAD) depois da wake word e um tom
+ * grave de "negativo" (~350 ms) quando a interação falha.
+ */
+class ToneAudioCues : AudioCues {
     private val tone: ToneGenerator? by lazy {
-        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 60) }.getOrNull()
+        // 0..100 vira dB no ToneGenerator: 60 dava amplitude 0,1 (baixo demais com o
+        // aparelho longe); 80 ≈ 0,3, relativo ao volume de mídia.
+        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, TONE_VOLUME) }.getOrNull()
     }
 
-    override fun play() {
+    override fun onWake() {
         runCatching { tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
+    }
+
+    override fun onError() {
+        runCatching { tone?.startTone(ToneGenerator.TONE_PROP_NACK, 350) }
+    }
+
+    private companion object {
+        const val TONE_VOLUME = 80
+    }
+}
+
+/**
+ * `PARTIAL_WAKE_LOCK` de uma interação. Não contado (acquire repetido não empilha) e com
+ * teto de segurança [maxHoldMs], para nunca ficar preso se algum caminho esquecer o release.
+ */
+class AndroidCpuWakeLock(context: Context, private val maxHoldMs: Long = 10 * 60_000L) : CpuWakeLock {
+    private val lock: PowerManager.WakeLock? = context.applicationContext
+        .getSystemService(PowerManager::class.java)
+        ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AndroidAssistant:turn")
+        ?.apply { setReferenceCounted(false) }
+
+    @Synchronized
+    override fun acquire() {
+        runCatching { lock?.acquire(maxHoldMs) }
+    }
+
+    @Synchronized
+    override fun release() {
+        runCatching { if (lock?.isHeld == true) lock.release() }
     }
 }

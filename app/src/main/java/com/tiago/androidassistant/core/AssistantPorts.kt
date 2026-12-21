@@ -47,22 +47,44 @@ fun interface VoiceEngineLoader {
 
 /** Foco de áudio durante a interação (abaixa música/vídeo de outros apps). */
 interface AudioFocus {
-    /** Pede o foco; [onLost] é chamado se outro app (ex.: ligação) tomar o foco. */
-    fun acquire(onLost: () -> Unit)
+    /**
+     * Pede o foco; devolve `false` se o sistema recusou (ex.: ligação em curso) e então
+     * não se deve tocar áudio. [onLost] é chamado se outro app tomar o foco depois.
+     */
+    fun acquire(onLost: () -> Unit): Boolean
 
     fun release()
 
     object None : AudioFocus {
-        override fun acquire(onLost: () -> Unit) = Unit
+        override fun acquire(onLost: () -> Unit) = true
         override fun release() = Unit
     }
 }
 
-/** Sinal curto de "estou ouvindo" logo depois da wake word. */
-fun interface WakeCue {
-    fun play()
+/** Sinais sonoros curtos do loop de voz. */
+interface AudioCues {
+    /** "Estou ouvindo", logo depois da wake word. */
+    fun onWake()
 
-    companion object {
-        val None = WakeCue { }
+    /** A interação falhou (LLM, configuração, nada ouvido…): o aviso não fica mudo. */
+    fun onError()
+
+    object None : AudioCues {
+        override fun onWake() = Unit
+        override fun onError() = Unit
+    }
+}
+
+/**
+ * Mantém a CPU acordada durante uma interação (tela apagada, microfone fechado).
+ * Idempotente: [acquire] repetido não empilha; [release] sem posse não faz nada.
+ */
+interface CpuWakeLock {
+    fun acquire()
+    fun release()
+
+    object None : CpuWakeLock {
+        override fun acquire() = Unit
+        override fun release() = Unit
     }
 }

@@ -12,7 +12,8 @@ import com.tiago.androidassistant.core.AndroidAudioFocus
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AudioCaptureMicrophone
 import com.tiago.androidassistant.core.SherpaVoiceEngineLoader
-import com.tiago.androidassistant.core.ToneWakeCue
+import com.tiago.androidassistant.core.AndroidCpuWakeLock
+import com.tiago.androidassistant.core.ToneAudioCues
 import com.tiago.androidassistant.data.AndroidKeystoreSecretStore
 import com.tiago.androidassistant.data.SecretStore
 import com.tiago.androidassistant.data.SettingsRepository
@@ -54,13 +55,15 @@ class AppContainer(context: Context) {
                 sttModels = modelStore,
                 kwsModels = kwsModelStore,
                 keywordsFile = { WakeKeywords.materialize(appContext) },
+                log = { Log.i(TAG, it) },
             ),
             microphone = AudioCaptureMicrophone(AudioCapture.create(appContext)),
             chatClient = chatClient,
             synthesizer = speechSynthesizer,
             settings = { settingsRepository.read() },
             audioFocus = AndroidAudioFocus(appContext),
-            wakeCue = ToneWakeCue(),
+            cues = ToneAudioCues(),
+            wakeLock = AndroidCpuWakeLock(appContext),
             log = { message, error -> Log.i(TAG, message, error) },
         )
     }

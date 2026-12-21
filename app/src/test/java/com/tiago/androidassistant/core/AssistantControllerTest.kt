@@ -200,7 +200,37 @@ class AssistantControllerTest {
     private class FakeFocus : AudioFocus {
         var held = false
         var acquires = 0
-        override fun acquire(onLost: () -> Unit) {
+        var grant = true
+        var onLost: (() -> Unit)? = null
+        override fun acquire(onLost: () -> Unit): Boolean {
+            acquires++
+            if (!grant) return false
+            held = true
+            this.onLost = onLost
+            return true
+        }
+
+        override fun release() {
+            held = false
+        }
+    }
+
+    private class FakeCues : AudioCues {
+        var wakes = 0
+        var errors = 0
+        override fun onWake() {
+            wakes++
+        }
+
+        override fun onError() {
+            errors++
+        }
+    }
+
+    private class FakeWakeLock : CpuWakeLock {
+        var held = false
+        var acquires = 0
+        override fun acquire() {
             held = true
             acquires++
         }
@@ -223,7 +253,8 @@ class AssistantControllerTest {
         var loadGate: CompletableDeferred<Unit>? = null
         var loads = 0
         var sessionEnds = 0
-        var cues = 0
+        val cues = FakeCues()
+        val wakeLock = FakeWakeLock()
 
         val controller = AssistantController(
             scope = scope.backgroundScope,
@@ -239,7 +270,8 @@ class AssistantControllerTest {
             synthesizer = synth,
             settings = { settings },
             audioFocus = focus,
-            wakeCue = { cues++ },
+            cues = cues,
+            wakeLock = wakeLock,
             config = config,
         )
 
@@ -270,7 +302,8 @@ class AssistantControllerTest {
         runCurrent()
         assertEquals(AssistantState.Capturing(speechDetected = false), h.state)
         assertTrue(h.mic.isOpen) // o mesmo microfone segue para o VAD
-        assertEquals(1, h.cues)
+        assertEquals(1, h.cues.wakes)
+        assertTrue("wake lock desde a wake word", h.wakeLock.held)
         assertTrue(h.focus.held)
 
         h.mic.emit(SPEECH, times = 3)
@@ -281,6 +314,7 @@ class AssistantControllerTest {
         runCurrent()
         assertFalse("microfone solto durante a resposta", h.mic.isOpen)
         assertEquals(AssistantState.Speaking, h.state)
+        assertTrue("CPU segura com o mic fechado", h.wakeLock.held)
         assertEquals(1, h.recognizer.inputs.size)
         assertTrue(h.recognizer.inputs[0].isNotEmpty())
 
@@ -299,7 +333,9 @@ class AssistantControllerTest {
         assertTrue(h.mic.isOpen)
         assertEquals(2, h.mic.starts)
         assertFalse(h.focus.held)
+        assertFalse(h.wakeLock.held)
         assertNull(h.controller.notice.value)
+        assertEquals(0, h.cues.errors)
 
         val messages = h.controller.messages.value
         assertEquals(listOf(MessageRole.USER, MessageRole.ASSISTANT), messages.map { it.role })
@@ -637,6 +673,237 @@ class AssistantControllerTest {
         h.controller.submitText("de novo")
         runCurrent()
         assertEquals(listOf(ChatMessage("user", "de novo")), h.chat.requests.last().second)
+    }
+
+    // ------------------------------------------------------------ revisão A2/A3/B1-B3
+
+    private fun TestScope.backToListening(h: Harness) {
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
+    }
+
+    @Test
+    fun `A3 - falhas no caminho de voz tocam o tom de erro`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+
+        // "não ouvi"
+        h.mic.emit(WAKE)
+        h.mic.emit(SILENCE, times = 60)
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_NO_SPEECH, h.controller.notice.value)
+        assertEquals(1, h.cues.errors)
+        backToListening(h)
+
+        // erro do LLM
+        h.chat.reply = { flow { throw LlmException.Http(502, "bad gateway") } }
+        h.speakCommand()
+        runCurrent()
+        assertEquals(2, h.cues.errors)
+        backToListening(h)
+
+        // sem configuração
+        h.settings = AppSettings()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_NOT_CONFIGURED, h.controller.notice.value)
+        assertEquals(3, h.cues.errors)
+        backToListening(h)
+
+        // transcrição vazia
+        h.recognizer.result = ""
+        h.speakCommand()
+        runCurrent()
+        assertEquals(4, h.cues.errors)
+        assertEquals(4, h.cues.wakes)
+    }
+
+    @Test
+    fun `A3 - texto sem sessao nao toca tom`() = runTest {
+        val h = Harness(this)
+        h.settings = AppSettings()
+        h.controller.submitText("oi")
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_NOT_CONFIGURED, h.controller.notice.value)
+        assertEquals(0, h.cues.errors)
+    }
+
+    @Test
+    fun `A3 - falha da sessao toca o tom de erro`() = runTest {
+        val h = Harness(this)
+        h.loadFailure = ModelLoadException("sem rede")
+        h.start()
+        runCurrent()
+        assertEquals(1, h.cues.errors)
+    }
+
+    @Test
+    fun `A2 - wake lock liberado ao cancelar, em erro de microfone e ao parar`() = runTest {
+        val h = Harness(this)
+        h.chat.reply = { flow { awaitCancellation() } }
+        h.start()
+        runCurrent()
+        assertFalse("escutando não segura a CPU", h.wakeLock.held)
+
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Thinking, h.state)
+        assertTrue(h.wakeLock.held)
+        h.controller.cancelTurn()
+        runCurrent()
+        assertFalse(h.wakeLock.held)
+        backToListening(h)
+
+        h.speakCommand()
+        runCurrent()
+        assertTrue(h.wakeLock.held)
+        h.mic.failureFlow.emit("x") // falha só chega com o mic aberto em produção; aqui força o caminho de erro
+        runCurrent()
+        assertTrue(h.state is AssistantState.Error)
+        assertFalse(h.wakeLock.held)
+
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertTrue(h.wakeLock.held)
+        h.controller.stop()
+        runCurrent()
+        assertEquals(AssistantState.Stopped, h.state)
+        assertFalse(h.wakeLock.held)
+    }
+
+    @Test
+    fun `B1 - stop durante um start que ainda espera nao deixa sessao orfa`() = runTest {
+        val h = Harness(this)
+        // Interação por texto avulsa cujo cancelamento demora: start() fica em cancelAndJoin.
+        h.chat.reply = {
+            flow {
+                try {
+                    awaitCancellation()
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.delay(100) }
+                }
+            }
+        }
+        h.controller.submitText("oi")
+        runCurrent()
+        assertEquals(AssistantState.Thinking, h.state)
+
+        h.start()
+        h.controller.stop()
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(AssistantState.Stopped, h.state)
+        assertFalse("microfone aberto por sessão órfã", h.mic.isOpen)
+        assertEquals(h.loads, h.sessionEnds) // toda sessão criada terminou
+    }
+
+    @Test
+    fun `B1 - dois start seguidos criam uma sessao so`() = runTest {
+        val h = Harness(this)
+        h.chat.reply = {
+            flow {
+                try {
+                    awaitCancellation()
+                } finally {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.delay(100) }
+                }
+            }
+        }
+        h.controller.submitText("oi")
+        runCurrent()
+        h.start()
+        h.start()
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
+        assertEquals(1, h.loads)
+        assertEquals(1, h.mic.starts)
+    }
+
+    @Test
+    fun `B2 - TTS que nao termina volta a escutar depois do teto`() = runTest {
+        val h = Harness(this, AssistantConfig(replyTimeoutMs = 10_000))
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+
+        advanceTimeBy(9_000)
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+        advanceTimeBy(1_001)
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_REPLY_TIMEOUT, h.controller.notice.value)
+        assertFalse(h.synth.isSpeaking.value)
+        assertEquals(1, h.cues.errors)
+        // O texto tinha chegado inteiro: fica como resposta.
+        assertEquals(MessageStatus.DONE, h.controller.messages.value.last().status)
+        backToListening(h)
+        assertFalse(h.wakeLock.held)
+    }
+
+    @Test
+    fun `B2 - LLM travado volta a escutar depois do teto`() = runTest {
+        val h = Harness(this, AssistantConfig(replyTimeoutMs = 10_000))
+        h.chat.reply = {
+            flow {
+                emit(ChatChunk("Começo"))
+                try {
+                    awaitCancellation()
+                } finally {
+                    h.chat.cancelled = true
+                }
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertTrue(h.chat.cancelled)
+        assertEquals(AssistantController.NOTICE_REPLY_TIMEOUT, h.controller.notice.value)
+        assertEquals(MessageStatus.INTERRUPTED, h.controller.messages.value.last().status)
+        backToListening(h)
+    }
+
+    @Test
+    fun `B3 - foco recusado nao fala nem bipa e avisa`() = runTest {
+        val h = Harness(this)
+        h.focus.grant = false
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(0, h.cues.wakes)
+        assertTrue("não fala por cima da ligação", h.synth.spoken.isEmpty())
+        assertEquals("São dez horas. Algo mais?", h.controller.messages.value.last().text)
+        assertEquals(AssistantController.NOTICE_FOCUS_DENIED, h.controller.notice.value)
+        assertEquals(0, h.cues.errors)
+        backToListening(h)
+        assertFalse(h.wakeLock.held)
+    }
+
+    @Test
+    fun `perder o foco no meio da fala cancela a interacao`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+        h.focus.onLost!!.invoke()
+        runCurrent()
+        assertFalse(h.synth.isSpeaking.value)
+        backToListening(h)
     }
 
     private companion object {

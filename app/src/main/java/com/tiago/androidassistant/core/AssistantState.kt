@@ -78,6 +78,8 @@ data class AssistantConfig(
     val noSpeechTimeoutMs: Long = 6_000,
     /** Teto do comando: fecha o que tiver (o VAD já corta em 20 s de fala contínua). */
     val maxCaptureMs: Long = 25_000,
+    /** Teto de Thinking + Speaking (LLM travado, TTS sem fim): volta a escutar com aviso. */
+    val replyTimeoutMs: Long = 120_000,
     /** Espera depois do fim do TTS antes de reabrir o microfone (cauda do alto-falante). */
     val reopenMicDelayMs: Long = 300,
 )
