@@ -15,5 +15,8 @@ local.properties
 *.jks
 *.keystore
 
+# Dependência binária baixada por `mise run deps`
+app/libs/*.aar
+
 # Sistema
 .DS_Store

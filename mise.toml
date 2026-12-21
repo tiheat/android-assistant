@@ -2,8 +2,24 @@
 java = "17"
 gradle = "8.14.3"
 
+[tasks.deps]
+description = "Baixa o AAR do sherpa-onnx em app/libs (com SHA-256 verificado)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p app/libs
+f=app/libs/sherpa-onnx-2.0.4.aar
+want=1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc
+if [ ! -f "$f" ] || [ "$(shasum -a 256 "$f" | awk '{print $1}')" != "$want" ]; then
+  curl -fL --retry 3 -o "$f.part" https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+  echo "$want  $f.part" | shasum -a 256 -c -
+  mv "$f.part" "$f"
+fi
+"""
+
 [tasks.build]
 description = "Compila o APK de debug"
+depends = ["deps"]
 run = "./gradlew assembleDebug"
 
 [tasks.clean]
