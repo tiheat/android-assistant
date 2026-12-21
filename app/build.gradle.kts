@@ -18,6 +18,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        ndk {
+            // sherpa-onnx: device (arm64) e emulador (x86_64); evita empacotar armv7/x86.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -61,6 +66,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.androidx.datastore.preferences)
+    // sherpa-onnx (STT/VAD on-device). Não publicado no Maven Central: AAR do release
+    // https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit4)
