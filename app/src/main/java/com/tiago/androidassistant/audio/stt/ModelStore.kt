@@ -97,94 +97,70 @@ sealed interface ModelState {
 class ModelVerificationException(message: String) : IOException(message)
 
 /**
- * Baixa sob demanda (1ª execução) os modelos de STT/VAD para `filesDir/models`.
+ * Conjunto de [ModelFile]s em [modelsDir]: verificação no disco e download com
+ * tamanho + SHA-256. Sem estado próprio; reutilizado por [ModelStore] (STT/VAD) e
+ * pelo `KwsModelStore` (wake word), que compartilham `filesDir/models`.
  *
- * - Verificação rápida ([refresh]): arquivo existe e tem o tamanho esperado.
- * - Após o download: tamanho + SHA-256; divergência apaga o arquivo e vira [ModelState.Error].
  * - Download vai para `<arquivo>.part` e só é renomeado depois de verificado.
- * - Cancelar a coroutine de [ensureReady] apaga o `.part` e volta para [ModelState.NotDownloaded].
+ * - Divergência de tamanho/hash apaga o `.part` e lança [ModelVerificationException].
+ * - Bloqueante: chame [downloadMissing] num dispatcher de IO.
  */
-class ModelStore(
-    private val modelsDir: File,
-    private val http: ModelHttpClient = OkHttpModelHttpClient(),
-    private val catalog: SttModelCatalog = SttModelCatalog.DEFAULT,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+class ModelFileSet(
+    val modelsDir: File,
+    val files: List<ModelFile>,
+    private val http: ModelHttpClient,
 ) {
-    private val mutex = Mutex()
-    private val _state = MutableStateFlow<ModelState>(ModelState.NotDownloaded)
-    val state: StateFlow<ModelState> = _state.asStateFlow()
+    val totalBytes: Long get() = files.sumOf { it.sizeBytes }
 
-    init {
-        refresh()
-    }
+    fun fileOf(model: ModelFile): File = File(modelsDir, model.relativePath)
 
-    /** Reavalia o disco (barato: só existência e tamanho) e atualiza [state]. */
-    fun refresh(): ModelState {
-        val current = _state.value
-        if (current is ModelState.Downloading) return current
-        val next = if (catalog.all.all(::isPresent)) ModelState.Ready(paths()) else ModelState.NotDownloaded
-        // Mantém o erro visível até a próxima tentativa, se os arquivos continuam faltando.
-        if (!(current is ModelState.Error && next is ModelState.NotDownloaded)) _state.value = next
-        return _state.value
-    }
-
-    /** Caminhos se os modelos já estão no disco; `null` caso contrário. */
-    fun readyPaths(): SttModelPaths? = (refresh() as? ModelState.Ready)?.paths
-
-    /**
-     * Garante os modelos no disco, baixando o que faltar. Chamadas concorrentes
-     * esperam o mesmo download. Lança a falha depois de publicá-la em [state].
-     */
-    suspend fun ensureReady(): SttModelPaths = mutex.withLock {
-        withContext(ioDispatcher) {
-            val missing = catalog.all.filterNot(::isPresent)
-            if (missing.isEmpty()) {
-                return@withContext paths().also { _state.value = ModelState.Ready(it) }
-            }
-            val total = catalog.totalBytes
-            var done = catalog.all.filter(::isPresent).sumOf { it.sizeBytes }
-            _state.value = ModelState.Downloading(done, total)
-            try {
-                for (file in missing) {
-                    val base = done
-                    download(file) { written -> _state.value = ModelState.Downloading(base + written, total) }
-                    done += file.sizeBytes
-                    _state.value = ModelState.Downloading(done, total)
-                }
-                paths().also { _state.value = ModelState.Ready(it) }
-            } catch (e: CancellationException) {
-                _state.value = ModelState.NotDownloaded
-                throw e
-            } catch (e: Exception) {
-                _state.value = ModelState.Error(e.message ?: e.javaClass.simpleName, e)
-                throw e
-            }
-        }
-    }
-
-    /** Apaga os modelos baixados. */
-    suspend fun deleteAll() = mutex.withLock {
-        withContext(ioDispatcher) {
-            modelsDir.deleteRecursively()
-            _state.value = ModelState.NotDownloaded
-        }
-    }
-
-    private fun fileOf(model: ModelFile) = File(modelsDir, model.relativePath)
-
-    private fun isPresent(model: ModelFile): Boolean {
+    /** Verificação rápida: existe e tem o tamanho esperado (o hash é checado no download). */
+    fun isPresent(model: ModelFile): Boolean {
         val f = fileOf(model)
         return f.isFile && f.length() == model.sizeBytes
     }
 
-    private fun paths() = SttModelPaths(
-        whisper = WhisperModelFiles(
-            encoder = fileOf(catalog.whisperEncoder),
-            decoder = fileOf(catalog.whisperDecoder),
-            tokens = fileOf(catalog.whisperTokens),
-        ),
-        sileroVad = fileOf(catalog.sileroVad),
-    )
+    fun allPresent(): Boolean = files.all(::isPresent)
+
+    fun missing(): List<ModelFile> = files.filterNot(::isPresent)
+
+    fun presentBytes(): Long = files.filter(::isPresent).sumOf { it.sizeBytes }
+
+    /**
+     * Baixa o que falta; [onProgress] recebe (bytes prontos, total) a cada bloco.
+     * Cancelar a coroutine apaga o `.part` do arquivo em curso.
+     */
+    suspend fun downloadMissing(onProgress: (downloaded: Long, total: Long) -> Unit) {
+        val total = totalBytes
+        var done = presentBytes()
+        for (file in missing()) {
+            val base = done
+            download(file) { written -> onProgress(base + written, total) }
+            done += file.sizeBytes
+            onProgress(done, total)
+        }
+    }
+
+    /**
+     * Apaga só os arquivos deste conjunto (e `.part`), depois os diretórios que
+     * ficaram vazios até [modelsDir] inclusive — não toca nos modelos de outros conjuntos.
+     */
+    fun deleteFiles() {
+        val dirs = linkedSetOf<File>()
+        for (model in files) {
+            val f = fileOf(model)
+            f.delete()
+            File(f.path + ".part").delete()
+            var parent = f.parentFile
+            while (parent != null && parent.startsWith(modelsDir)) {
+                dirs += parent
+                if (parent == modelsDir) break
+                parent = parent.parentFile
+            }
+        }
+        // Mais profundos primeiro; delete() falha (e não faz nada) se o diretório não está vazio.
+        dirs.sortedByDescending { it.path.length }.forEach { it.delete() }
+    }
 
     private suspend fun download(model: ModelFile, onProgress: (Long) -> Unit) {
         val target = fileOf(model)
@@ -230,12 +206,97 @@ class ModelStore(
         }
     }
 
+    private companion object {
+        const val BUFFER_SIZE = 64 * 1024
+    }
+}
+
+/**
+ * Baixa sob demanda (1ª execução) os modelos de STT/VAD para `filesDir/models`.
+ *
+ * - Verificação rápida ([refresh]): arquivo existe e tem o tamanho esperado.
+ * - Após o download: tamanho + SHA-256; divergência apaga o arquivo e vira [ModelState.Error].
+ * - Download vai para `<arquivo>.part` e só é renomeado depois de verificado.
+ * - Cancelar a coroutine de [ensureReady] apaga o `.part` e volta para [ModelState.NotDownloaded].
+ */
+class ModelStore(
+    modelsDir: File,
+    http: ModelHttpClient = OkHttpModelHttpClient(),
+    private val catalog: SttModelCatalog = SttModelCatalog.DEFAULT,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val fileSet = ModelFileSet(modelsDir, catalog.all, http)
+    private val mutex = Mutex()
+    private val _state = MutableStateFlow<ModelState>(ModelState.NotDownloaded)
+    val state: StateFlow<ModelState> = _state.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    /** Reavalia o disco (barato: só existência e tamanho) e atualiza [state]. */
+    fun refresh(): ModelState {
+        val current = _state.value
+        if (current is ModelState.Downloading) return current
+        val next = if (fileSet.allPresent()) ModelState.Ready(paths()) else ModelState.NotDownloaded
+        // Mantém o erro visível até a próxima tentativa, se os arquivos continuam faltando.
+        if (!(current is ModelState.Error && next is ModelState.NotDownloaded)) _state.value = next
+        return _state.value
+    }
+
+    /** Caminhos se os modelos já estão no disco; `null` caso contrário. */
+    fun readyPaths(): SttModelPaths? = (refresh() as? ModelState.Ready)?.paths
+
+    /**
+     * Garante os modelos no disco, baixando o que faltar. Chamadas concorrentes
+     * esperam o mesmo download. Lança a falha depois de publicá-la em [state].
+     */
+    suspend fun ensureReady(): SttModelPaths = mutex.withLock {
+        withContext(ioDispatcher) {
+            if (fileSet.allPresent()) {
+                return@withContext paths().also { _state.value = ModelState.Ready(it) }
+            }
+            _state.value = ModelState.Downloading(fileSet.presentBytes(), fileSet.totalBytes)
+            try {
+                fileSet.downloadMissing { done, total -> _state.value = ModelState.Downloading(done, total) }
+                paths().also { _state.value = ModelState.Ready(it) }
+            } catch (e: CancellationException) {
+                _state.value = ModelState.NotDownloaded
+                throw e
+            } catch (e: Exception) {
+                _state.value = ModelState.Error(e.message ?: e.javaClass.simpleName, e)
+                throw e
+            }
+        }
+    }
+
+    /**
+     * Apaga os modelos de STT/VAD baixados. Os de outros conjuntos no mesmo
+     * diretório (ex.: wake word) são preservados.
+     */
+    suspend fun deleteAll() = mutex.withLock {
+        withContext(ioDispatcher) {
+            fileSet.deleteFiles()
+            _state.value = ModelState.NotDownloaded
+        }
+    }
+
+    private fun paths() = SttModelPaths(
+        whisper = WhisperModelFiles(
+            encoder = fileSet.fileOf(catalog.whisperEncoder),
+            decoder = fileSet.fileOf(catalog.whisperDecoder),
+            tokens = fileSet.fileOf(catalog.whisperTokens),
+        ),
+        sileroVad = fileSet.fileOf(catalog.sileroVad),
+    )
+
     companion object {
-        private const val BUFFER_SIZE = 64 * 1024
+        /** Diretório compartilhado dos modelos baixados: `filesDir/models`. */
+        fun modelsDir(context: Context): File = File(context.applicationContext.filesDir, "models")
 
         /** Instância padrão em `filesDir/models`. */
         fun create(context: Context, http: ModelHttpClient = OkHttpModelHttpClient()): ModelStore =
-            ModelStore(File(context.applicationContext.filesDir, "models"), http)
+            ModelStore(modelsDir(context), http)
     }
 }
 

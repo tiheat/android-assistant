@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos do AssistantService (foreground service de escuta). -->
+<resources>
+    <string name="assistant_service_channel">Escuta do assistente</string>
+    <string name="assistant_service_title">Assistente</string>
+    <string name="assistant_service_preparing">Preparando a palavra de ativação…</string>
+    <string name="assistant_service_downloading">Baixando o modelo de ativação: %1$d%%</string>
+    <string name="assistant_service_listening">Diga “Hey Jarvis”</string>
+    <string name="assistant_service_wake_detected">Palavra de ativação detectada</string>
+    <string name="assistant_service_error">Erro: %1$s</string>
+    <string name="assistant_service_stop">Parar</string>
+</resources>
