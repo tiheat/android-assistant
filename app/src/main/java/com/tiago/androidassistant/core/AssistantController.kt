@@ -86,6 +86,8 @@ class AssistantController(
     private val config: AssistantConfig = AssistantConfig(),
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
     private val diagnostics: AudioDiagnostics = AudioDiagnostics.None,
+    /** Painel para interações da wake word (app em segundo plano/tela bloqueada). */
+    private val surface: AssistantSurface = AssistantSurface.None,
 ) {
     private val _state = MutableStateFlow<AssistantState>(AssistantState.Stopped)
     val state: StateFlow<AssistantState> = _state.asStateFlow()
@@ -391,8 +393,12 @@ class AssistantController(
                     trigger.text
                 }
                 is Trigger.Wake, Trigger.Invoke -> {
-                    if (trigger is Trigger.Wake) log("Wake word: ${trigger.detection.keyword}", null)
-                    else log("Invocação do sistema", null)
+                    if (trigger is Trigger.Wake) {
+                        log("Wake word: ${trigger.detection.keyword}", null)
+                        runCatching { surface.showForWake() }.onFailure { log("Painel da wake word falhou", it) }
+                    } else {
+                        log("Invocação do sistema", null)
+                    }
                     listenForCommand(fromBacklog = trigger == Trigger.Invoke, focused = focused, audio = audio) ?: return
                 }
             }

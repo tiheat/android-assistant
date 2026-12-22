@@ -11,6 +11,15 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Escuta sempre ligada: restaurar depois do boot e pedir isenção de otimização de bateria. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Painel da wake word sem o papel de assistente: notificação com full-screen intent. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!--
+      Opcional, concedida pelo usuário em "Aparecer sobre outros apps": abre o painel da wake
+      word com o aparelho em uso quando não há sessão do assistente (até o Android 14).
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Acender a tela para o painel da wake word com o aparelho bloqueado (Android 14+; até o 13 não precisa). -->
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
@@ -33,6 +42,9 @@
         <activity
             android:name=".voice.AssistActivity"
             android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            tools:targetApi="27"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:taskAffinity="com.tiago.androidassistant.assist"

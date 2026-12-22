@@ -25,7 +25,13 @@ class AssistantInteractionService : VoiceInteractionService() {
         super.onReady()
         // O assistente não lê a tela: nada de AssistStructure nem screenshot do app em uso.
         setDisabledShowContext(VoiceInteractionSession.SHOW_WITH_ASSIST or VoiceInteractionSession.SHOW_WITH_SCREENSHOT)
+        active = this
         Log.i(TAG, "VoiceInteractionService pronto")
+    }
+
+    override fun onDestroy() {
+        if (active === this) active = null
+        super.onDestroy()
     }
 
     /** Atalho de assistente na tela de bloqueio (com `supportsLaunchVoiceAssistFromKeyguard`). */
@@ -36,7 +42,29 @@ class AssistantInteractionService : VoiceInteractionService() {
 
     override fun onShutdown() {
         Log.i(TAG, "VoiceInteractionService desligado")
+        if (active === this) active = null
         super.onShutdown()
+    }
+
+    companion object {
+        /**
+         * Instância vinculada pelo sistema enquanto o app é o assistente digital (mesmo
+         * processo). Usada para abrir a sessão quando "Hey Jarvis" dispara em segundo plano.
+         */
+        @Volatile
+        var active: AssistantInteractionService? = null
+            private set
+
+        /** Abre a sessão do assistente (caminho documentado; vale sobre a tela bloqueada). */
+        fun showSessionForWake(): Boolean {
+            val service = active ?: return false
+            return runCatching {
+                service.showSession(
+                    Bundle().apply { putString(AssistActivity.EXTRA_SOURCE, AssistActivity.SOURCE_WAKE) },
+                    VoiceInteractionSession.SHOW_SOURCE_APPLICATION,
+                )
+            }.onFailure { Log.w(TAG, "showSession falhou", it) }.isSuccess
+        }
     }
 }
 
@@ -56,8 +84,10 @@ class AssistantSession(context: Context) : VoiceInteractionSession(context) {
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        Log.i(TAG, "Sessão mostrada (flags=$showFlags)")
-        startAssistantActivity(AssistActivity.intent(context, AssistActivity.SOURCE_SYSTEM))
+        // Mostrada pelo próprio app (wake word) ou pelo sistema (botão/gesto de assistente).
+        val source = args?.getString(AssistActivity.EXTRA_SOURCE) ?: AssistActivity.SOURCE_SYSTEM
+        Log.i(TAG, "Sessão mostrada (flags=$showFlags, origem=$source)")
+        startAssistantActivity(AssistActivity.intent(context, source))
         hide()
     }
 }

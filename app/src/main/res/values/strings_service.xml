@@ -13,6 +13,9 @@
     <string name="assistant_service_error">Erro: %1$s</string>
     <string name="assistant_service_stop">Parar</string>
     <string name="assistant_service_cancel">Cancelar</string>
+    <string name="assistant_wake_channel">Painel do assistente</string>
+    <string name="assistant_wake_title">Assistente ouvindo</string>
+    <string name="assistant_wake_text">Toque para ver o painel do assistente.</string>
     <string name="assistant_service_retrying">Erro: %1$s. Tentando de novo em %2$d s</string>
     <string name="assistant_restore_title">Escuta pausada</string>
     <string name="assistant_restore_text">O sistema não deixou a escuta voltar sozinha. Toque para reativar “Hey Jarvis”.</string>

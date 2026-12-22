@@ -18,6 +18,7 @@ import com.tiago.androidassistant.core.WakeDiagConfig
 import com.tiago.androidassistant.core.WakeEngine
 import com.tiago.androidassistant.core.AndroidCpuWakeLock
 import com.tiago.androidassistant.core.ToneAudioCues
+import com.tiago.androidassistant.voice.SystemAssistantSurface
 import com.tiago.androidassistant.data.AndroidKeystoreSecretStore
 import com.tiago.androidassistant.data.SecretStore
 import com.tiago.androidassistant.data.SettingsRepository
@@ -99,6 +100,7 @@ class AppContainer(context: Context) {
             wakeLock = AndroidCpuWakeLock(appContext),
             log = { message, error -> Log.i(TAG, message, error) },
             diagnostics = audioDiagnostics,
+            surface = SystemAssistantSurface(appContext),
         )
     }
 
