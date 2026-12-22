@@ -194,6 +194,70 @@ class StreamingTtsTest {
     }
 
     @Test
+    fun `sanitizes markdown and emojis before enqueueing each sentence`() = runTest {
+        val fake = FakeSpeechSynthesizer()
+        val streaming = StreamingTts(fake, scope = this)
+        val deltas = Channel<String>(Channel.UNLIMITED)
+
+        val job = streaming.speak(deltas.receiveAsFlow())
+        runCurrent()
+
+        deltas.send("**Olá")
+        deltas.send("** 😊!")
+        runCurrent()
+        assertEquals(listOf("Olá!"), fake.spoken)
+
+        deltas.send(" Use `")
+        deltas.send("código`.")
+        runCurrent()
+        assertEquals(listOf("Olá!", "Use código."), fake.spoken)
+
+        deltas.send(" Veja [aqui](https://exemplo.com) 👍")
+        runCurrent()
+        assertEquals(listOf("Olá!", "Use código."), fake.spoken)
+        deltas.send("!")
+        runCurrent()
+        assertEquals(listOf("Olá!", "Use código.", "Veja aqui!"), fake.spoken)
+
+        deltas.close()
+        fake.completeSpeaking()
+        advanceUntilIdle()
+        assertEquals(StreamingTtsState.Completed, streaming.state.value)
+        assertTrue(job.isCompleted)
+    }
+
+    @Test
+    fun `skips chunks that become empty after sanitization and still speaks the rest`() = runTest {
+        val fake = FakeSpeechSynthesizer()
+        val streaming = StreamingTts(fake, scope = this)
+
+        val job = streaming.speak(flowOf("😊! ", "**Olá** mundo."))
+        advanceUntilIdle()
+
+        assertEquals(listOf("Olá mundo."), fake.spoken)
+        assertEquals(StreamingTtsState.Speaking, streaming.state.value)
+
+        fake.completeSpeaking()
+        advanceUntilIdle()
+        assertEquals(StreamingTtsState.Completed, streaming.state.value)
+        assertTrue(job.isCompleted)
+    }
+
+    @Test
+    fun `only emojis and decoration completes without speaking`() = runTest {
+        val fake = FakeSpeechSynthesizer()
+        val streaming = StreamingTts(fake, scope = this)
+
+        val job = streaming.speak(flowOf("😊", " ✨ **", "` `"))
+        advanceUntilIdle()
+
+        assertTrue(fake.spoken.isEmpty())
+        assertEquals(StreamingTtsState.Completed, streaming.state.value)
+        assertTrue(job.isCompleted)
+        assertEquals(0, fake.stopCalls)
+    }
+
+    @Test
     fun `empty stream completes without speaking`() = runTest {
         val fake = FakeSpeechSynthesizer()
         val streaming = StreamingTts(fake, scope = this)

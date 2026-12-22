@@ -14,6 +14,7 @@ import com.tiago.androidassistant.llm.ChatClient
 import com.tiago.androidassistant.llm.ChatMessage
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
+import com.tiago.androidassistant.llm.VoiceSystemPrompt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -344,7 +345,7 @@ class AssistantControllerTest {
         assertTrue(h.recognizer.inputs[0].isNotEmpty())
 
         val (config, request) = h.chat.requests.single()
-        assertEquals("Seja breve.", config.systemPrompt)
+        assertEquals(VoiceSystemPrompt.compose("Seja breve."), config.systemPrompt)
         assertEquals("modelo", config.model)
         assertEquals(listOf(ChatMessage("user", "que horas são")), request)
         assertEquals(listOf("São dez horas.", "Algo mais?"), h.synth.spoken)
@@ -382,6 +383,43 @@ class AssistantControllerTest {
                 ChatMessage("user", "e amanhã?"),
             ),
             h.chat.requests[1].second,
+        )
+    }
+
+    @Test
+    fun `prompt base de fala vai ao LLM mesmo sem prompt personalizado`() = runTest {
+        val h = Harness(this)
+        h.settings = AppSettings(baseUrl = "http://llm.local", model = "modelo", systemPrompt = "")
+        h.controller.submitText("oi")
+        runCurrent()
+        assertEquals(VoiceSystemPrompt.BASE, h.chat.requests.single().first.systemPrompt)
+    }
+
+    @Test
+    fun `fala sanitizada mas tela e historico guardam o texto original`() = runTest {
+        val h = Harness(this)
+        h.synth.autoFinish = true
+        h.chat.reply = {
+            flow {
+                emit(ChatChunk("**Olá** 😊! "))
+                emit(ChatChunk("Tudo bem?"))
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(listOf("Olá!", "Tudo bem?"), h.synth.spoken)
+        assertEquals("**Olá** 😊! Tudo bem?", h.controller.messages.value.last().text)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+
+        h.recognizer.result = "e você?"
+        h.speakCommand()
+        runCurrent()
+        assertEquals(
+            ChatMessage("assistant", "**Olá** 😊! Tudo bem?"),
+            h.chat.requests.last().second[1],
         )
     }
 

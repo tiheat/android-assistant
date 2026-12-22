@@ -14,6 +14,7 @@ import com.tiago.androidassistant.llm.ChatClient
 import com.tiago.androidassistant.llm.ChatMessage
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
+import com.tiago.androidassistant.llm.VoiceSystemPrompt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -486,7 +487,7 @@ class AssistantController(
             baseUrl = current.baseUrl,
             model = current.model,
             apiKey = current.apiKey.ifBlank { null },
-            systemPrompt = current.systemPrompt.ifBlank { null },
+            systemPrompt = VoiceSystemPrompt.compose(current.systemPrompt),
         )
         val request = history.messages() + ChatMessage(ConversationHistory.ROLE_USER, text)
         val replyId = addMessage(MessageRole.ASSISTANT, "", MessageStatus.STREAMING)
