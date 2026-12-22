@@ -162,7 +162,9 @@ UI visível, como exige o Android 14 para FGS de microfone.
 
 Não precisa de secrets. Os workflows ficam em `.github/workflows/`:
 
-- **`ci.yml`** — roda em **push**, **pull_request** e manualmente (`workflow_dispatch`). No
+- **`ci.yml`** — roda em **pull_request** para `main`, em **push** apenas na `main`
+  (validação pós-merge) e manualmente (`workflow_dispatch`); push em branch de feature não
+  dispara, só o PR. No
   `ubuntu-latest`, instala JDK 17 e Gradle pelo `mise.toml` (`jdx/mise-action`), os componentes
   do Android SDK (`platform-tools`, `platforms;android-35`, `build-tools;36.0.0`), usa cache do
   Gradle (`gradle/actions/setup-gradle`) e cache de `app/libs` + `app/build/oww-models` (chave
@@ -170,6 +172,8 @@ Não precisa de secrets. Os workflows ficam em `.github/workflows/`:
   openWakeWord, `assembleDebug` e `lintDebug`). Publica como artefato o APK debug, os relatórios
   de teste e o `lint-results-debug.html` (retenção de 7 dias). Estimativa: ~3–6 min no primeiro
   run (cache frio) e ~2–4 min com cache.
+- **`design-guardrails.yml`** — mesmos gatilhos do CI principal: **pull_request** para `main`,
+  **push** só na `main` e `workflow_dispatch`; roda `mise run design-check`.
 - **`android-instrumented.yml`** — só manual (`workflow_dispatch`), separado do CI principal
   para não deixá-lo lento ou instável. Sobe um emulador API 35 (`google_apis`, `x86_64`, perfil
   `pixel_6`) com KVM e roda `./gradlew connectedDebugAndroidTest`, ou só uma classe com o input
@@ -180,7 +184,7 @@ Validação local do YAML e como disparar:
 
 ```sh
 actionlint .github/workflows/*.yml
-# Depois de publicar o workflow (ou via push numa branch):
+# Depois de publicar o workflow (na main ou abrindo PR de uma branch para main):
 gh workflow run ci.yml
 gh workflow run android-instrumented.yml \
   -f test_class=com.tiago.androidassistant.voice.VoiceInteractionManifestDeviceTest
