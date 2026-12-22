@@ -1,0 +1,55 @@
+name: Design System guardrails
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-guardrails-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  design-check:
+    name: Guardrail do Design System
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+        uses: jdx/mise-action@v5
+
+      - name: Cache do Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-35 build-tools;36.0.0
+
+      - name: Cache do AAR do sherpa-onnx
+        uses: actions/cache@v6
+        with:
+          path: app/libs
+          key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+          restore-keys: android-deps-${{ runner.os }}-
+
+      - name: Guardrail do Design System (mise run design-check)
+        run: mise run design-check
+
+      - name: Publica relatório do guardrail
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: design-guardrail-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,15 @@
+# Baseline explícita do guardrail de Design System.
+# Formato: caminho relativo | regra=quantidade [regra=quantidade ...]
+#
+# Só cobre telas/tema legados em migração para ui/designsystem. A contagem é
+# máxima por regra: qualquer uso novo (ou novo arquivo) falha no check. Ao migrar
+# uma tela, reduza ou remova a entrada correspondente; entradas desatualizadas
+# também falham para forçar a limpeza da allowlist.
+app/src/main/java/com/tiago/androidassistant/ui/assistant/AssistantScreen.kt | color-literal=1 dimension-literal=26 shape=1 material-theme-direct=26
+app/src/main/java/com/tiago/androidassistant/ui/settings/AssistantRoleSection.kt | dimension-literal=2 material-theme-direct=5
+app/src/main/java/com/tiago/androidassistant/ui/settings/BatteryOptimization.kt | dimension-literal=2 material-theme-direct=9
+app/src/main/java/com/tiago/androidassistant/ui/settings/SettingsScreen.kt | dimension-literal=3 material-theme-direct=5
+app/src/main/java/com/tiago/androidassistant/ui/theme/Color.kt | color-literal=6
+app/src/main/java/com/tiago/androidassistant/ui/theme/Theme.kt | theme-construction=3
+app/src/main/java/com/tiago/androidassistant/ui/theme/Type.kt | typography=1
+app/src/main/java/com/tiago/androidassistant/voice/AssistActivity.kt | color-static=1 dimension-literal=7 material-theme-direct=3

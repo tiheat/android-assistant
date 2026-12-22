@@ -36,8 +36,13 @@ description = "Android lint do debug"
 depends = ["deps"]
 run = "./gradlew lintDebug"
 
+[tasks.design-check]
+description = "Guardrail do Design System: falha em cor/tipografia/espaçamento/raio/movimento hardcoded fora de ui/designsystem (baseline em config/design-system-baseline.txt)"
+depends = ["deps"]
+run = "./gradlew testDebugUnitTest --tests '*DesignSystemGuardrailTest*'"
+
 [tasks.check]
-description = "Testes JVM, APK de debug e lint (validação antes de commitar)"
+description = "Testes JVM (inclui guardrail do Design System), APK de debug e lint (validação antes de commitar)"
 depends = ["deps"]
 run = "./gradlew testDebugUnitTest assembleDebug lintDebug"
 
