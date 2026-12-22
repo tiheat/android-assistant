@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Testes JVM, lint e APK debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+        uses: jdx/mise-action@v5
+
+      - name: Cache do Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-35 build-tools;36.0.0
+
+      - name: Cache do AAR do sherpa-onnx e dos modelos openWakeWord
+        uses: actions/cache@v6
+        with:
+          path: |
+            app/libs
+            app/build/oww-models
+          key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+          restore-keys: android-deps-${{ runner.os }}-
+
+      - name: Testes JVM, lint e assembleDebug (mise run check)
+        run: mise run check
+
+      - name: Publica relatórios e APK debug
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            app/build/test-results/testDebugUnitTest
+            app/build/reports/lint-results-debug.html
+            app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: ignore
+          retention-days: 7

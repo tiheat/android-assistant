@@ -1,5 +1,7 @@
 # Android Assistant
 
+[![CI](https://github.com/tiheat/android-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/tiheat/android-assistant/actions/workflows/ci.yml)
+
 Assistente de voz para Android: diga **"Hey Jarvis"**, fale o pedido em português e ouça a
 resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word, VAD e transcrição rodam
 no aparelho (sherpa-onnx); só o texto vai ao LLM. Kotlin + Jetpack Compose (Material 3),
@@ -154,6 +156,39 @@ UI visível, como exige o Android 14 para FGS de microfone.
 - JDK 17 e Gradle 8.14.3 via `mise install` (ver `mise.toml`)
 - Android SDK com `platforms;android-35` e `build-tools;36.0.0` (`ANDROID_HOME` apontando para o SDK)
 - O AAR do sherpa-onnx 2.0.4 não está no Maven Central: `mise run deps` baixa para `app/libs/` (SHA-256 conferido); as outras tasks já dependem dela.
+
+## CI (GitHub Actions)
+
+Não precisa de secrets. Os workflows ficam em `.github/workflows/`:
+
+- **`ci.yml`** — roda em **push**, **pull_request** e manualmente (`workflow_dispatch`). No
+  `ubuntu-latest`, instala JDK 17 e Gradle pelo `mise.toml` (`jdx/mise-action`), os componentes
+  do Android SDK (`platform-tools`, `platforms;android-35`, `build-tools;36.0.0`), usa cache do
+  Gradle (`gradle/actions/setup-gradle`) e cache de `app/libs` + `app/build/oww-models` (chave
+  pelo hash do `mise.toml`), e roda `mise run check` (`testDebugUnitTest` com os modelos reais do
+  openWakeWord, `assembleDebug` e `lintDebug`). Publica como artefato o APK debug, os relatórios
+  de teste e o `lint-results-debug.html` (retenção de 7 dias). Estimativa: ~3–6 min no primeiro
+  run (cache frio) e ~2–4 min com cache.
+- **`android-instrumented.yml`** — só manual (`workflow_dispatch`), separado do CI principal
+  para não deixá-lo lento ou instável. Sobe um emulador API 35 (`google_apis`, `x86_64`, perfil
+  `pixel_6`) com KVM e roda `./gradlew connectedDebugAndroidTest`, ou só uma classe com o input
+  `test_class`. Os testes de device baixam os modelos de voz (~110 MB) em runtime, então o run
+  depende de rede e é mais demorado.
+
+Validação local do YAML e como disparar:
+
+```sh
+actionlint .github/workflows/*.yml
+# Depois de publicar o workflow (ou via push numa branch):
+gh workflow run ci.yml
+gh workflow run android-instrumented.yml \
+  -f test_class=com.tiago.androidassistant.voice.VoiceInteractionManifestDeviceTest
+gh run watch
+```
+
+Para reproduzir o job principal localmente: `mise run check` (com Android SDK e
+`ANDROID_HOME` configurados). `act` só é útil para checagem parcial, pois o runner em Docker
+não traz o Android SDK/emulador do GitHub.
 
 ## Tasks
 
