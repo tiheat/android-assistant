@@ -35,7 +35,8 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Wake lock | `PARTIAL_WAKE_LOCK` (`AndroidAssistant:listening`) durante a sessão inteira, inclusive em Listening, para a escuta seguir com a tela apagada. Renovado a cada 5 min (o lock tem teto de 10 min) e solto em todos os caminhos (parar, erro, invocação atendida). |
 | Sinais sonoros | Bipe curto depois da wake word; tom grave de erro (`TONE_PROP_NACK`, 350 ms) quando a interação de voz falha (nada ouvido, texto vazio, sem configuração, LLM, resposta vazia, sem voz, teto de tempo) ou a sessão para por falha. Texto digitado sem sessão não toca. |
 | Teto da resposta | `replyTimeoutMs` = 120 s para Thinking + Speaking (LLM travado, TTS sem fim): para a fala e volta a escutar com aviso. |
-| Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações. A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
+| Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações (acrescido do prompt base de voz). A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
+| Voz e markdown | O prompt base (`VoiceSystemPrompt`) pede português natural em texto simples, sem markdown, emojis ou links. Na defesa extra, `SpeechTextSanitizer` limpa markdown, emojis, símbolos decorativos e URLs antes do TTS (em `StreamingTts` e `AndroidTtsSynthesizer`), sem alterar o texto exibido nem o histórico. |
 | Captura | Desiste se ninguém falar em 6 s depois da wake word; teto de 25 s por comando (o VAD já corta em 20 s de fala contínua). |
 | Reabertura | 300 ms depois do fim do TTS (cauda do alto-falante). |
 | Ciclo de vida | `start()`/`stop()` serializados por um `Mutex`: um stop no meio de um start não deixa sessão órfã com o microfone aberto. Motores criados durante um stop no "Carregando" são fechados na hora. |
@@ -129,8 +130,8 @@ apps que usam `SpeechRecognizer`); sem entrada de texto no painel.
 | Pacote | Conteúdo |
 |---|---|
 | `core/` | `AssistantController` (máquina de estados, `StateFlow<AssistantState>`, conversa, avisos), portas (`Microphone`, `VoiceEngineLoader`, `AudioFocus`, `WakeCue`) e as implementações Android (`AudioCaptureMicrophone`, `SherpaVoiceEngineLoader`, `AndroidAudioFocus`, `ToneWakeCue`). |
-| `audio/` | `AudioCapture` (fan-out), `wake/` (KWS sherpa-onnx "HEY JARVIS", `KwsModelStore`), `vad/` (Silero), `stt/` (Whisper tiny INT8, `ModelStore`), `tts/` (`AndroidTtsSynthesizer`, `SentenceChunker`, `StreamingTts`). |
-| `llm/` | `OpenAiChatClient`: `POST {baseUrl}/v1/chat/completions` com SSE. |
+| `audio/` | `AudioCapture` (fan-out), `wake/` (KWS sherpa-onnx "HEY JARVIS", `KwsModelStore`), `vad/` (Silero), `stt/` (Whisper tiny INT8, `ModelStore`), `tts/` (`AndroidTtsSynthesizer`, `SpeechTextSanitizer`, `SentenceChunker`, `StreamingTts`). |
+| `llm/` | `OpenAiChatClient`: `POST {baseUrl}/v1/chat/completions` com SSE; `VoiceSystemPrompt` monta o prompt base de voz + o personalizado. |
 | `data/` | `SettingsRepository` (DataStore) e `SecretStore` (API key cifrada com AES-GCM no Android Keystore). |
 | `voice/` | `AssistantInteractionService` (VoiceInteractionService), `AssistantSessionService`/`AssistantSession`, `AssistantRecognitionService` (stub do schema), `AssistActivity` (painel da invocação) e `AssistantRole` (estado do papel e seletor). Metadata em `res/xml/voice_interaction_service.xml`. |
 | `service/` | `ListeningPolicy` (regras do modo sempre ligado: restaurar, recentes, novas tentativas), `ListeningRestoreReceiver` + `ListeningRestoreNotification` (boot/atualização, fallback "toque para reativar"). |
@@ -178,6 +179,8 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   Invocação do sistema: captura sem wake word, sessão de uma interação, microfone na carga,
   prazo a partir do bipe, com escuta contínua, durante a fala, fechar o painel.
   `AssistantRoleTest`: ordem do seletor de assistente por versão do Android.
+  `SpeechTextSanitizerTest` e `VoiceSystemPromptTest`: markdown, emojis, símbolos, URLs,
+  texto normal pt-BR, chunks vazios e prompt base/composição.
   Além dos testes de cada peça (captura, VAD, KWS, chunker, streaming TTS, cliente LLM, settings).
 - **Device** (`app/src/androidTest`, assets em `androidTest/assets`):
   - `WakeWordDeviceTest`: KWS real com "Hey Jarvis" sintetizado (`say -v Samantha|Daniel|Eddy`

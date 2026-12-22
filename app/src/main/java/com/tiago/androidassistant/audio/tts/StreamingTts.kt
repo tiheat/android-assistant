@@ -123,14 +123,12 @@ class StreamingTts(
                 for (sentence in sentences) {
                     currentCoroutineContext().ensureActive()
                     if (run.stopRequested.get()) throw CancellationException("Fala interrompida")
-                    synthesizer.speak(sentence)
-                    spokeAny = true
+                    if (speakSanitized(sentence)) spokeAny = true
                 }
             }
             currentCoroutineContext().ensureActive()
             val tail = synchronized(chunkerLock) { chunker.flush() }
-            if (tail != null) {
-                synthesizer.speak(tail)
+            if (tail != null && speakSanitized(tail)) {
                 spokeAny = true
             }
             if (spokeAny || synthesizer.isSpeaking.value) {
@@ -172,5 +170,13 @@ class StreamingTts(
             if (shouldStopSynth) synthesizer.stop()
             throw e
         }
+    }
+
+    /** Sanitiza o trecho e só enfileira se sobrar algo falável. */
+    private fun speakSanitized(raw: String): Boolean {
+        val text = SpeechTextSanitizer.sanitize(raw)
+        if (text.isEmpty()) return false
+        synthesizer.speak(text)
+        return true
     }
 }

@@ -61,7 +61,7 @@
     <string name="settings_api_key_hint_saved">Chave salva e criptografada. Deixe em branco para manter.</string>
     <string name="settings_api_key_hint_empty">Opcional. Deixe em branco se o endpoint não exigir chave.</string>
     <string name="settings_system_prompt_label">Prompt do sistema</string>
-    <string name="settings_system_prompt_hint">Instruções opcionais para o assistente</string>
+    <string name="settings_system_prompt_hint">Instruções extras (o app já pede respostas em português, texto simples e sem markdown ou emojis)</string>
     <string name="settings_save">Salvar</string>
     <string name="settings_saved">Configurações salvas.</string>
     <string name="settings_test_connection">Testar conexão</string>

@@ -170,8 +170,9 @@ class AndroidTtsSynthesizer(context: Context) : SpeechSynthesizer {
         this != TextToSpeech.LANG_MISSING_DATA && this != TextToSpeech.LANG_NOT_SUPPORTED
 
     override fun speak(text: String) {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty()) return
+        // Última defesa: mesmo um chamador direto nunca enfileira markdown/emojis/URLs.
+        val speakable = SpeechTextSanitizer.sanitize(text)
+        if (speakable.isEmpty()) return
 
         var bufferFull = false
         var notReady = false
@@ -182,13 +183,13 @@ class AndroidTtsSynthesizer(context: Context) : SpeechSynthesizer {
                 if (pendingBeforeInit.size >= MAX_PENDING_BEFORE_INIT) {
                     bufferFull = true
                 } else {
-                    pendingBeforeInit.addLast(trimmed)
+                    pendingBeforeInit.addLast(speakable)
                     _isSpeaking.value = true
                 }
             } else if (initFailed || !languageAvailable) {
                 notReady = true
             } else {
-                toSpeak = trimmed
+                toSpeak = speakable
             }
         }
 
