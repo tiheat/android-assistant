@@ -11,6 +11,9 @@ okhttp = "4.12.0"
 kotlinxSerializationJson = "1.7.3"
 datastore = "1.1.7"
 junit = "4.13.2"
+# Mesma versão no app (Android) e nos testes JVM (desktop). O sherpa-onnx usa a variante com
+# ORT estático, então não há dois libonnxruntime.so no APK.
+onnxruntime = "1.28.0"
 androidxTestRunner = "1.6.2"
 androidxTestExtJunit = "1.2.1"
 
@@ -33,6 +36,8 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 junit4 = { group = "junit", name = "junit", version.ref = "junit" }
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
+onnxruntime-jvm = { group = "com.microsoft.onnxruntime", name = "onnxruntime", version.ref = "onnxruntime" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
 

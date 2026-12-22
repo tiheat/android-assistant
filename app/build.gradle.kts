@@ -44,12 +44,34 @@ android {
     buildFeatures {
         compose = true
     }
+
+    packaging {
+        jniLibs {
+            // ABIs fora do abiFilters. O AAR "static" do sherpa ainda traz um lib/x86/libonnxruntime.so,
+            // que colidiria com o do onnxruntime-android no merge (que acontece antes do filtro de ABI).
+            excludes += listOf("lib/x86/**", "lib/armeabi-v7a/**")
+        }
+    }
+
+    testOptions {
+        unitTests.all {
+            // Modelos openWakeWord reais para OpenWakeWordOnnxTest (`mise run oww-models`); sem eles o teste é pulado.
+            it.systemProperty("oww.models", layout.buildDirectory.dir("oww-models").get().asFile.absolutePath)
+            // Opcional: WAV real do usuário (kws_last.wav do device) para o relatório de scores.
+            System.getenv("OWW_USER_WAV")?.let { wav -> it.systemProperty("oww.userWav", wav) }
+        }
+    }
 }
 
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
+}
+
+// Nos testes JVM, o ORT desktop (com nativos de macOS/Linux) substitui o AAR Android.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android")
 }
 
 dependencies {
@@ -67,14 +89,20 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.androidx.datastore.preferences)
-    // sherpa-onnx (STT/VAD on-device). Não publicado no Maven Central: AAR do release
-    // https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
-    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+    // sherpa-onnx (STT/VAD on-device). Não publicado no Maven Central: AAR do release, variante com
+    // ONNX Runtime linkado estático (não exporta libonnxruntime.so, que viria em versão própria 1.28.2
+    // e conflitaria com o ORT Java do openWakeWord):
+    // https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+    implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"))
+    // openWakeWord (wake word "Hey Jarvis"): os 3 modelos ONNX rodam no ORT Java.
+    implementation(libs.onnxruntime.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    // Testes JVM rodam os modelos openWakeWord de verdade (paridade com a referência Python).
+    testImplementation(libs.onnxruntime.jvm)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

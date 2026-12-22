@@ -3,18 +3,62 @@ java = "17"
 gradle = "8.14.3"
 
 [tasks.deps]
-description = "Baixa o AAR do sherpa-onnx em app/libs (com SHA-256 verificado)"
+description = "Baixa o AAR do sherpa-onnx (variante com ORT estático) em app/libs (com SHA-256 verificado)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p app/libs
-f=app/libs/sherpa-onnx-2.0.4.aar
-want=1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc
+f=app/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+want=0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087
 if [ ! -f "$f" ] || [ "$(shasum -a 256 "$f" | awk '{print $1}')" != "$want" ]; then
-  curl -fL --retry 3 -o "$f.part" https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+  curl -fL --retry 3 -o "$f.part" https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
   echo "$want  $f.part" | shasum -a 256 -c -
   mv "$f.part" "$f"
 fi
+"""
+
+[tasks.oww-models]
+description = "Baixa os modelos openWakeWord v0.5.1 em app/build/oww-models (SHA-256 conferido) para os testes JVM. hey_jarvis é CC BY-NC-SA 4.0: não versionar"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+d=app/build/oww-models
+mkdir -p "$d"
+base=https://github.com/dscripka/openWakeWord/releases/download/v0.5.1
+for spec in \
+  melspectrogram.onnx:ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f \
+  embedding_model.onnx:70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f \
+  hey_jarvis_v0.1.onnx:94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb; do
+  name=${spec%%:*}; want=${spec##*:}; f="$d/$name"
+  if [ ! -f "$f" ] || [ "$(shasum -a 256 "$f" | awk '{print $1}')" != "$want" ]; then
+    curl -fsSL --retry 3 -o "$f.part" "$base/$name"
+    echo "$want  $f.part" | shasum -a 256 -c - >/dev/null
+    mv "$f.part" "$f"
+  fi
+done
+"""
+
+[tasks.wake-diag-pull]
+description = "Puxa files/diag do app debug (kws_last.wav, collect/*.wav, wake.conf) para app/build/wake-diag. ANDROID_SERIAL escolhe o device"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+out=app/build/wake-diag
+rm -rf "$out" && mkdir -p "$out"
+adb exec-out run-as com.tiago.androidassistant tar cf - files/diag | tar xf - -C "$out"
+find "$out" -name '*.wav' | sort
+"""
+
+[tasks.wake-score]
+description = "Picos de score do openWakeWord em WAV(s) gravados no device (WAV=arquivo ou pasta; padrão app/build/wake-diag/files/diag/collect)"
+depends = ["deps", "oww-models"]
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+target="${WAV:-app/build/wake-diag/files/diag/collect}"
+case "$target" in /*) ;; *) target="$PWD/$target" ;; esac
+OWW_USER_WAV="$target" ./gradlew testDebugUnitTest --tests '*OpenWakeWordOnnxTest*' --rerun -q
+sed 's/.*CDATA\\[//' app/build/test-results/testDebugUnitTest/TEST-*OpenWakeWordOnnxTest.xml | grep '^oww ' | grep -v '^oww \\(samantha\\|daniel\\|eddy\\|negativos\\)'
 """
 
 [tasks.build]
@@ -28,7 +72,7 @@ run = "./gradlew clean"
 
 [tasks.test]
 description = "Testes JVM (unit)"
-depends = ["deps"]
+depends = ["deps", "oww-models"]
 run = "./gradlew testDebugUnitTest"
 
 [tasks.lint]
@@ -43,7 +87,7 @@ run = "./gradlew testDebugUnitTest --tests '*DesignSystemGuardrailTest*'"
 
 [tasks.check]
 description = "Testes JVM (inclui guardrail do Design System), APK de debug e lint (validação antes de commitar)"
-depends = ["deps"]
+depends = ["deps", "oww-models"]
 run = "./gradlew testDebugUnitTest assembleDebug lintDebug"
 
 [tasks.install]

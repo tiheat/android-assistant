@@ -99,7 +99,7 @@ class ModelVerificationException(message: String) : IOException(message)
 /**
  * Conjunto de [ModelFile]s em [modelsDir]: verificação no disco e download com
  * tamanho + SHA-256. Sem estado próprio; reutilizado por [ModelStore] (STT/VAD) e
- * pelo `KwsModelStore` (wake word), que compartilham `filesDir/models`.
+ * pelo `KwsModelStore` e pelo `OwwModelStore` (wake word), que compartilham `filesDir/models`.
  *
  * - Download vai para `<arquivo>.part` e só é renomeado depois de verificado.
  * - Divergência de tamanho/hash apaga o `.part` e lança [ModelVerificationException].

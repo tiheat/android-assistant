@@ -10,6 +10,7 @@ import com.tiago.androidassistant.audio.stt.ModelStore
 import com.tiago.androidassistant.audio.targetContext
 import com.tiago.androidassistant.audio.tts.AndroidTtsSynthesizer
 import com.tiago.androidassistant.audio.wake.KwsModelStore
+import com.tiago.androidassistant.audio.wake.OwwModelStore
 import com.tiago.androidassistant.audio.wake.WakeKeywords
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.llm.ChatChunk
@@ -112,6 +113,9 @@ class VoicePipelineDeviceTest {
                 sttModels = ModelStore.create(targetContext),
                 kwsModels = KwsModelStore.create(targetContext),
                 keywordsFile = { WakeKeywords.materialize(targetContext) },
+                // Mesmo motor do app: openWakeWord.
+                owwModels = OwwModelStore.create(targetContext),
+                wakeEngine = WakeEngine.OPEN_WAKE_WORD,
             ),
             microphone = mic,
             chatClient = chat,

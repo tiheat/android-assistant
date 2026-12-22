@@ -85,6 +85,7 @@ class AssistantController(
     private val wakeLock: CpuWakeLock = CpuWakeLock.None,
     private val config: AssistantConfig = AssistantConfig(),
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
+    private val diagnostics: AudioDiagnostics = AudioDiagnostics.None,
 ) {
     private val _state = MutableStateFlow<AssistantState>(AssistantState.Stopped)
     val state: StateFlow<AssistantState> = _state.asStateFlow()
@@ -366,7 +367,11 @@ class AssistantController(
                 }
                 audio.onReceive { samples ->
                     samplesOut += samples.size
-                    wake.accept(samples).firstOrNull()?.let(Trigger::Wake)
+                    diagnostics.onListeningAudio(samples, samplesIn.get() - samplesOut)
+                    wake.accept(samples).firstOrNull()?.let {
+                        diagnostics.onWake(it.keyword)
+                        Trigger.Wake(it)
+                    }
                 }
             }
             if (trigger != null) return trigger
