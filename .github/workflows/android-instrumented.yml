@@ -1,0 +1,81 @@
+name: Instrumented (emulador API 35)
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_class:
+        description: "Filtro de classe do runner (ex.: com.tiago.androidassistant.voice.VoiceInteractionManifestDeviceTest). Vazio roda todos os testes instrumentados."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instrumented-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instrumented:
+    name: connectedDebugAndroidTest (emulador API 35)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+        uses: jdx/mise-action@v5
+
+      - name: Cache do Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-35 build-tools;36.0.0
+
+      - name: Cache do AAR do sherpa-onnx
+        uses: actions/cache@v6
+        with:
+          path: app/libs
+          key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+          restore-keys: android-deps-${{ runner.os }}-
+
+      - name: Baixa dependências nativas
+        run: mise run deps
+
+      - name: Habilita KVM para o emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Roda testes instrumentados
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TEST_CLASS: ${{ inputs.test_class }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            if [ -n "$TEST_CLASS" ]; then
+              ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASS"
+            else
+              ./gradlew connectedDebugAndroidTest
+            fi
+
+      - name: Publica resultados dos testes instrumentados
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: instrumented-reports
+          path: |
+            app/build/reports/androidTests
+            app/build/outputs/androidTest-results
+          if-no-files-found: ignore
+          retention-days: 7
