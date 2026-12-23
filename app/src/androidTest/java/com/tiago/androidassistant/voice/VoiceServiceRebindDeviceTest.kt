@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.voice
 
+import com.tiago.androidassistant.e2e.Full
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
@@ -34,6 +35,7 @@ import org.junit.runner.RunWith
  *   com.tiago.androidassistant.test/androidx.test.runner.AndroidJUnitRunner
  * ```
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class VoiceServiceRebindDeviceTest {
 

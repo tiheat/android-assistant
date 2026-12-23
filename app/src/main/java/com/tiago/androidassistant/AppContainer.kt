@@ -22,6 +22,7 @@ import com.tiago.androidassistant.audio.wake.OwwModelStore
 import com.tiago.androidassistant.audio.wake.WakeKeywords
 import com.tiago.androidassistant.core.AndroidAudioFocus
 import com.tiago.androidassistant.core.AndroidNetworkStatus
+import com.tiago.androidassistant.core.AssistantConfig
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AudioCaptureMicrophone
 import com.tiago.androidassistant.core.KeyguardDeviceLock
@@ -167,8 +168,31 @@ class AppContainer(context: Context) {
 
     fun stopVoicePreview() = previewPlayer.stop()
 
+    private var builtController: AssistantController? = null
+    private var builtGeneration = 0
+
+    /**
+     * Controlador único do processo (serviço, painel e tela principal). Em release é montado uma
+     * vez; no debug os testes e2e podem trocar peças por [TestHooks] (src/debug) — a cada
+     * `TestHooks.rebuild()` o próximo acesso monta outro (o anterior é parado).
+     */
+    val assistantController: AssistantController
+        get() = TestHooks.controller ?: synchronized(this) {
+            val generation = TestHooks.generation
+            builtController?.takeIf { builtGeneration == generation }
+                ?: buildAssistantController().also { fresh ->
+                    builtController?.stop()
+                    builtController = fresh
+                    builtGeneration = generation
+                }
+        }
+
+    /** Configurações vistas pelo controlador/STT; no debug um teste pode fixar outras (TestHooks). */
+    private suspend fun controllerSettings(): AppSettings =
+        TestHooks.settings?.invoke() ?: settingsRepository.read()
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val assistantController: AssistantController by lazy {
+    private fun buildAssistantController(): AssistantController =
         AssistantController(
             // Uma thread por vez: serializa o estado e tira KWS/VAD da main thread.
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
@@ -184,25 +208,28 @@ class AppContainer(context: Context) {
                     networkStatus = networkStatus,
                     log = { Log.i(TAG, it) },
                 ),
-                settings = { settingsRepository.read() },
+                settings = ::controllerSettings,
                 transcriptionClient = transcriptionClient,
                 log = { message, error -> Log.i(TAG, message, error) },
                 cleartextPolicy = cleartextPolicy,
             ),
-            microphone = AudioCaptureMicrophone(AudioCapture.create(appContext)),
-            chatClient = chatClient,
-            synthesizer = speechSynthesizer,
-            settings = { settingsRepository.read() },
+            microphone = TestHooks.microphone ?: AudioCaptureMicrophone(AudioCapture.create(appContext)),
+            chatClient = TestHooks.chatClient ?: chatClient,
+            synthesizer = TestHooks.synthesizer ?: speechSynthesizer,
+            settings = ::controllerSettings,
             audioFocus = AndroidAudioFocus(appContext),
-            cues = ToneAudioCues(),
+            cues = TestHooks.cues ?: ToneAudioCues(),
             wakeLock = AndroidCpuWakeLock(appContext),
+            config = TestHooks.assistantConfig ?: AssistantConfig(),
             log = { message, error -> Log.i(TAG, message, error) },
             logLlmDiagnostics = debuggable,
             diagnostics = audioDiagnostics,
             surface = SystemAssistantSurface(appContext),
-            deviceLock = KeyguardDeviceLock(appContext),
+            deviceLock = TestHooks.deviceLock ?: keyguardDeviceLock,
         )
-    }
+
+    /** Um receptor de tela/desbloqueio por processo, mesmo que o controlador seja remontado. */
+    private val keyguardDeviceLock: KeyguardDeviceLock by lazy { KeyguardDeviceLock(appContext) }
 
     /**
      * Só em build debuggable: nível do áudio e score da wake word no logcat (`Assistant: KWS diag`).

@@ -32,6 +32,11 @@ android {
 
     buildTypes {
         release {
+            // Smoke de release (CI/local): -PreleaseSmoke=true assina com a chave de debug só para
+            // o APK ser instalável no emulador. Nunca distribuir esse APK.
+            if (providers.gradleProperty("releaseSmoke").orNull == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -115,4 +120,7 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.espresso.core)
+    // e2e: UI do sistema (diálogo de permissão, notificação, tela bloqueada) e LLM fake (SSE).
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.okhttp.mockwebserver)
 }

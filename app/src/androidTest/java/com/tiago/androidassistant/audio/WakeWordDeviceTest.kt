@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.audio
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tiago.androidassistant.audio.wake.KwsModelStore
 import com.tiago.androidassistant.audio.wake.SherpaKwsWakeWordDetector
@@ -19,6 +20,7 @@ import org.junit.runner.RunWith
  * há alguém falando no device. Áudio entregue em blocos de 100 ms, como o AudioCapture.
  * Resultados: `adb logcat -s SttDevice`.
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class WakeWordDeviceTest {
 

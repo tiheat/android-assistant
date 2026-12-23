@@ -31,15 +31,30 @@ sealed class LlmException(message: String, cause: Throwable? = null) : Exception
      * diagnóstico/log — nunca vai para [message] nem para a tela.
      */
     class Http(val status: Int, val body: String) : LlmException("HTTP $status") {
+        /**
+         * Orçamento estourado no LiteLLM (`max_budget` da chave/usuário/time): HTTP 422 com
+         * `"type": "budget_exceeded"` — distinto do 429 (rate limit), não passa com o tempo
+         * curto. Detectado pelo tipo no corpo (o corpo em si nunca vai para a tela).
+         */
+        val isBudgetExceeded: Boolean
+            get() = body.contains(BUDGET_EXCEEDED_TYPE, ignoreCase = true)
+
         /** Aviso curto e amigável (pt-BR) para o status, sem expor o corpo da resposta. */
         val userMessage: String
-            get() = when (status) {
+            get() = if (isBudgetExceeded) BUDGET_EXCEEDED_MESSAGE else when (status) {
                 401, 403 -> "Chave de API inválida ou sem permissão."
                 404 -> "Modelo não encontrado no servidor."
                 429 -> "Limite de uso do servidor atingido. Tente novamente em instantes."
                 in 500..599 -> "Erro no servidor do LLM. Tente novamente em instantes."
                 else -> "Falha na requisição ao servidor (HTTP $status)."
             }
+
+        companion object {
+            const val BUDGET_EXCEEDED_TYPE = "budget_exceeded"
+            const val BUDGET_EXCEEDED_MESSAGE =
+                "Orçamento de uso do LLM esgotado. Aumente o limite (budget) da chave no LiteLLM " +
+                    "ou aguarde a renovação do orçamento."
+        }
     }
 
     /** Falha de conexão/leitura (DNS, conexão recusada, socket fechado etc.). */

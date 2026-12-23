@@ -28,3 +28,10 @@
 - `mise run design-check`: guardrail do Design System (rápido, roda só o teste do guardrail).
 - `mise run check`: testes JVM (inclui o guardrail), APK de debug e Android lint — validação antes de commitar.
 - `mise run test`, `mise run lint`, `mise run build`: tarefas individuais.
+- `mise run e2e-smoke` / `e2e-full` / `e2e-device` / `e2e-lifecycle` / `release-smoke`: e2e no emulador/aparelho conectado (catálogo e roteiro em `docs/e2e-roteiro-device.md`, estratégia no ADR 0017).
+
+## Testes e2e
+
+- Toda classe em `app/src/androidTest` tem exatamente uma categoria de classe (`@Smoke`, `@Full` ou `@DeviceOnly`, em `e2e/Categories.kt`); cenário novo ganha ID (`v11_…` → `V-11`) e linha no catálogo de `docs/e2e-roteiro-device.md`. `E2eCatalogTest` (JVM) cobra os dois.
+- Fakes entram pelo `TestHooks` (só em `src/debug`; o de `src/release` é constante). Não crie outro ponto de injeção em `src/main` nem use reflexão no `AppContainer`.
+- Testes não usam LLM real nem segredos (LLM é o `FakeLlmServer`) e não gravam as configurações do usuário; o que precisar mudar (ex.: sempre ouvindo) é salvo e restaurado.

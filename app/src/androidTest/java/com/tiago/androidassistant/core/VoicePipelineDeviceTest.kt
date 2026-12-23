@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.core
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.audio.concat
@@ -44,6 +45,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Resultados: `adb logcat -s SttDevice`.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Full
 @RunWith(AndroidJUnit4::class)
 class VoicePipelineDeviceTest {
 

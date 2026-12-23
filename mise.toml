@@ -101,6 +101,45 @@ OWW_USER_WAV="$target" ./gradlew testDebugUnitTest --tests '*OpenWakeWordOnnxTes
 sed 's/.*CDATA\\[//' app/build/test-results/testDebugUnitTest/TEST-*OpenWakeWordOnnxTest.xml | grep '^oww ' | grep -v '^oww \\(alloy\\|echo\\|onyx\\|negativos\\)'
 """
 
+[tasks.e2e-smoke]
+description = "E2E smoke (@Smoke, o mesmo dos PRs) no emulador/aparelho conectado: semeia os modelos, roda os testes e o passe de permissão negada; artefatos em app/build/e2e-artifacts. ANDROID_SERIAL escolhe o device"
+depends = ["deps", "device-models"]
+env = { SUITE = "smoke" }
+run = "bash .github/scripts/run-instrumented.sh"
+
+[tasks.e2e-full]
+description = "E2E completo do emulador (tudo menos @DeviceOnly, o mesmo do nightly) + ciclo de vida (install -r, kill, tela apagada, boot simulado). TEST_CLASS filtra; ANDROID_SERIAL escolhe o device"
+depends = ["deps", "device-models"]
+env = { SUITE = "full" }
+run = """
+#!/usr/bin/env bash
+set -uo pipefail
+bash .github/scripts/run-instrumented.sh; s1=$?
+if [ -z "${TEST_CLASS:-}" ]; then bash .github/scripts/e2e-lifecycle.sh; s2=$?; else s2=0; fi
+exit $(( s1 || s2 ))
+"""
+
+[tasks.e2e-device]
+description = "E2E no aparelho físico (Galaxy A32): suíte completa + @DeviceOnly com áudio real (fale quando o log pedir) + ciclo de vida (REAL_REBOOT=true reinicia). Roteiro: docs/e2e-roteiro-device.md. ANDROID_SERIAL escolhe o device"
+depends = ["deps", "device-models"]
+env = { SUITE = "device" }
+run = """
+#!/usr/bin/env bash
+set -uo pipefail
+bash .github/scripts/run-instrumented.sh; s1=$?
+if [ -z "${TEST_CLASS:-}" ]; then bash .github/scripts/e2e-lifecycle.sh; s2=$?; else s2=0; fi
+exit $(( s1 || s2 ))
+"""
+
+[tasks.e2e-lifecycle]
+description = "Só os cenários de ciclo de vida pelo host (C-01..C-05: install -r, kill -9, tela apagada, boot simulado, REAL_REBOOT=true). Precisa dos APKs instalados (rode e2e-smoke/e2e-full antes)"
+run = "bash .github/scripts/e2e-lifecycle.sh"
+
+[tasks.release-smoke]
+description = "Smoke do APK de release (assinado com a chave de debug só para instalar): libs nativas, instala por cima, abre, escuta e invocação sem crash (R-01..R-04)"
+depends = ["deps"]
+run = "bash .github/scripts/release-smoke.sh"
+
 [tasks.build]
 description = "Compila o APK de debug"
 depends = ["deps"]

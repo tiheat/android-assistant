@@ -1,0 +1,295 @@
+# Testes e2e: catálogo de cenários e roteiro no aparelho
+
+Estratégia e decisões: [ADR 0017](decisions/0017-testes-e2e-ci.md). Issue: [#30](https://github.com/tiheat/android-assistant/issues/30).
+
+Este documento é o **catálogo completo** dos cenários e2e (voz, rede/LLM, ciclo de vida, UI, TTS,
+release, métricas) e o **roteiro para validar no Galaxy A32** o que depende de áudio, hardware ou
+estado reais. Cada cenário tem um ID; o teste automatizado correspondente está na coluna
+"Teste" (`Classe#metodo`). `E2eCatalogTest` (JVM, roda no `mise run check`) quebra se um teste
+citado aqui sumir, se um cenário com ID num teste e2e não estiver aqui ou se um ID se repetir.
+
+## Como rodar
+
+| Comando | O que roda | Onde |
+| --- | --- | --- |
+| `mise run e2e-smoke` | `@Smoke` + passe de permissão negada (U-04) | emulador ou aparelho (o mesmo dos PRs) |
+| `mise run e2e-full` | tudo menos `@DeviceOnly` + ciclo de vida (C-01..C-04) | emulador (o mesmo do nightly) |
+| `mise run e2e-device` | tudo, inclusive `@DeviceOnly` (áudio real) + ciclo de vida | Galaxy A32 |
+| `mise run e2e-lifecycle` | só C-01..C-05 pelo host (`REAL_REBOOT=true` reinicia) | qualquer um, com os APKs já instalados |
+| `mise run release-smoke` | R-01..R-04 (APK release assinado com a chave de debug) | emulador ou aparelho |
+| `mise run device-test` | instrumentados sem filtro, sem seed de modelos (legado) | qualquer um |
+
+Variáveis úteis (todas opcionais):
+
+- `ANDROID_SERIAL=<serial>` escolhe o aparelho (`adb devices` lista).
+- `TEST_CLASS=com.tiago.androidassistant.e2e.E2eLlmDeviceTest` (ou `Classe#metodo`) roda só aquilo.
+- `WAKE_SURFACE=false` pula os testes que mexem no papel de assistente e na Home (WakeSurface,
+  Rebind, FollowUp, MicPolicy).
+- `EXTRA_ARGS="-e metricsTolerance 1.5 -e speakWithinSeconds 90 -e quietSeconds 120"` passa
+  argumentos ao runner.
+- `PERMISSION_DENIED_PASS=false` pula o passe de permissão negada (ele revoga e reconcede o microfone).
+
+Saída: relatório HTML em `app/build/reports/androidTests/connected/`, XML em
+`app/build/outputs/androidTest-results/` e artefatos em `app/build/e2e-artifacts/`:
+`logcat.txt`, `metrics.txt` (linhas `E2E_METRIC`), `tts-probe.txt`, `lifecycle.txt`,
+`release-smoke.txt`, `permission-denied-pass.txt` e, para cada teste que falhou,
+`files/e2e-artifacts/<Classe>_<metodo>.{png,txt,logcat.txt,dumpsys.txt}` (screenshot, pilha,
+logcat e estado de serviços/notificações no momento da falha). No CI tudo vai para o artifact
+`e2e-smoke-api35` / `e2e-full-api<N>` e o resumo aparece na página do job.
+
+Logs ao vivo: `adb logcat -s E2E` (início/fim/falha de cada teste, métricas, avisos para falar) e
+`adb logcat -s Assistant AssistantService ListeningRestore` (app).
+
+### Como os testes são montados
+
+- **Motores reais** (openWakeWord, Silero, Whisper tiny) com os modelos semeados de
+  `app/build/device-models` (`mise run device-models`; o script copia só o que falta via `run-as`).
+- **Microfone** por WAV: `ScriptedMicrophone` entrega `assets/wake/*.wav` e `assets/stt/*.wav`
+  (vozes sintéticas OpenAI, ver THIRD_PARTY_NOTICES) a ~2x o tempo real. Ruído, silêncio,
+  wake invertida e frases longas são gerados no teste a partir desses WAVs (sem novos assets).
+- **LLM**: `OpenAiChatClient` real contra `FakeLlmServer` (MockWebServer, SSE) em
+  `http://127.0.0.1` no próprio processo. Nunca há LLM real nem segredo nos testes.
+- **TTS**: fake (`RecordingSynthesizer`) nos cenários de fluxo; real em
+  `VoicePipelineDeviceTest`, T-02 e D-01.
+- **Injeção**: `TestHooks` (só em `src/debug`; o release tem um homônimo vazio em `src/release`)
+  troca microfone/TTS/configurações/bloqueio/prazos no `AppContainer`, então serviço, painel e
+  tela principal usam o mesmo controlador do teste. As configurações do usuário (DataStore,
+  chave) não são tocadas, exceto o modo "sempre ouvindo" em S-01/S-03/S-04/C-xx, que é salvo e
+  restaurado.
+
+## Catálogo
+
+Categorias: **Smoke** (todo PR/push, API 35), **Full** (nightly, API 26/30/35), **DeviceOnly**
+(só aparelho físico, `mise run e2e-device`), **Host** (script `adb` fora do processo do app),
+**JVM** (teste de unidade, `mise run test`), **Manual** (só roteiro).
+
+### Voz (wake word, captura, STT)
+
+| ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
+| --- | --- | --- | --- | --- | --- |
+| V-01 | Smoke | escuta ligada, LLM fake | "Hey Jarvis" + "qual vai ser a previsão do tempo…" | Capturing → Transcribing → Thinking → Speaking → Listening; transcrição com "tempo/previsão"; resposta DONE; TTS falou; 1 pedido; mic reaberto; métricas M-01/M-02 | `E2eVoiceScenariosDeviceTest#v01_wakeComandoSttLlmTtsVoltaAEscutar`, `VoicePipelineDeviceTest#heyJarvisMaisComandoPassaPorTodosOsEstados` (TTS real) |
+| V-02 | Full | escuta ligada | fala sem a wake word e "Hey Jarvis" invertido | nenhuma captura, nenhum pedido | `E2eVoiceScenariosDeviceTest#v02_wakeInvalidaNaoAbreCaptura`, `OpenWakeWordDeviceTest` |
+| V-03 | Full | escuta ligada | 10 s de ruído branco alto (~-15 dBFS) | sem falso positivo | `E2eVoiceScenariosDeviceTest#v03_ruidoAltoNaoDisparaWake` |
+| V-04 | Full | escuta ligada | 60 s de sala silenciosa | segue Listening, sem aviso | `E2eVoiceScenariosDeviceTest#v04_silencioLongoSegueEscutando` |
+| V-05 | Smoke | escuta ligada | "Hey Jarvis" e ninguém fala | aviso "Não ouvi nenhum comando." com tom de erro em ~6 s; volta a escutar; nada vai ao LLM | `E2eVoiceScenariosDeviceTest#v05_wakeSemComandoExpiraComAviso` |
+| V-06 | Full | escuta ligada | "Hey Jarvis" + só ruído | não trava; "não ouvi"/"não entendi" (alucinação do Whisper fica no log) | `E2eVoiceScenariosDeviceTest#v06_wakeSeguidaDeRuidoNaoTrava`; JVM: `AssistantControllerTest` ("transcricao vazia avisa…") |
+| V-07 | Full | escuta ligada | 4 frases seguidas com pausas < 0,5 s | um comando só, com começo e fim | `E2eVoiceScenariosDeviceTest#v07_fraseLongaViraUmComandoInteiro` |
+| V-08 | Full | escuta ligada | ~25 s de fala contínua | corta no teto do VAD (20 s) e segue; 1 pedido | `E2eVoiceScenariosDeviceTest#v08_falaAlemDoTetoECortadaESegue` |
+| V-09 | Full | resposta sendo falada | invocar o assistente durante a fala | mic fechado durante a fala (sem barge-in por voz, por desenho); invocação corta o TTS e captura o próximo comando | `E2eVoiceScenariosDeviceTest#v09_bargeInExplicitoInterrompeAFalaECaptura`; JVM: `AssistantControllerTest` ("invocacao durante a fala…") |
+| V-10 | Full | escuta ligada | trocar servidor/modelo do LLM e STT para LiteLLM sem parar a escuta | próximo turno usa o novo servidor/modelo e a transcrição remota | `E2eVoiceScenariosDeviceTest#v10_trocaDeConfiguracaoEmTempoDeExecucao` |
+| V-11 | Full | modelos semeados | WAVs "Hey Jarvis" (3 vozes) e negativos no motor real | detecta os positivos, ignora os negativos | `WakeWordDeviceTest`, `OpenWakeWordDeviceTest`; JVM: `OpenWakeWordOnnxTest` |
+| V-12 | Full | modelos semeados | Whisper/Silero com as frases de teste | transcrição com recall ≥ 0,5; VAD separa frases | `SttInferenceDeviceTest` |
+| V-13 | Full | app em 2º plano, papel de assistente | 2º "Hey Jarvis" com o painel aberto | novo turno no mesmo painel, com o contexto anterior | `WakeFollowUpDeviceTest#segundoHeyJarvisComOPainelAbertoAbreNovoTurno` |
+
+### Rede e LLM
+
+Matriz rápida em JVM (`LlmFailureMatrixTest`, cliente real + MockWebServer) e o caminho de voz
+no aparelho (`E2eLlmDeviceTest`, OkHttp do Android). **O app não faz retry automático**: a falha
+vira aviso e a "reconexão" é o próximo turno. Exceção do transporte: o OkHttp reenvia o POST
+**uma vez** se a conexão cai antes de qualquer resposta (`retryOnConnectionFailure`, padrão) —
+o pedido pode chegar duas vezes ao LiteLLM. Mantido por decisão do usuário (ADR 0017); uma política
+de retry mais ampla fica para uma sessão separada.
+
+| ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
+| --- | --- | --- | --- | --- | --- |
+| L-01 | Smoke | escuta ligada | resposta SSE em pedaços | texto inteiro na tela e falado; sem tom de erro | `E2eLlmDeviceTest#l01_respostaSseCompletaEFalada`, `LlmFailureMatrixTest` |
+| L-02 | Full | escuta ligada | SSE a conta-gotas (servidor vivo e lento) | chega inteiro, sem timeout | `E2eLlmDeviceTest#l02_sseLentoChegaInteiro` |
+| L-03 | Full | escuta ligada | conexão cai no meio do stream | parcial marcado como falho, "Erro do LLM: Falha de rede…", tom; 1 pedido | `E2eLlmDeviceTest#l03_quedaNoMeioDoStream` |
+| L-04 | Smoke | escuta ligada | HTTP 401/403 | "Chave de API inválida ou sem permissão."; corpo nunca na tela | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
+| L-05 | Smoke | escuta ligada | HTTP 422 `budget_exceeded` (orçamento do LiteLLM) | "Orçamento de uso do LLM esgotado. Aumente o limite (budget) da chave…" (≠ rate limit) | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel`, `LlmFailureMatrixTest` |
+| L-06 | Smoke | escuta ligada | HTTP 429 | "Limite de uso do servidor atingido. Tente novamente em instantes." | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
+| L-07 | Smoke | escuta ligada | HTTP 500/503 | "Erro no servidor do LLM. Tente novamente em instantes." | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
+| L-08 | JVM | — | HTTP 422 sem `budget_exceeded` | aviso genérico "(HTTP 422)" | `LlmFailureMatrixTest` |
+| L-09 | Smoke | escuta ligada, teto 3 s | servidor aceita e não responde | "A resposta demorou demais…" no teto (não no readTimeout de 60 s); volta a escutar | `E2eLlmDeviceTest#l09_llmTravadoEstouraOTetoEVoltaAEscutar` |
+| L-10 | Full | escuta ligada | só `data: [DONE]` | "O servidor não retornou texto." | `E2eLlmDeviceTest#l10_respostaVaziaAvisa` |
+| L-11 | Full | escuta ligada | 503 e depois resposta boa | 1º turno avisa, 2º responde; 1 pedido por turno | `E2eLlmDeviceTest#l11_reconectaNoProximoTurno`, `LlmFailureMatrixTest` (queda + reenvio do OkHttp) |
+| L-12 | Full | escuta ligada | servidor fora do ar | "Erro do LLM: Falha de rede…" | `E2eLlmDeviceTest#l12_servidorForaDoAr` |
+| L-13 | Full | escuta ligada | URL/modelo vazios | "Configure a URL base e o modelo…", nenhum pedido | `E2eLlmDeviceTest#l13_semConfiguracaoAvisa` |
+| L-14 | JVM | LLM travado | "Cancelar" durante Thinking | aborta a chamada em < 2 s | `LlmFailureMatrixTest` |
+
+### Serviço e ciclo de vida
+
+| ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
+| --- | --- | --- | --- | --- | --- |
+| S-01 | Smoke | app aberto, permissões | iniciar o serviço; "Parar" da notificação | notificação "ouvindo"; Parar encerra serviço, notificação e mic e desliga o sempre ouvindo | `E2eServiceLifecycleDeviceTest#s01_servicoIniciaComNotificacaoEPara` |
+| S-02 | Full | resposta sendo falada | "Cancelar" da notificação | TTS para, volta a escutar, troca guardada | `E2eServiceLifecycleDeviceTest#s02_cancelarDaNotificacaoDuranteAFala` |
+| S-03 | Smoke | sempre ouvindo ligado | restauração (caminho do boot/atualização) | volta a escutar com o serviço de pé | `E2eServiceLifecycleDeviceTest#s03_restauracaoSempreOuvindoVoltaAEscutar` |
+| S-04 | Full | sempre ouvindo desligado | restauração | serviço sai, mic não abre | `E2eServiceLifecycleDeviceTest#s04_restauracaoSemSempreOuvindoNaoSobe` |
+| S-05 | Full | escuta pelo serviço, 1 troca desbloqueada | apagar a tela; "Hey Jarvis" + comando | segue escutando; o pedido bloqueado leva só system + comando (sem a conversa anterior) | `E2eServiceLifecycleDeviceTest#s05_telaApagadaSegueEscutandoSemVazarContexto`; JVM: `AssistantControllerTest`, `DeviceLockPolicyTest` |
+| S-06 | Full | resposta sendo falada | outro app pede foco de áudio (música) | fala para, volta a escutar | `E2eServiceLifecycleDeviceTest#s06_perdaDeFocoDuranteAFala` |
+| S-07 | Full | emulador (liga de verdade num celular) | ligação em curso; comando | foco recusado: resposta só na tela, sem fala/bipe, aviso de áudio ocupado | `E2eServiceLifecycleDeviceTest#s07_chamadaEmCursoRespostaSoNaTela`; JVM: `AssistantControllerTest` ("B3 - foco recusado…") |
+| S-08 | Full | escutando | o microfone falha (captura tomada por outro app/ligação) | Error "Microfone…", mic solto, sem crash; tentar de novo volta a escutar | `E2eServiceLifecycleDeviceTest#s08_falhaDoMicrofoneViraErroSemCrash` |
+| S-09 | Full | app aberto | liga/desliga 5x seguidas | sempre volta a escutar; sem mic preso nem erro | `E2eServiceLifecycleDeviceTest#s09_ligarEDesligarRepetidasVezes` |
+| S-10 | Full | mic real, papel de assistente | escutar em 2º plano, com o painel e depois de fechá-lo | o KWS não recebe zeros (política de captura concorrente) | `WakeMicPolicyDeviceTest` |
+| S-11 | Full | papel de assistente | processo do serviço de voz recriado | VoiceInteractionService religa sozinho | `VoiceServiceRebindDeviceTest` |
+| S-12 | Full | app em 2º plano/tela bloqueada | wake word | painel abre sobre o app/keyguard e reabre a cada wake | `WakeSurfaceDeviceTest`, `WakeFollowUpDeviceTest#painelReabreNoProximoHeyJarvisDepoisDeFechado` |
+| C-01 | Host | sempre ouvindo ligado | `adb install -r` (atualização) | `MY_PACKAGE_REPLACED` restaura: serviço de pé ou notificação "toque para reativar" (Android 14+ restringe) | `.github/scripts/e2e-lifecycle.sh` |
+| C-02 | Host | serviço de pé | `kill -9` no processo | serviço sticky volta e restaura | `.github/scripts/e2e-lifecycle.sh` |
+| C-03 | Host | serviço de pé | tela apagada por 30 s | serviço e processo seguem vivos | `.github/scripts/e2e-lifecycle.sh` |
+| C-04 | Host | emulador (`adb root`) | `BOOT_COMPLETED` simulado | restaura ou avisa (Android 15 não deixa FGS de mic no boot) | `.github/scripts/e2e-lifecycle.sh` |
+| C-05 | Manual | A32, sempre ouvindo ligado | reboot real + 1º desbloqueio | restaura ou mostra "toque para reativar" | `.github/scripts/e2e-lifecycle.sh` com `REAL_REBOOT=true` |
+
+### Tela, permissão e acessibilidade
+
+| ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
+| --- | --- | --- | --- | --- | --- |
+| U-01 | Smoke | permissões concedidas | abrir o app, "Iniciar escuta", "Parar escuta" | botão alterna, status "Tô te esperando!", serviço sobe e para | `E2eUiDeviceTest#u01_iniciarEPararEscutaPelaTela` |
+| U-02 | Full | app aberto | digitar e enviar | pergunta e resposta do LLM fake na conversa | `E2eUiDeviceTest#u02_textoDigitadoMostraARespostaNaTela` |
+| U-03 | Full | escuta ligada pela tela | recriar a Activity (rotação/tema/idioma) | escuta continua, mic não reabre | `E2eUiDeviceTest#u03_recriarActivityMantemAEscuta` |
+| U-04 | Smoke | RECORD_AUDIO revogada antes | "Iniciar escuta" → "Não permitir" | aviso "Permissão de microfone negada" + "Abrir ajustes"; nada sobe | `E2ePermissionDeniedDeviceTest#u04_microfoneNegadoAvisaEOfereceAjustes` (passe próprio) |
+| U-05 | Full | — | semântica do Lume | região viva do estado, rótulos, scrim | `LumeSemanticsDeviceTest`, `TranscriptionCardDeviceTest` |
+
+### Voz de saída (TTS)
+
+| ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
+| --- | --- | --- | --- | --- | --- |
+| T-01 | Full | — | sondar `TextToSpeech` e `isLanguageAvailable(pt-BR)` | registra motor e pt-BR (`TTS_PROBE`); nunca falha por falta de voz | `E2eTtsProbeDeviceTest#t01_sondaMotorEVozPtBr` |
+| T-02 | Full | imagem com pt-BR | falar uma frase com o motor real | `Completed` em até 30 s | `E2eTtsProbeDeviceTest#t02_falaRealEmPtBrQuandoDisponivel` |
+| T-03 | Full | — | voz remota (LiteLLM) ligada no AppContainer | fala pelo remoto com reserva do Android | `RemoteTtsWiringDeviceTest`, `PcmPlayerDeviceTest` |
+
+### Release
+
+| ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
+| --- | --- | --- | --- | --- | --- |
+| R-01 | Smoke | — | `assembleRelease -PreleaseSmoke=true` | libs nativas arm64-v8a + x86_64 (sherpa, ORT), sem x86/armv7; informa o alinhamento de 16 KB | `.github/scripts/release-smoke.sh` |
+| R-02 | Smoke | emulador com o debug | `install -r` do release e abrir | instala por cima, abre sem crash | `.github/scripts/release-smoke.sh` |
+| R-03 | Smoke | permissões | "Iniciar escuta" | notificação "ouvindo" (motores nativos carregados). **Passe fraco** (`WEAK`) se o microfone do emulador não abrir: os modelos e o openWakeWord carregaram, mas só o R-04 exercita o sherpa-onnx; no aparelho o esperado é o texto de escuta | `.github/scripts/release-smoke.sh` |
+| R-04 | Smoke | Android 12+ | `KEYCODE_ASSIST` | invocação captura sem `UnsatisfiedLinkError`/crash | `.github/scripts/release-smoke.sh` |
+
+### Métricas de não-regressão
+
+| ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
+| --- | --- | --- | --- | --- | --- |
+| M-01 | Smoke | — | V-01 (emulador) / D-01 (A32) | latência por etapa (`listening_ready_ms`, `capture_ms`, `transcribe_ms`, `think_to_speech_ms`, `speech_to_listening_ms`, `turn_total_ms`) abaixo do teto | `E2eVoiceScenariosDeviceTest#v01_wakeComandoSttLlmTtsVoltaAEscutar` |
+| M-02 | Smoke | — | V-01 / D-01 / S-09 | PSS escutando e depois do turno abaixo do teto | `E2eVoiceScenariosDeviceTest#v01_wakeComandoSttLlmTtsVoltaAEscutar` |
+| M-03 | Manual | A32, bateria > 50%, fora da tomada | 1 h escutando com a tela apagada | consumo do app em `batterystats` (ver roteiro) | — |
+
+Tetos em `app/src/androidTest/assets/e2e/metrics-baseline.json` (perfis `emulator` e `device`).
+São folgados de propósito: pegam regressão grosseira, não ruído do emulador do CI. Ajuste só com
+dados (artifact `metrics.txt` de vários runs) no PR que muda o desempenho.
+
+### Só no aparelho físico (áudio real)
+
+| ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
+| --- | --- | --- | --- | --- | --- |
+| D-01 | DeviceOnly | A32, silêncio no ambiente | quando o log pedir: "Hey Jarvis" … bipe … "que horas são?" | comando chega ao LLM fake, resposta falada pelo TTS real, volta a escutar; métricas `device` | `E2eRealAudioDeviceOnlyTest#d01_vozRealHeyJarvisComandoEResposta` |
+| D-02 | DeviceOnly | A32 | 60 s (ou `quietSeconds`) de conversa/TV SEM a wake word | nenhuma captura | `E2eRealAudioDeviceOnlyTest#d02_semWakeWordNaoDisparaComAudioReal` |
+| D-03 | Manual | A32, LiteLLM real configurado | roteiro de voz completo abaixo | ver roteiro | — |
+
+## Roteiro no Galaxy A32
+
+### Preparação (uma vez)
+
+1. Opções do desenvolvedor → Depuração USB ligada; conecte o cabo e aceite a chave.
+2. No Mac, na raiz do repositório:
+
+   ```bash
+   adb devices                      # anote o serial do A32
+   export ANDROID_SERIAL=<serial>
+   mise run deps && mise run device-models   # AAR nativo e modelos (~114 MB, uma vez)
+   ```
+3. Os testes instalam o **APK debug** por cima (mesma assinatura do seu debug: dados e
+   configurações ficam). Se o app no aparelho for de outra assinatura, desinstale antes.
+4. **Tire o PIN/senha/padrão durante o roteiro** (Configurações → Tela de bloqueio → Tipo de
+   bloqueio → Deslizar ou Nenhum) e ponha de volta no fim. Os testes acendem a tela e tiram o
+   keyguard com `wm dismiss-keyguard`, que **não destrava PIN**: com PIN, a tela fica no bloqueio
+   e os testes de UI/painel falham por tempo esgotado. Se preferir manter o PIN, fique com o
+   aparelho na mão e **desbloqueie sempre que a tela acender no bloqueio** (o log `E2E` mostra o
+   teste atual). Isso afeta em especial:
+   - **S-05** (apaga a tela de propósito e espera o keyguard): com "Nenhum" ele é pulado (sem
+     bloqueio não há o que testar); com "Deslizar" roda inteiro; com PIN, desbloqueie depois que a
+     resposta for pedida, quando o log mostrar `FIM …s05…`.
+   - **C-03** (tela apagada 30 s) e o fim do ciclo de vida: com PIN, desbloqueie quando a tela
+     acender, senão os passos seguintes (C-04/tocar em "Iniciar escuta") não acham a tela.
+5. Deixe o aparelho com volume de mídia audível e, para D-01, num lugar silencioso.
+6. Num segundo terminal, acompanhe: `adb logcat -s E2E Assistant AssistantService ListeningRestore`.
+
+### O que os scripts mudam no aparelho e como volta
+
+| Estado | Quem muda | Restauração automática | Se precisar restaurar à mão |
+| --- | --- | --- | --- |
+| Assistente padrão (papel *Assistente digital*) | `run-instrumented.sh`, testes `WakeSurface*`/`WakeFollowUp*`, `release-smoke.sh` | `trap` de saída dos scripts volta ao assistente de antes (`cmd role get-role-holders` no início) | Configurações → Apps → Apps padrão → **App assistente digital** → escolha o anterior (ex.: Google); ou `adb shell cmd role add-role-holder android.app.role.ASSISTANT <pacote> 0` |
+| "Sempre ouvindo" | S-01/S-03/S-04, ciclo de vida | `@After` do teste + backup em `files/e2e-always-listening.backup` (restaurado no próximo teste se a instrumentação morrer) + `trap` dos scripts com o valor de antes do run | Tela principal do app → **Sempre ouvindo** |
+| Permissão de microfone | passe U-04 (revoga e concede de volta) | script concede de novo no fim | Configurações → Apps → Assistente → Permissões → Microfone |
+| APK instalado | `release-smoke.sh` instala o release | reinstala o debug no fim (`RESTORE_DEBUG=false` mantém o release) | `mise run install` |
+| Tela de bloqueio do emulador | S-05 liga o keyguard de deslizar só no emulador | volta no fim do teste | — |
+
+O fim de cada `am instrument` força a parada do app: se você usava o "sempre ouvindo", o valor é
+restaurado, mas a escuta só volta ao abrir o app (ou no próximo boot/atualização).
+
+### 1. Suíte automatizada no aparelho (≈ 30-40 min)
+
+```bash
+mise run e2e-device
+```
+
+- Quando aparecer `>>> FALE AGORA` no log (D-01), diga **"Hey Jarvis"**, espere o bipe e diga
+  **"que horas são?"**. Você deve ouvir "Teste do assistente concluído. A voz funcionou.".
+- Em D-02 (`>>> NÃO diga a wake word`), converse normalmente ou deixe a TV ligada por 60 s.
+- No fim, o ciclo de vida (C-01..C-04) roda pelo host; C-04 aparece como SKIP (sem `adb root` no
+  aparelho de produção). O modo "sempre ouvindo" volta ao valor que você tinha.
+- Resultado: `BUILD SUCCESSFUL`, `Ciclo de vida: 0 falha(s)` e o HTML em
+  `app/build/reports/androidTests/connected/index.html`. Métricas do A32 em
+  `app/build/e2e-artifacts/metrics.txt` (perfil `device`).
+
+Rodar um cenário só: `TEST_CLASS=com.tiago.androidassistant.e2e.E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel mise run e2e-device`.
+
+### 2. Reboot real (C-05)
+
+```bash
+REAL_REBOOT=true mise run e2e-lifecycle
+```
+
+Com o "sempre ouvindo" ligado pelo script, o aparelho reinicia; **desbloqueie** quando ligar.
+Esperado: `C-05 PASS`. Até o Android 14 a escuta volta sozinha; no Android 15+ o sistema não deixa
+o boot iniciar o serviço de microfone e aparece a notificação "toque para reativar".
+
+### 3. Release no aparelho (opcional)
+
+`mise run release-smoke` instala o APK **release assinado com a chave de debug** por cima do
+debug (mantém modelos e configurações). Esperado: R-01..R-04 PASS. Para voltar ao debug:
+`mise run install`.
+
+### 4. Validação manual com o LiteLLM real (D-03)
+
+Pré-condição: no app, Configurações com a URL/modelo/chave do seu LiteLLM e voz desejada.
+Marque cada item:
+
+| Passo | Como | Esperado |
+| --- | --- | --- |
+| V-01 | Tela principal → Iniciar escuta → "Hey Jarvis, qual a previsão do tempo amanhã?" | bipe, transcrição na tela, resposta falada, volta a "Tô te esperando!" |
+| V-02/D-02 | Fale frases parecidas ("hey Davis", "e aí, Jarvis?") e deixe a TV ligada 5 min | nada dispara (anote falsos positivos com horário) |
+| V-05 | "Hey Jarvis" e fique calado | ~6 s depois: tom de erro e "Não ouvi nenhum comando." |
+| V-07 | "Hey Jarvis" + uma frase de ~15 s sem pausas longas | transcrição inteira num comando |
+| V-09 | Durante uma resposta longa, aperte o botão de assistente (segurar Home/gesto) | a fala para e já escuta o novo comando |
+| S-02 | Durante a resposta, "Cancelar" na notificação | fala para e volta a escutar |
+| S-05 | Escutando, apague a tela; "Hey Jarvis, o que eu perguntei antes?" | painel acende sobre o bloqueio; a resposta **não** conhece a conversa de antes |
+| S-06 | Durante a resposta, dê play numa música no Spotify/YouTube | a fala para; depois da música a escuta segue |
+| S-07 | Durante uma ligação real, "Hey Jarvis, que horas são?" | resposta só na tela, sem voz; aviso de áudio ocupado |
+| S-08/S-10 | Escutando, abra o gravador de voz e grave 10 s; feche | sem crash; a wake word volta a funcionar ao fechar o gravador (se não voltar, anote) |
+| L-05 | No LiteLLM, ponha `max_budget` baixo na chave e esgote | "Orçamento de uso do LLM esgotado…" (não "tente em instantes") |
+| L-06 | Faça várias perguntas rápidas com `rpm_limit` baixo na chave | "Limite de uso do servidor atingido…" |
+| L-03/L-12 | Desligue o Wi-Fi no meio de uma resposta / com o servidor fora | "Erro do LLM: Falha de rede…" e volta a escutar; ao religar, o próximo turno funciona |
+| V-10 | Escutando, troque o modelo nas Configurações e pergunte de novo | a próxima resposta já vem do novo modelo, sem reiniciar a escuta |
+| C-01 | `mise run install` com o sempre ouvindo ligado | depois da instalação a escuta volta sozinha |
+| C-02 | `adb shell run-as com.tiago.androidassistant kill -9 $(adb shell pidof com.tiago.androidassistant)` (o `am kill` não mata serviço em foreground) | a escuta volta em até 1 min |
+
+### 5. Memória e bateria (M-02/M-03)
+
+```bash
+# Memória escutando (PSS total em KB)
+adb shell dumpsys meminfo com.tiago.androidassistant | grep -E "TOTAL PSS|TOTAL:"
+
+# Bateria: zere, deixe 1 h escutando com a tela apagada e fora da tomada, depois leia
+adb shell dumpsys batterystats --reset
+#   ... 1 h depois ...
+adb shell dumpsys batterystats --charged com.tiago.androidassistant | grep -iE "Estimated power use|Uid u0a|wake lock|cpu:" | head -40
+```
+
+Anote PSS e mAh estimados no PR/issue com data, versão do app e Android do aparelho. Referência:
+PSS escutando abaixo do teto `device` de `metrics-baseline.json`.
+
+### 6. Diagnóstico da wake word com áudio real
+
+`files/diag/wake.conf` com `dump=1`/`collect=1` grava o áudio da janela do KWS; `mise run
+wake-diag-pull` puxa e `mise run wake-score` mostra os scores (ver `docs/decisions/0004-wake-word.md`).

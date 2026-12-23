@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.audio
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tiago.androidassistant.audio.stt.DEFAULT_WHISPER_THREADS
@@ -24,6 +25,7 @@ import java.text.Normalizer
  * Áudio: WAVs sintetizados pelo `gpt-4o-mini-tts` da OpenAI (PCM16 mono 16 kHz; ver THIRD_PARTY_NOTICES.md).
  * Resultados no logcat: `adb logcat -s SttDevice`.
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class SttInferenceDeviceTest {
 

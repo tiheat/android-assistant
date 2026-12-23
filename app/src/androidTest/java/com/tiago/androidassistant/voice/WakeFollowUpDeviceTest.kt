@@ -1,11 +1,13 @@
 package com.tiago.androidassistant.voice
 
+import com.tiago.androidassistant.e2e.Full
 import android.app.Activity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.tiago.androidassistant.AppContainer
+import com.tiago.androidassistant.TestHooks
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.audio.concat
 import com.tiago.androidassistant.audio.log
@@ -70,6 +72,7 @@ import java.util.concurrent.atomic.AtomicReference
  * ```
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@Full
 @RunWith(AndroidJUnit4::class)
 class WakeFollowUpDeviceTest {
 
@@ -193,22 +196,13 @@ class WakeFollowUpDeviceTest {
         }
     }
 
-    /** O painel (ViewModel do app) precisa usar o mesmo controlador do teste; devolve o anterior. */
-    private fun installController(controller: AssistantController): Any? {
-        val container = AppContainer.get(targetContext)
-        val field = AppContainer::class.java.getDeclaredField("assistantController\$delegate")
-        field.isAccessible = true
-        val previous = field.get(container)
-        field.set(container, lazyOf(controller))
-        return previous
+    /** O painel (ViewModel do app) precisa usar o mesmo controlador do teste (hook debug-only). */
+    private fun installController(controller: AssistantController) {
+        TestHooks.controller = controller
     }
 
-    private fun restoreController(previous: Any?) {
-        if (previous == null) return
-        val container = AppContainer.get(targetContext)
-        val field = AppContainer::class.java.getDeclaredField("assistantController\$delegate")
-        field.isAccessible = true
-        field.set(container, previous)
+    private fun restoreController() {
+        TestHooks.reset()
     }
 
     private fun showForWake() {
@@ -277,7 +271,7 @@ class WakeFollowUpDeviceTest {
             // Continuidade com o aparelho desbloqueado; a regra do bloqueio tem testes JVM.
             deviceLock = DeviceLock.Unlocked,
         )
-        val previousController = installController(controller)
+        installController(controller)
         val watcher = launch(Dispatchers.Default) { controller.state.collect { log("estado: $it") } }
         try {
             shell("input keyevent KEYCODE_WAKEUP")
@@ -323,7 +317,7 @@ class WakeFollowUpDeviceTest {
                 watcher.cancel()
                 scope.cancel()
             } finally {
-                restoreController(previousController)
+                restoreController()
             }
         }
     }

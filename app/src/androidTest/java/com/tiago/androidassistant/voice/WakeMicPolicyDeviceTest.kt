@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.voice
 
+import com.tiago.androidassistant.e2e.Full
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Handler
@@ -31,6 +32,7 @@ import org.junit.runner.RunWith
  * depois de reabrir o microfone com o painel no topo e depois de fechar o painel.
  * Só com `-e wakeSurface true` (mexe no papel de assistente e na tela).
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class WakeMicPolicyDeviceTest {
 

@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.voice
 
+import com.tiago.androidassistant.e2e.Full
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,6 +21,7 @@ import org.junit.runner.RunWith
  * RecognitionService viraria o reconhecedor padrão); no 12+ continua elegível. Roda em qualquer
  * API (sem argumento extra); o resultado esperado depende do `Build.VERSION.SDK_INT`.
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class VoiceAssistantEligibilityDeviceTest {
 

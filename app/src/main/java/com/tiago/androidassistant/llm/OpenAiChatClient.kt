@@ -3,13 +3,17 @@ package com.tiago.androidassistant.llm
 import com.tiago.androidassistant.net.CleartextPolicy
 import com.tiago.androidassistant.net.OpenAiEndpoints
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.job
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -17,6 +21,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -54,51 +59,64 @@ class OpenAiChatClient(
 
         val request = buildRequest(url, config, messages)
         val call = httpClient.newCall(request)
-        // Cancela a chamada HTTP assim que a coroutine coletora for cancelada,
-        // desbloqueando leituras pendentes no socket.
-        val cancellationHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
-            if (cause != null) call.cancel()
-        }
-        try {
-            val response = try {
-                call.execute()
-            } catch (e: IOException) {
-                currentCoroutineContext().ensureActive()
-                throw mapIOException(e)
-            }
-            response.use { resp ->
-                if (!resp.isSuccessful) {
-                    val body = try {
-                        resp.body?.string().orEmpty()
-                    } catch (e: IOException) {
-                        currentCoroutineContext().ensureActive()
-                        ""
-                    }
-                    throw LlmException.Http(resp.code, body.trim().take(MAX_ERROR_BODY_CHARS))
-                }
-                val body = resp.body ?: throw LlmException.Protocol("Resposta sem corpo")
-                val source = body.source()
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val line = try {
-                        source.readUtf8Line()
-                    } catch (e: IOException) {
-                        currentCoroutineContext().ensureActive()
-                        throw mapIOException(e)
-                    } ?: break
-                    val data = extractSseData(line) ?: continue
-                    if (data == DONE_MARKER) break
-                    val chunk = parseChunk(data)
-                    chunk.delta?.takeIf { it.isNotEmpty() }?.let { emit(ChatChunk(delta = it)) }
-                    val finishReason = chunk.finishReason?.takeIf { it.isNotBlank() } ?: continue
-                    if (finishReason.equals("stop", ignoreCase = true)) break
-                    throw finishReasonError(finishReason)
+        // Cancela a chamada HTTP assim que a coroutine coletora for cancelada (teto da resposta,
+        // "Cancelar", fechar a sessão), desbloqueando execute()/leituras pendentes no socket. Um
+        // filho que espera o cancelamento roda noutra thread do IO, enquanto esta está presa no
+        // socket; `invokeOnCompletion` só dispararia quando a leitura bloqueada terminasse
+        // (até o readTimeout de 60 s com o servidor travado).
+        coroutineScope {
+            val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    call.cancel()
                 }
             }
-        } finally {
-            cancellationHandle.dispose()
+            try {
+                streamResponse(call)
+            } finally {
+                canceller.cancel()
+            }
         }
     }.flowOn(Dispatchers.IO)
+
+    private suspend fun FlowCollector<ChatChunk>.streamResponse(call: Call) {
+        val response = try {
+            call.execute()
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw mapIOException(e)
+        }
+        response.use { resp ->
+            if (!resp.isSuccessful) {
+                val body = try {
+                    resp.body?.string().orEmpty()
+                } catch (e: IOException) {
+                    currentCoroutineContext().ensureActive()
+                    ""
+                }
+                throw LlmException.Http(resp.code, body.trim().take(MAX_ERROR_BODY_CHARS))
+            }
+            val body = resp.body ?: throw LlmException.Protocol("Resposta sem corpo")
+            val source = body.source()
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val line = try {
+                    source.readUtf8Line()
+                } catch (e: IOException) {
+                    currentCoroutineContext().ensureActive()
+                    throw mapIOException(e)
+                } ?: break
+                val data = extractSseData(line) ?: continue
+                if (data == DONE_MARKER) break
+                val chunk = parseChunk(data)
+                chunk.delta?.takeIf { it.isNotEmpty() }?.let { emit(ChatChunk(delta = it)) }
+                val finishReason = chunk.finishReason?.takeIf { it.isNotBlank() } ?: continue
+                if (finishReason.equals("stop", ignoreCase = true)) break
+                throw finishReasonError(finishReason)
+            }
+        }
+    }
 
     private fun buildRequest(url: String, config: LlmConfig, messages: List<ChatMessage>): Request {
         val payloadMessages = buildList {

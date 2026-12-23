@@ -1,5 +1,12 @@
-name: Instrumented (emulador API 35)
+name: E2E (emulador)
 
+# Estratégia (ADR 0017, docs/e2e-roteiro-device.md):
+# - PR e push na main: smoke (@Smoke) no emulador API 35 x86_64 com AVD em cache, passe de
+#   permissão negada e smoke do APK de release na mesma sessão do emulador.
+# - Nightly (schedule) e manual: suíte completa (tudo menos @DeviceOnly) + ciclo de vida
+#   (install -r, kill -9, tela apagada, boot simulado) em matriz API 26/30/35; release smoke no 35.
+# Só o AVD do API 35 vai para o cache (10 GB por repositório; cada AVD com snapshot tem ~2-4 GB e
+# o runner tem 14 GB de disco): 26/30 criam o AVD a cada noite.
 on:
   pull_request:
     branches: [main]
@@ -28,17 +35,23 @@ on:
       - ".github/workflows/android-instrumented.yml"
       - ".github/scripts/**"
   schedule:
-    # Semanal: segunda-feira 06:23 UTC (03:23 em Brasília), suíte completa do emulador.
-    - cron: "23 6 * * 1"
+    # Nightly: todo dia 06:23 UTC (03:23 em Brasília), suíte completa em matriz de API.
+    - cron: "23 6 * * *"
   workflow_dispatch:
     inputs:
+      suite:
+        description: "smoke (só API 35) ou full (matriz 26/30/35 + ciclo de vida + release)"
+        required: true
+        type: choice
+        options: [smoke, full]
+        default: full
       test_class:
-        description: "Filtro de classe do runner (ex.: com.tiago.androidassistant.voice.VoiceInteractionManifestDeviceTest). Vazio roda todos os testes instrumentados."
+        description: "Filtro de classe/método do runner (ex.: com.tiago.androidassistant.e2e.E2eLlmDeviceTest). Vazio roda a suíte."
         required: false
         type: string
         default: ""
       wake_surface:
-        description: "Passa -Pandroid.testInstrumentationRunnerArguments.wakeSurface=true (testes críticos de wake surface; padrão ligado)."
+        description: "Testes que mexem no papel de assistente/Home (-e wakeSurface true; só API 35)."
         required: false
         type: boolean
         default: true
@@ -47,14 +60,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: instrumented-${{ github.workflow }}-${{ github.ref }}
+  group: e2e-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  instrumented:
-    name: connectedDebugAndroidTest (emulador API 35)
+  smoke:
+    name: Smoke e2e (emulador API 35)
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.suite == 'smoke')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    env:
+      SUITE: smoke
+      API_LEVEL: "35"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -117,38 +134,16 @@ jobs:
           mise run deps
           mise run device-models
 
-      - name: Define argumentos dos testes instrumentados
+      - name: Define argumentos
         env:
-          EVENT_NAME: ${{ github.event_name }}
           INPUT_TEST_CLASS: ${{ inputs.test_class }}
           INPUT_WAKE_SURFACE: ${{ inputs.wake_surface }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            test_class="${INPUT_TEST_CLASS:-}"
-            wake_surface="${INPUT_WAKE_SURFACE:-true}"
-          else
-            test_class=""
-            wake_surface="true"
-          fi
-          if [ -z "$wake_surface" ]; then
-            wake_surface="true"
-          fi
-          if [[ ! "$test_class" =~ ^[A-Za-z0-9_.,#$]*$ ]]; then
-            echo "ERRO: test_class inválido: use apenas letras, números, _, ., ,, # e \$" >&2
-            exit 1
-          fi
-          if [ "$wake_surface" != "true" ] && [ "$wake_surface" != "false" ]; then
-            echo "ERRO: wake_surface deve ser true ou false" >&2
-            exit 1
-          fi
-          {
-            echo "TEST_CLASS=$test_class"
-            echo "WAKE_SURFACE=$wake_surface"
-          } >> "$GITHUB_ENV"
+        run: bash .github/scripts/ci-validate-inputs.sh
 
-      - name: Roda testes instrumentados
+      - name: Smoke e2e + permissão negada + release (mesma sessão do emulador)
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          RUN_RELEASE_SMOKE: "true"
         with:
           api-level: 35
           target: google_apis
@@ -157,42 +152,142 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
-          script: bash .github/scripts/run-instrumented.sh
+          script: bash .github/scripts/ci-emulator-session.sh
 
       - name: Verifica se alguma classe foi pulada
         if: always()
-        run: |
-          set -euo pipefail
-          args=(--allow-skipped-class com.tiago.androidassistant.service.AlwaysListeningControlDeviceTest)
-          if [ -z "${TEST_CLASS:-}" ]; then
-            if [ "${WAKE_SURFACE:-true}" = "true" ]; then
-              args+=(
-                --require-class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest
-                --require-class com.tiago.androidassistant.voice.VoiceServiceRebindDeviceTest
-                --require-class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest
-                --require-class com.tiago.androidassistant.voice.WakeMicPolicyDeviceTest
-              )
-            else
-              args+=(
-                --allow-skipped-class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest
-                --allow-skipped-class com.tiago.androidassistant.voice.VoiceServiceRebindDeviceTest
-                --allow-skipped-class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest
-                --allow-skipped-class com.tiago.androidassistant.voice.WakeMicPolicyDeviceTest
-              )
-            fi
-          fi
-          if [ -n "${TEST_CLASS:-}" ]; then
-            args+=(--require-class "$TEST_CLASS")
-          fi
-          python3 .github/scripts/check-instrumented-results.py "${args[@]}"
+        run: bash .github/scripts/ci-check-results.sh
 
-      - name: Publica resultados dos testes instrumentados
+      - name: Resumo (métricas, sondagem de TTS, release)
+        if: always()
+        run: bash .github/scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publica relatórios e artefatos de falha
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: instrumented-reports
+          name: e2e-smoke-api35
           path: |
             app/build/reports/androidTests
             app/build/outputs/androidTest-results
+            app/build/e2e-artifacts
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14
+
+  full:
+    name: E2E completo (emulador API ${{ matrix.api }})
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.suite == 'full')
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 30, 26]
+    env:
+      SUITE: full
+      API_LEVEL: ${{ matrix.api }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-35 build-tools;36.0.0
+
+      - name: Habilita KVM para o emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache do AVD (só API 35)
+        id: avd-cache
+        if: matrix.api == 35
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.android/avd
+            ~/.android/adb*
+          key: avd-${{ runner.os }}-api35-google_apis-x86_64-pixel_6-v1
+
+      - name: Cria AVD e snapshot para cache
+        if: matrix.api == 35 && steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "AVD criado para cache."
+
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+        uses: jdx/mise-action@v5
+
+      - name: Cache do Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Cache do AAR do sherpa-onnx
+        uses: actions/cache@v6
+        with:
+          path: app/libs
+          key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+          restore-keys: android-deps-${{ runner.os }}-
+
+      - name: Cache dos modelos de voz (~114 MB)
+        uses: actions/cache@v6
+        with:
+          path: app/build/device-models
+          key: device-models-${{ runner.os }}-${{ hashFiles('mise.toml', 'app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/KwsModelStore.kt') }}
+          restore-keys: device-models-${{ runner.os }}-
+
+      - name: Baixa dependências nativas e modelos de voz
+        run: |
+          mise run deps
+          mise run device-models
+
+      - name: Define argumentos
+        env:
+          INPUT_TEST_CLASS: ${{ inputs.test_class }}
+          INPUT_WAKE_SURFACE: ${{ inputs.wake_surface }}
+        run: bash .github/scripts/ci-validate-inputs.sh
+
+      - name: Suíte completa + ciclo de vida (+ release no API 35)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          RUN_LIFECYCLE: "true"
+          RUN_RELEASE_SMOKE: ${{ matrix.api == 35 }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: ${{ matrix.api != 35 }}
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          disable-animations: true
+          script: bash .github/scripts/ci-emulator-session.sh
+
+      - name: Verifica se alguma classe foi pulada
+        if: always()
+        run: bash .github/scripts/ci-check-results.sh
+
+      - name: Resumo (métricas, sondagem de TTS, ciclo de vida, release)
+        if: always()
+        run: bash .github/scripts/ci-summary.sh >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publica relatórios e artefatos de falha
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-full-api${{ matrix.api }}
+          path: |
+            app/build/reports/androidTests
+            app/build/outputs/androidTest-results
+            app/build/e2e-artifacts
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.audio
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tiago.androidassistant.audio.stt.ModelState
@@ -18,6 +19,7 @@ import org.junit.runner.RunWith
  * Download real dos modelos (rede do device) com verificação de tamanho + SHA-256.
  * Por padrão só baixa o que falta; `-e forceDownload true` apaga e baixa tudo (~104 MB).
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class ModelDownloadDeviceTest {
 

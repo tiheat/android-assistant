@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.data
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,6 +27,7 @@ import java.util.Base64
  * Criptografia real no Android Keystore: roundtrip, IV aleatório, blob adulterado e
  * integração com o [SettingsRepository] (a API key nunca aparece em texto puro no disco).
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class SecretStoreDeviceTest {
 
