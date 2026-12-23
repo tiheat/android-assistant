@@ -1,5 +1,7 @@
 package com.tiago.androidassistant.llm
 
+import com.tiago.androidassistant.net.CleartextPolicy
+import com.tiago.androidassistant.net.OpenAiEndpoints
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,14 +26,24 @@ import java.util.concurrent.TimeUnit
 /**
  * Cliente OpenAI-compatible: `POST {baseUrl}/v1/chat/completions` com
  * `stream: true` e leitura de SSE (`data: {...}` até `data: [DONE]`).
+ *
+ * [cleartextPolicy] bloqueia HTTP sem criptografia em release; o build debug passa
+ * [CleartextPolicy.AllowCleartext] para LiteLLM local.
  */
 class OpenAiChatClient(
     private val httpClient: OkHttpClient = defaultHttpClient(),
+    private val cleartextPolicy: CleartextPolicy = CleartextPolicy.HttpsOnly,
 ) : ChatClient {
 
     override fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk> = flow {
-        val url = chatCompletionsUrl(config.baseUrl)
-            ?: throw LlmException.Protocol("URL base inválida: \"${config.baseUrl}\"")
+        val url = chatCompletionsUrl(config.baseUrl, cleartextPolicy)
+        if (url == null) {
+            val parsed = config.baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
+            if (parsed != null && !cleartextPolicy.allows(parsed)) {
+                throw LlmException.Protocol(CleartextPolicy.CLEARTEXT_NOT_ALLOWED_MESSAGE)
+            }
+            throw LlmException.Protocol("URL base inválida: \"${config.baseUrl}\"")
+        }
         if (config.model.isBlank()) {
             throw LlmException.Protocol("Modelo não configurado")
         }
@@ -172,19 +184,13 @@ class OpenAiChatClient(
          * Monta a URL de `/v1/chat/completions` a partir de [baseUrl].
          *
          * Remove espaços e barras finais; se a base já terminar em `/v1`, não
-         * duplica o segmento. Retorna null se a URL não for http(s) válida.
+         * duplica o segmento. Retorna null se a URL não for válida ou se usar
+         * HTTP sem criptografia fora de [policy] (release = só HTTPS).
          */
-        fun chatCompletionsUrl(baseUrl: String): String? {
-            val normalized = baseUrl.trim().trimEnd('/')
-            if (normalized.isEmpty()) return null
-            val parsed = normalized.toHttpUrlOrNull() ?: return null
-            if (parsed.scheme != "http" && parsed.scheme != "https") return null
-            return if (normalized.endsWith("/v1")) {
-                "$normalized/chat/completions"
-            } else {
-                "$normalized/v1/chat/completions"
-            }
-        }
+        fun chatCompletionsUrl(
+            baseUrl: String,
+            policy: CleartextPolicy = CleartextPolicy.HttpsOnly,
+        ): String? = OpenAiEndpoints.chatCompletions(baseUrl, policy)
 
         /**
          * Extrai o payload de uma linha SSE. Retorna null para linhas vazias,

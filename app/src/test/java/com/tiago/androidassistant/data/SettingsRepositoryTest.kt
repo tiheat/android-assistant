@@ -3,6 +3,7 @@ package com.tiago.androidassistant.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.tiago.androidassistant.net.CleartextPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -42,12 +44,19 @@ class SettingsRepositoryTest {
         }
     }
 
-    private fun newRepository(file: File): Pair<DataStore<Preferences>, SettingsRepository> {
+    private fun newRepository(
+        file: File,
+        cleartextPolicy: CleartextPolicy = CleartextPolicy.AllowCleartext,
+    ): Pair<DataStore<Preferences>, SettingsRepository> {
         val dataStore = PreferenceDataStoreFactory.create(
             scope = scope,
             produceFile = { file },
         )
-        return dataStore to SettingsRepository(dataStore, FakeSecretStore())
+        return dataStore to SettingsRepository(
+            dataStore,
+            FakeSecretStore(),
+            cleartextPolicy = cleartextPolicy,
+        )
     }
 
     @After
@@ -123,21 +132,55 @@ class SettingsRepositoryTest {
         }
         val dataStore = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
         val repository = SettingsRepository(dataStore, brokenStore)
-        repository.save("http://host", "m", "", apiKey = "sk-1")
+        repository.save("https://host", "m", "", apiKey = "sk-1")
         val loaded = repository.read()
-        assertEquals("http://host", loaded.baseUrl)
+        assertEquals("https://host", loaded.baseUrl)
         assertEquals("", loaded.apiKey)
     }
 
     @Test
     fun `validates base url and model`() {
-        assertNull(SettingsValidator.validateBaseUrl("http://127.0.0.1:4000"))
         assertNull(SettingsValidator.validateBaseUrl("https://host/v1/"))
+        assertNull(SettingsValidator.validateBaseUrl("https://host/v1/", CleartextPolicy.AllowCleartext))
+        assertEquals(
+            SettingsFieldError.CLEARTEXT_NOT_ALLOWED,
+            SettingsValidator.validateBaseUrl("http://127.0.0.1:4000"),
+        )
+        assertNull(
+            SettingsValidator.validateBaseUrl(
+                "http://127.0.0.1:4000",
+                CleartextPolicy.AllowCleartext,
+            ),
+        )
         assertEquals(SettingsFieldError.REQUIRED, SettingsValidator.validateBaseUrl("  "))
         assertEquals(SettingsFieldError.INVALID_URL, SettingsValidator.validateBaseUrl("host:4000"))
         assertEquals(SettingsFieldError.INVALID_URL, SettingsValidator.validateBaseUrl("ftp://host"))
+        assertTrue(SettingsValidator.isCleartext("http://127.0.0.1:4000"))
+        assertFalse(SettingsValidator.isCleartext("https://host/v1/"))
         assertNull(SettingsValidator.validateModel("gpt-test"))
         assertEquals(SettingsFieldError.REQUIRED, SettingsValidator.validateModel("  "))
+    }
+
+    @Test
+    fun `release rejeita salvar http e debug aceita com aviso`() = runBlocking {
+        val releaseFile = File(tempFolder.root, "release.preferences_pb")
+        val (_, releaseRepository) = newRepository(releaseFile, CleartextPolicy.HttpsOnly)
+
+        try {
+            releaseRepository.save("http://host:4000", "m", "")
+            fail("deveria rejeitar http em release")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("https://"))
+        }
+        assertFalse(File(tempFolder.root, "release.preferences_pb").exists())
+
+        releaseRepository.save("https://host:4000", "m", "")
+        assertEquals("https://host:4000", releaseRepository.read().baseUrl)
+
+        val debugFile = File(tempFolder.root, "debug.preferences_pb")
+        val (_, debugRepository) = newRepository(debugFile, CleartextPolicy.AllowCleartext)
+        debugRepository.save("http://127.0.0.1:4000", "m", "")
+        assertEquals("http://127.0.0.1:4000", debugRepository.read().baseUrl)
     }
 
     @Test

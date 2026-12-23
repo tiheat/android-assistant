@@ -21,9 +21,10 @@ etapa só o texto da conversa sai do aparelho.
   e com/sem sufixo `/v1`; envia `Authorization: Bearer <apiKey>` quando há chave; erros tipados
   (`Http`, `Network`, `Timeout`, `Protocol`); cancelamento da coroutine cancela a chamada OkHttp.
 - **Configurável no app:** URL base, modelo, API key (opcional, cifrada — [ADR 0002](0002-segredos-identidade.md))
-  e system prompt personalizado em Configurações, com **Testar conexão**. Exemplos: LiteLLM em
-  `http://host:4000` (LAN) ou servidor local com `adb reverse tcp:8765 tcp:8765` e URL
-  `http://127.0.0.1:8765`.
+  e system prompt personalizado em Configurações, com **Testar conexão**. Em release a URL base
+  precisa ser `https://` (ex.: `https://litellm.exemplo` ou via Tailscale/HTTPS); em build debug
+  `http://host:4000` (LAN) ou `adb reverse tcp:8765 tcp:8765` com `http://127.0.0.1:8765` são
+  aceitos com aviso ([ADR 0014](0014-https-rede.md)).
 - **Prompt de voz:** `VoiceSystemPrompt.BASE` pede português brasileiro natural, texto simples,
   sem markdown/emojis/links; o prompt personalizado é acrescentado ao final sem removê-lo.
 - **Histórico e limites:** só em memória; últimas 10 trocas completas vão ao LLM; a tela guarda
@@ -32,16 +33,21 @@ etapa só o texto da conversa sai do aparelho.
   transcreve/pensa/fala); foco de áudio `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`)
   da wake word até voltar a escutar; foco recusado (ligação) mantém resposta só na tela, sem
   bipe/tom/fala.
-- **HTTP em claro:** `android:usesCleartextTraffic="true"` no manifest, para permitir o LiteLLM
-  local na rede doméstica (`http://host:4000`) durante o desenvolvimento/uso pessoal.
+- **HTTPS em release, HTTP só em debug:** o manifest principal usa
+  `android:usesCleartextTraffic="false"`; apenas o overlay `src/debug/AndroidManifest.xml` libera
+  cleartext para desenvolvimento local. `SettingsValidator`, `SettingsRepository` e
+  `OpenAiChatClient` recusam `http://` em release (mensagem clara em pt-BR) e a URL base é
+  validada também para os endpoints de TTS/STT que usarem `OpenAiEndpoints`
+  ([ADR 0014](0014-https-rede.md)).
 - **Acesso remoto:** diretriz do projeto é acessar o LiteLLM de fora de casa por **Tailscale**
   (VPN), sem expor o endpoint na internet. Não há configuração de Tailscale versionada no
   repositório — `verificar` na máquina/servidor.
 
 ## Alternativas e consequências
 
-- **HTTP sem TLS:** simples para LAN/Tailscale, mas tráfego e chave viajam sem criptografia na
-  rede local; não usar em rede não confiável. `usesCleartextTraffic` fica habilitado no manifest.
+- **HTTP sem TLS:** simples para LAN/Tailscale, mas tráfego e chave viajavam sem criptografia;
+  descartado em release — só o build debug mantém a exceção com aviso
+  ([ADR 0014](0014-https-rede.md)). Para acesso remoto, usar HTTPS (proxy reverso/Tailscale Serve).
 - **Streaming SSE:** a resposta aparece enquanto chega e alimenta o TTS frase a frase
   ([ADR 0006](0006-tts.md)); em troca, o cliente precisa tratar chunks parciais, erros no meio do
   stream e cancelamento.

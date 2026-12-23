@@ -49,6 +49,7 @@ versionado junto do código.
 | [0011](0011-ci-e-fluxo-pr.md) | CI GitHub Actions e fluxo de PR | aprovada; falha intermitente corrigida no PR #16 (`1ba0f8a`); CI da `main` pós-#16 verde |
 | [0012](0012-modelos-e-binarios.md) | Modelos e binários fora do git | aprovada |
 | [0013](0013-serena-e-registro.md) | Serena e registro de decisões | aprovada |
+| [0014](0014-https-rede.md) | Rede: HTTPS obrigatório em release, cleartext só em debug | aprovada |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Validação formal do Whisper on-device no
@@ -88,6 +89,14 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   pós-#16 (`1ba0f8a`): verde** — CI
   ([51212704893](https://github.com/tiheat/android-assistant/actions/runs/51212704893)) e guardrails
   ([51212704992](https://github.com/tiheat/android-assistant/actions/runs/51212704992)).
+
+### Implementado e coberto por testes
+
+- **Rede/HTTPS em release:** manifest principal com `usesCleartextTraffic="false"`, overlay
+  debug com `true`, validação/repositório/cliente rejeitando `http://` em release com mensagem em
+  pt-BR e testes dos endpoints LLM/TTS/STT. Coberto por `mise run check`,
+  `compileDebugAndroidTestKotlin` e manifests mesclados (release `false` / debug `true`); falta
+  validação manual em aparelho com build release — `verificar`. [ADR 0014](0014-https-rede.md).
 
 ### Em andamento
 

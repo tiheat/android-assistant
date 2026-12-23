@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.llm
 
+import com.tiago.androidassistant.net.CleartextPolicy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -33,7 +34,7 @@ class OpenAiChatClientTest {
     fun setUp() {
         server = MockWebServer()
         server.start()
-        client = OpenAiChatClient()
+        client = OpenAiChatClient(cleartextPolicy = CleartextPolicy.AllowCleartext)
     }
 
     @After
@@ -136,27 +137,55 @@ class OpenAiChatClientTest {
     fun `normalizes chat completions url`() {
         assertEquals(
             "http://example.com/v1/chat/completions",
-            OpenAiChatClient.chatCompletionsUrl("http://example.com"),
+            OpenAiChatClient.chatCompletionsUrl(
+                "http://example.com",
+                CleartextPolicy.AllowCleartext,
+            ),
         )
         assertEquals(
             "http://example.com/v1/chat/completions",
-            OpenAiChatClient.chatCompletionsUrl("http://example.com/"),
+            OpenAiChatClient.chatCompletionsUrl(
+                "http://example.com/",
+                CleartextPolicy.AllowCleartext,
+            ),
         )
         assertEquals(
             "http://example.com/v1/chat/completions",
-            OpenAiChatClient.chatCompletionsUrl("http://example.com/v1"),
+            OpenAiChatClient.chatCompletionsUrl(
+                "http://example.com/v1",
+                CleartextPolicy.AllowCleartext,
+            ),
         )
         assertEquals(
             "http://example.com/v1/chat/completions",
-            OpenAiChatClient.chatCompletionsUrl("  http://example.com/v1/  "),
+            OpenAiChatClient.chatCompletionsUrl(
+                "  http://example.com/v1/  ",
+                CleartextPolicy.AllowCleartext,
+            ),
         )
         assertEquals(
             "https://example.com/proxy/v1/chat/completions",
             OpenAiChatClient.chatCompletionsUrl("https://example.com/proxy"),
         )
+        assertNull(OpenAiChatClient.chatCompletionsUrl("http://example.com"))
         assertNull(OpenAiChatClient.chatCompletionsUrl(""))
         assertNull(OpenAiChatClient.chatCompletionsUrl("nao-e-url"))
         assertNull(OpenAiChatClient.chatCompletionsUrl("ftp://example.com"))
+    }
+
+    @Test
+    fun `release rejects http before any network request`() = runBlocking {
+        val releaseClient = OpenAiChatClient(cleartextPolicy = CleartextPolicy.HttpsOnly)
+        try {
+            releaseClient.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m"),
+                listOf(ChatMessage("user", "oi")),
+            ).toList()
+            fail("deveria ter lançado LlmException.Protocol")
+        } catch (e: LlmException.Protocol) {
+            assertTrue(e.message!!.contains("https://"))
+        }
+        assertEquals(0, server.requestCount)
     }
 
     @Test
@@ -234,7 +263,10 @@ class OpenAiChatClientTest {
             .readTimeout(300, TimeUnit.MILLISECONDS)
             .writeTimeout(300, TimeUnit.MILLISECONDS)
             .build()
-        val timeoutClient = OpenAiChatClient(fastTimeouts)
+        val timeoutClient = OpenAiChatClient(
+            fastTimeouts,
+            CleartextPolicy.AllowCleartext,
+        )
 
         try {
             timeoutClient.streamChat(

@@ -25,6 +25,7 @@ import com.tiago.androidassistant.data.SettingsRepository
 import com.tiago.androidassistant.data.settingsDataStore
 import com.tiago.androidassistant.llm.ChatClient
 import com.tiago.androidassistant.llm.OpenAiChatClient
+import com.tiago.androidassistant.net.CleartextPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,11 +46,27 @@ class AppContainer(context: Context) {
 
     private val secretStore: SecretStore by lazy { AndroidKeystoreSecretStore() }
 
+    private val debuggable: Boolean
+        get() = appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
+    /**
+     * Release só fala HTTPS (manifest `usesCleartextTraffic=false` + validação/cliente);
+     * debug permite `http://` para LiteLLM local via `src/debug/AndroidManifest.xml`.
+     */
+    val cleartextPolicy: CleartextPolicy
+        get() = if (debuggable) CleartextPolicy.AllowCleartext else CleartextPolicy.HttpsOnly
+
     val settingsRepository: SettingsRepository by lazy {
-        SettingsRepository(appContext.settingsDataStore, secretStore)
+        SettingsRepository(
+            appContext.settingsDataStore,
+            secretStore,
+            cleartextPolicy = cleartextPolicy,
+        )
     }
 
-    val chatClient: ChatClient by lazy { OpenAiChatClient() }
+    val chatClient: ChatClient by lazy {
+        OpenAiChatClient(cleartextPolicy = cleartextPolicy)
+    }
 
     val modelStore: ModelStore by lazy { ModelStore.create(appContext) }
 
@@ -59,10 +76,7 @@ class AppContainer(context: Context) {
     /** openWakeWord "Hey Jarvis" (motor padrão; modelo CC BY-NC-SA 4.0 baixado em runtime). */
     val owwModelStore: OwwModelStore by lazy { OwwModelStore.create(appContext) }
 
-    private val debuggable: Boolean
-        get() = appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-
-    private val diagDir: File get() = File(appContext.filesDir, "diag")
+    val diagDir: File get() = File(appContext.filesDir, "diag")
 
     /** Calibração no aparelho (`files/diag/wake.conf`), só em build debuggable. */
     private fun wakeDiagConfig(): WakeDiagConfig {
