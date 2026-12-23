@@ -16,8 +16,12 @@ android {
         applicationId = "com.tiago.androidassistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // Job de release (ADR 0019) sobrescreve com -PversionCode=/-PversionName=; local fica o padrão.
+        versionCode = providers.gradleProperty("versionCode").orNull?.let { raw ->
+            raw.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
+                ?: throw GradleException("versionCode inválido: '$raw' (inteiro entre 1 e 2100000000)")
+        } ?: 1
+        versionName = providers.gradleProperty("versionName").orNull?.trim()?.takeIf { it.isNotEmpty() } ?: "0.1.0"
         // No CI, o workflow passa -PandroidTestInstrumentationRunner=...DeviceModelsAndroidJUnitRunner
         // para semear os modelos do cache; localmente continua o runner padrão.
         testInstrumentationRunner = providers.gradleProperty("androidTestInstrumentationRunner")
@@ -32,11 +36,6 @@ android {
 
     buildTypes {
         release {
-            // Smoke de release (CI/local): -PreleaseSmoke=true assina com a chave de debug só para
-            // o APK ser instalável no emulador. Nunca distribuir esse APK.
-            if (providers.gradleProperty("releaseSmoke").orNull == "true") {
-                signingConfig = signingConfigs.getByName("debug")
-            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -68,6 +67,36 @@ android {
             it.systemProperty("oww.models", layout.buildDirectory.dir("oww-models").get().asFile.absolutePath)
             // Opcional: WAV real do usuário (kws_last.wav do device) para o relatório de scores.
             System.getenv("OWW_USER_WAV")?.let { wav -> it.systemProperty("oww.userWav", wav) }
+        }
+    }
+}
+
+// Assinatura do release (ADR 0019). Keystore e senhas só por variável de ambiente (secrets do CI
+// ou shell local), nunca no git. -PreleaseDebugSigning=true assina com a chave de debug e vence o
+// keystore (artefato manual do job sem keystore e release-smoke do e2e, que instala por cima do
+// debug; só para instalar/testar, não serve para a Play); sem nada, o release sai sem assinatura.
+val releaseDebugSigning = providers.gradleProperty("releaseDebugSigning").orNull == "true"
+val releaseKeystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+    ?.takeIf { it.isNotBlank() && !releaseDebugSigning }
+
+android {
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                fun required(name: String): String =
+                    providers.environmentVariable(name).orNull?.takeIf { it.isNotEmpty() }
+                        ?: throw GradleException("ANDROID_KEYSTORE_PATH definido, mas $name está vazio")
+                storeFile = file(releaseKeystorePath)
+                storePassword = required("KEYSTORE_PASSWORD")
+                keyAlias = required("KEY_ALIAS")
+                keyPassword = required("KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes.named("release") {
+        when {
+            releaseDebugSigning -> signingConfig = signingConfigs.getByName("debug")
+            releaseKeystorePath != null -> signingConfig = signingConfigs.getByName("release")
         }
     }
 }

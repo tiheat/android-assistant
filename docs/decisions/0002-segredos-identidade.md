@@ -16,8 +16,11 @@ de infraestrutura (ex.: chaves de API) fora do repositório.
 
 - **Segredos nunca no chat nem no repositório.** Segredos de sessão/agente ficam no
   `openchamber_secret` (mecanismo da máquina/sessão, fora do versionamento); nenhum token, chave
-  ou `.env` é colado em conversa, commit, workflow ou doc. O CI não usa secrets
-  ([ADR 0011](0011-ci-e-fluxo-pr.md)). O nome/uso exato do `openchamber_secret` não está
+  ou `.env` é colado em conversa, commit, workflow ou doc. O CI de PR/`main` não usa secrets
+  ([ADR 0011](0011-ci-e-fluxo-pr.md)); só o build de release manual (`workflow_dispatch`) lê
+  secrets opcionais do environment `release` do GitHub Actions (aprovação obrigatória, só a partir
+  da `main`) — keystore e Sentry — sem imprimi-los e nunca em PR de fork
+  ([ADR 0019](0019-build-de-release.md)). O nome/uso exato do `openchamber_secret` não está
   documentado no repositório — `verificar` na configuração local.
 - **API key do app cifrada no aparelho:** `SecretStore`/`AndroidKeystoreSecretStore` usa chave
   AES-256/GCM gerada e guardada no **Android Keystore** (alias

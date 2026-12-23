@@ -56,6 +56,8 @@ pull_request).
   34 testes executados, 3 pulados permitidos e 0 falhas; para o suite completo no emulador,
   `WakeFollowUpDeviceTest` restaura o controlador do `AppContainer` e `AndroidPortsDeviceTest`
   abre `MainActivity` para o foco de áudio no Android 15+.
+- **`release.yml`:** build de release só por `workflow_dispatch`, com secrets opcionais de keystore
+  e Sentry; decisão, inputs e limitações no [ADR 0019](0019-build-de-release.md).
 - **Fluxo de PR adotado:** trabalho em branch temática a partir da `main` atual → commits focados
   com o e-mail pessoal → PR para `main` (histórico PRs #1–#17) com descrição de resumo, validação
   e observações. PR de tela inclui prints das previews do Compose e checklist do Design System

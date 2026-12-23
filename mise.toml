@@ -145,6 +145,16 @@ description = "Compila o APK de debug"
 depends = ["deps"]
 run = "./gradlew assembleDebug"
 
+[tasks.release]
+description = "Build de release (ADR 0019). RELEASE_ARTIFACT=apk|aab|both, RELEASE_VERSION_CODE/RELEASE_VERSION_NAME opcionais; assina com ANDROID_KEYSTORE_PATH+KEYSTORE_PASSWORD+KEY_ALIAS+KEY_PASSWORD ou, com RELEASE_DEBUG_SIGNING=true, com a chave de debug (só para testar); sem nenhum, sai sem assinatura"
+depends = ["deps"]
+run = "bash .github/scripts/release-build.sh build"
+
+[tasks.release-inspect]
+description = "Mostra se o release tem R8/minify ligado e se o plugin do Sentry (upload do mapping) está aplicado, sem compilar"
+depends = ["deps"]
+run = "bash .github/scripts/release-build.sh inspect"
+
 [tasks.clean]
 description = "Limpa artefatos de build"
 run = "./gradlew clean"
