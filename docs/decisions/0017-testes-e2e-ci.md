@@ -104,7 +104,7 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
     pendente. Se o smoke virar check obrigatório, trocar o filtro por um job de detecção de
     mudanças que pula o smoke (job pulado conta como sucesso).
 
-19. **Matriz completa pós-merge (run [51397572481](https://github.com/tiheat/android-assistant/actions/runs/51397572481)):**
+19. **Matriz completa pós-merge (run [51397572481](https://github.com/tiheat/lume-android-assistant/actions/runs/51397572481)):**
     falhou nos 3 jobs; corrigido no PR `fix/e2e-matrix` (`verificar` o novo run).
     - **C-04 (26/30/35):** o script fazia `am force-stop` antes do `BOOT_COMPLETED` simulado; o
       force-stop deixa o pacote em *stopped* e o sistema não entrega broadcast a pacote parado
@@ -182,8 +182,8 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
 - **Primeiro smoke no CI** (PR #33): o 1º run ([51386876827](https://github.com/tiheat/lume-android-assistant/actions/runs/51386876827),
   API 35 x86_64) falhou em 4 de 12 testes (V-01, V-05, L-01, L-04) por foco de áudio recusado no
   Android 15 (decisão 15); passaram U-04 (permissão negada), S-01/S-03, U-01, L-09,
-  `VoiceInteractionManifestDeviceTest` e o release R-01..R-04. Corrigido no mesmo PR: o run [51392956692](https://github.com/tiheat/android-assistant/actions/runs/51392956692) (`a91f59e`) ficou **verde** (smoke + permissão negada + release).
-- **Completo em matriz 26/30/35:** o 1º run pós-merge ([51397572481](https://github.com/tiheat/android-assistant/actions/runs/51397572481))
+  `VoiceInteractionManifestDeviceTest` e o release R-01..R-04. Corrigido no mesmo PR: o run [51392956692](https://github.com/tiheat/lume-android-assistant/actions/runs/51392956692) (`a91f59e`) ficou **verde** (smoke + permissão negada + release).
+- **Completo em matriz 26/30/35:** o 1º run pós-merge ([51397572481](https://github.com/tiheat/lume-android-assistant/actions/runs/51397572481))
   falhou em C-04 (3 APIs) e no `VoicePipelineDeviceTest` (API 30); causas e correções na decisão
   19. Novo run `gh workflow run android-instrumented.yml -f suite=full` depois do merge do
   `fix/e2e-matrix` (`verificar`).

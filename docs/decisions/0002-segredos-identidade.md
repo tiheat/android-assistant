@@ -56,4 +56,4 @@ de infraestrutura (ex.: chaves de API) fora do repositório.
 ## Links
 
 - [Validação manual no aparelho](../validacao-manual-aparelho.md) (configurações e checklist com o LiteLLM real)
-- [PR #4 — testes de borda (SecretStoreDeviceTest)](https://github.com/tiheat/android-assistant/pull/4)
+- [PR #4 — testes de borda (SecretStoreDeviceTest)](https://github.com/tiheat/lume-android-assistant/pull/4)

@@ -79,5 +79,5 @@ etapa só o texto da conversa sai do aparelho.
 
 - [README — Fluxo e decisões](../../README.md#fluxo)
 - [Validação manual no aparelho](../validacao-manual-aparelho.md) (configurações e checklist com o LiteLLM real)
-- [PR #2 — prompt de voz e sanitização](https://github.com/tiheat/android-assistant/pull/2)
-- [PR #4 — testes de borda do cliente LLM](https://github.com/tiheat/android-assistant/pull/4)
+- [PR #2 — prompt de voz e sanitização](https://github.com/tiheat/lume-android-assistant/pull/2)
+- [PR #4 — testes de borda do cliente LLM](https://github.com/tiheat/lume-android-assistant/pull/4)
