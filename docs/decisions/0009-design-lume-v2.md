@@ -71,6 +71,22 @@ mensagens de erro. Em 22/12/2026 o usuário aprovou a especificação (snapshot 
   acessível “Abrir o app” equivalente ao swipe; teste instrumentado `LumeSemanticsDeviceTest`.
 - **P2-11:** camada do DS criada, telas migradas, baseline do guardrail vazia e `@Preview`s.
 
+### Contraste abaixo do mínimo aceito pelo usuário (22/12/2026)
+
+O usuário decidiu **manter os tokens aprovados** mesmo sem atingir o contraste mínimo nestes
+pares, medidos no `LumeThemeTest`:
+
+- **`outlineStrong`** (borda de controles e trilho do switch desligado): **1,6–2,4:1** contra
+  `background`/`surface` nos 8 temas/modos, abaixo dos 3:1 para elementos não textuais (WCAG
+  1.4.11). O estado do controle também aparece pela posição do polegar, pelo rótulo e pelo
+  preenchimento.
+- **`onPrimary` sobre `tertiary`**: **4,09:1** no Creme claro, abaixo dos 4,5:1 para texto normal.
+  O app não desenha texto sobre `tertiary` preenchido (só o `ColorScheme` M3 deriva `onTertiary`).
+
+Os tokens não foram alterados. O teste trava o que é exigido (texto AA nos pares de texto, 3:1
+nas cores de ação/estado, `onPrimary` ≥ 3:1 sobre `tertiary`) e não cobra 3:1 de
+`outlineStrong`. Rever só se o usuário pedir.
+
 ## Alternativas e consequências
 
 - **Silêncio (minimalista) e Estação (console técnico):** não escolhidas na rodada 1.

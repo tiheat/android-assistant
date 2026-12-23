@@ -35,6 +35,10 @@ implementados na camada `com.tiago.androidassistant.ui.designsystem`.
 9. **19 ícones vetoriais locais** (`LumeIcons`), sem `material-icons-extended`.
 10. **Escopo:** UI/UX + preferências locais; pipeline de voz/LLM/STT/TTS inalterado.
 
+**Contraste aceito (decisão do usuário, 22/12/2026):** `outlineStrong` fica em 1,6–2,4:1 (abaixo
+de 3:1 não textual) e `onPrimary` sobre `tertiary` em 4,09:1 no Creme claro. Os tokens aprovados
+foram mantidos; ver [ADR 0009](../../decisions/0009-design-lume-v2.md#contraste-abaixo-do-mínimo-aceito-pelo-usuário-22122026).
+
 ## Mapa da implementação
 
 | Peça | Código |

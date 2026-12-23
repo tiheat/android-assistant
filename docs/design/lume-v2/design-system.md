@@ -224,6 +224,8 @@ data class LumeColors(
 | Floresta | escuro | 16.34 | 9.00 | 8.01 | 6.84 | 8.70 | 9.47 | 9.43 | 9.61 | 10.21 | 9.27 |
 
 
+**Exceções aceitas pelo usuário (22/12/2026):** `outlineStrong` fica em 1,6–2,4:1 contra fundo/superfície (abaixo de 3:1 não textual) e `onPrimary` sobre `tertiary` em 4,09:1 no Creme claro (sem texto nesse par no app). Tokens mantidos — ver [ADR 0009](../../decisions/0009-design-lume-v2.md#contraste-abaixo-do-mínimo-aceito-pelo-usuário-22122026).
+
 Pares adicionais verificados no script de paleta: `on-tertiary-soft` sobre `tertiary-soft` também ≥ 4,5:1 em todos os temas/modos. Bordas finas (`line`) são decorativas; controles sempre têm preenchimento, rótulo, ícone e/ou selo além da borda; foco usa `primary` (≥ 4,8:1 contra `surface`). O orbe é decorativo/expressivo e seu texto de estado acompanha o selo com contraste AA.
 
 ## 4. Orbe e estados

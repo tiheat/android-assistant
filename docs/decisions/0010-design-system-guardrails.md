@@ -71,6 +71,9 @@ resultado visual para revisão.
   `@Preview`s chamam o `LumePreviewCatalog`; sem Android Studio, a `DesignPreviewActivity` (só
   debug) renderiza o catálogo para os prints do PR ([docs/design/README.md](../design/README.md)).
   Detalhes do design no [ADR 0009](0009-design-lume-v2.md).
+- **Contraste no teste de tokens:** `LumeThemeTest` cobra AA nos pares de texto, 3:1 nas cores de
+  ação/estado e `onPrimary` ≥ 3:1 sobre `tertiary`; não cobra 3:1 de `outlineStrong`, por decisão do
+  usuário de manter os tokens aprovados ([ADR 0009](0009-design-lume-v2.md)).
 
 ## Links
 

@@ -105,7 +105,8 @@ class LumeThemeTest {
     @Test
     fun `onPrimary sobre secondary e error passa AA e sobre tertiary passa 3 para 1`() {
         // onSecondary/onError/onTertiary do ColorScheme M3 derivam de onPrimary. O app não
-        // desenha texto sobre tertiary preenchido; Creme claro fica em 4,09 (só ícone/texto grande).
+        // desenha texto sobre tertiary preenchido; Creme claro fica em 4,09 (aceito pelo usuário,
+        // ADR 0009). outlineStrong (1,6–2,4:1) também foi aceito e não é cobrado aqui.
         for (id in LumeThemeId.entries) {
             for (dark in listOf(false, true)) {
                 val c = LumeThemeCatalog.theme(id, dark)
