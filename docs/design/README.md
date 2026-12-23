@@ -110,4 +110,7 @@ no **tema Creme** (o launcher não conhece o tema escolhido no app).
   A `AssistActivity` (`Theme.Lume.Assist`) não tem splash, para o painel abrir direto.
 - Cores cruas do ícone e do splash vivem só em recursos XML (o guardrail não olha XML); em Kotlin
   continuam valendo os tokens do Design System.
-- Prints: [`lume-v2/previews/rebrand-lume/`](lume-v2/previews/rebrand-lume/).
+- Prints: [`lume-v2/previews/rebrand-lume/`](lume-v2/previews/rebrand-lume/): ícone no launcher,
+  splash, notificação e telas com o nome (emulador API 37, build debug), mais a folha do conceito A
+  aprovada (formas círculo/squircle, ícone temático e notificação). O launcher do emulador não
+  aplica ícone temático; essa variante só aparece na folha do conceito.

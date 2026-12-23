@@ -58,8 +58,12 @@ class E2eUiDeviceTest {
     }
 
     private fun waitText(text: String, timeoutMs: Long = 30_000, substring: Boolean = false) {
+        // Com a splash (ADR 0021) a hierarquia do Compose só existe depois do primeiro frame: o
+        // "No compose hierarchies found" dos primeiros instantes é espera, não falha.
         compose.waitUntil(timeoutMs) {
-            compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            runCatching {
+                compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
         }
     }
 

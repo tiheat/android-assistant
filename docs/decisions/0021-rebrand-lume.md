@@ -1,7 +1,7 @@
 # ADR 0021 — Rebrand para Lume (nome, applicationId, ícone e splash)
 
-- **Status:** em andamento (implementado na branch `chore/rebrand-lume`; ações pós-merge e
-  validação no A32 `verificar`)
+- **Status:** em andamento (implementado na branch `chore/rebrand-lume`; renames do GitHub e do
+  slug do Sentry feitos; nome de exibição no Sentry e reinstalação no A32 `verificar`)
 - **Registrado em:** 23/12/2026
 - **Evidências:** [app/build.gradle.kts](../../app/build.gradle.kts),
   [strings.xml](../../app/src/main/res/values/strings.xml),
@@ -29,7 +29,8 @@ nome, identificador e ícone, porque o `applicationId` é **imutável depois de 
      (`settings_samsung_steps`, `settings_assistant_role_off`, `settings_preview_title`) e
      `rootProject.name`.
    - Projeto: **Lume - Android Assistant**. Repositório GitHub `tiheat/lume-android-assistant`;
-     Sentry: org `tiheat`, slug `lume-android-assistant`, nome "Lume - Android Assistant".
+     Sentry: org `tiheat`, slug `lume-android-assistant`, nome "Lume - Android Assistant" (slug já
+     trocado; nome de exibição `verificar`).
    - A wake word **"Hey Jarvis" não muda** ([ADR 0004](0004-wake-word.md)).
 2. **`applicationId` = `com.tiago.lume` (opção B).** O `namespace` e o package Kotlin continuam
    `com.tiago.androidassistant`: nenhum `.kt` ou diretório foi movido.
@@ -78,13 +79,23 @@ nome, identificador e ícone, porque o `applicationId` é **imutável depois de 
 - Reinstalação com perda de dados no A32 (item 3).
 - Releases do Sentry antigos (`com.tiago.androidassistant@...`) ficam como histórico; os novos
   usam `com.tiago.lume@...`. O DSN **não muda** com o rename do projeto (usa o ID do projeto).
-- Quem tiver o repositório clonado precisa atualizar o `origin` depois do rename.
+- Clones antigos precisam atualizar o `origin` (o redirect do GitHub cobre o intervalo).
 
-## Ações manuais pós-merge (não feitas no PR) — `verificar`
+## Renames externos e ações manuais
 
-1. Renomear o repositório no GitHub para `tiheat/lume-android-assistant` junto com o merge (o
-   guard do `release.yml` só roda com o nome novo) e
-   `git remote set-url origin git@github.com:tiheat/lume-android-assistant.git`.
-2. No Sentry, renomear o nome e o slug do projeto (DSN e secrets continuam valendo).
-3. Reinstalar no A32 como `com.tiago.lume`, refazer permissões, configuração e assistente padrão,
-   e desinstalar `com.tiago.androidassistant`.
+Já feitos pelo usuário em 23/12/2026, antes do merge:
+
+- **GitHub:** repositório renomeado para `tiheat/lume-android-assistant`. Evidência: o `origin`
+  local já aponta para `https://github.com/tiheat/lume-android-assistant.git` e o redirect do nome
+  antigo funciona (por isso os links históricos dos ADRs anteriores seguem válidos). O guard do
+  `release.yml` e do [ADR 0019](0019-build-de-release.md) já usa o nome novo.
+- **Sentry, slug:** renomeado para `lume-android-assistant`. Evidência:
+  `sentry project view tiheat/lume-android-assistant` responde. O DSN e os secrets não mudam.
+
+Pendentes (`verificar`):
+
+1. **Sentry, nome de exibição:** ainda aparece como "android-assistant" na mesma consulta; ajustar
+   para "Lume - Android Assistant" (o slug já foi trocado).
+2. **A32:** reinstalar como `com.tiago.lume`, refazer permissões, configuração e assistente padrão
+   e desinstalar `com.tiago.androidassistant`. As validações de UI do PR rodaram no emulador (o
+   A32 estava com a tela bloqueada por PIN, o que impede os testes de UI e os prints).
