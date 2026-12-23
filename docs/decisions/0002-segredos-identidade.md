@@ -27,9 +27,11 @@ de infraestrutura (ex.: chaves de API) fora do repositório.
   para manter." Não é usada a biblioteca `EncryptedSharedPreferences`; a exigência é a chave
   cifrada pelo Keystore.
 - **E-mail pessoal em todos os commits:** `Tiago Almeida <tiagoalmeidasaj@gmail.com>`, nunca
-  e-mail corporativo. Observação do histórico: os 8 commits de merge criados pela interface do
-  GitHub usam `48189090+tiheat@users.noreply.github.com`; os demais usam o e-mail pessoal. O
-  histórico não contém e-mail corporativo.
+  e-mail corporativo. No `main` consultado (`0ea5b16`, após o merge do PR #11) o histórico tem
+  **10 commits de merge**, todos criados pela interface do GitHub com
+  `48189090+tiheat@users.noreply.github.com`, e **25 commits não-merge** com o e-mail pessoal; o
+  histórico não contém e-mail corporativo. Commits novos/autorais usam o e-mail pessoal; merges
+  feitos pela UI do GitHub ficam com o `noreply` do GitHub.
 - **Projeto pessoal, sem GitLab Duo:** o repositório é o GitHub pessoal `tiheat/android-assistant`
   (público) e não usa GitLab Duo.
 - **Privacidade no aparelho:** `android:allowBackup="false"`; no assistente padrão o contexto da

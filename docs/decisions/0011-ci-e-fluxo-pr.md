@@ -1,6 +1,6 @@
 # ADR 0011 — CI GitHub Actions e fluxo de PR
 
-- **Status:** aprovada (em uso; correção do flake de DataStore no PR #16)
+- **Status:** aprovada (em uso); falha intermitente de CI corrigida no PR #16 (merge `1ba0f8a`); CI da `main` pós-#16 verde
 - **Registrado em:** 22/12/2026
 - **Evidências:** [.github/workflows/ci.yml](../../.github/workflows/ci.yml),
   [.github/workflows/design-guardrails.yml](../../.github/workflows/design-guardrails.yml),
@@ -8,7 +8,8 @@
   [README — CI](../../README.md#ci-github-actions),
   [PR #5](https://github.com/tiheat/android-assistant/pull/5),
   [PR #8](https://github.com/tiheat/android-assistant/pull/8),
-  [PR #9](https://github.com/tiheat/android-assistant/pull/9)
+  [PR #9](https://github.com/tiheat/android-assistant/pull/9),
+  [PR #16](https://github.com/tiheat/android-assistant/pull/16)
 
 ## Contexto
 
@@ -37,28 +38,48 @@ pull_request).
   `test_class`. Os testes de device baixam os modelos de voz (~110 MB) em runtime; o run depende
   de rede e é mais demorado.
 - **Fluxo de PR adotado:** trabalho em branch temática a partir da `main` atual → commits focados
-  com o e-mail pessoal → PR para `main` (histórico PRs #1–#9) com descrição de resumo, validação e
-  observações. PR de tela inclui prints das previews do Compose e checklist do Design System
+  com o e-mail pessoal → PR para `main` (histórico PRs #1–#17) com descrição de resumo, validação
+  e observações. PR de tela inclui prints das previews do Compose e checklist do Design System
   ([ADR 0010](0010-design-system-guardrails.md)); PR sem tela marca "não se aplica". Merge é feito
   depois da revisão; o CI roda no PR e de novo no push da `main`. Não fazer merge de PR sem
   validação/revisão; não commitar segredos ([ADR 0002](0002-segredos-identidade.md)). Para testar
   PRs de nova feature, `workflow_dispatch` continua disponível.
 - **Validação:** `actionlint` e parse YAML validados no PR #8; CI e guardrails passaram no PR #3
-  (`c13a27e`) e no push da `main` (`bd0c195`); `mise run check` passou localmente nos PRs. Os
+  (`c13a27e`) e no push da `main` `bd0c195`; `mise run check` passou localmente nos PRs. Os
   workflows foram validados com `mise run check`/`design-check` localmente antes de existir runner
-  (PR #5/#7).
+  (PR #5/#7). O push de `0174211` teve falha intermitente no CI (ver abaixo); o mesmo código passou
+  em `0ea5b16`, e o CI da `main` pós-#16 (`1ba0f8a`) passou.
 - **Correção de flake (PR #9):** `AudioCaptureTest` foi corrigido só no teste (latch contando os
   4 eventos do fan-out e `stop()` em `finally`); 50/50 execuções passaram. Não houve alteração de
   produção.
-- **Correção de flake de DataStore (PR #16):** o push da `main` em `0174211` (merge do PR #3)
-  falhou em `SettingsRepositoryTest` > "escuta sempre ligada sobrevive a um novo processo"
-  (`IllegalStateException` em `FileStorage.kt:52`: múltiplos DataStores ativos no mesmo arquivo).
-  Era o teste: `first.cancel()` não aguardava o scope do DataStore terminar de fechar o arquivo
-  antes de a segunda instância simulando outro processo ser criada. Corrigido com `cancelAndJoin()`
-  no teste e no tearDown dos demais testes DataStore (`SettingsRepositoryTest`,
+- **Correção de flake de DataStore (PR #16, merge `1ba0f8a`):** o push da `main` em `0174211`
+  (merge do PR #3) falhou em `SettingsRepositoryTest` > "escuta sempre ligada sobrevive a um novo
+  processo" (`IllegalStateException` em `FileStorage.kt:52`: múltiplos DataStores ativos no mesmo
+  arquivo). Era o teste: `first.cancel()` não aguardava o scope do DataStore terminar de fechar o
+  arquivo antes de a segunda instância simulando outro processo ser criada. Corrigido com
+  `cancelAndJoin()` no teste e no tearDown dos demais testes DataStore (`SettingsRepositoryTest`,
   `SettingsRepositoryEdgeTest` e `SecretStoreDeviceTest`), sem mudança de produção (o delegate
   `preferencesDataStore` é singleton por processo). 50/50 execuções locais passaram e
-  `mise run check` passou no PR #16.
+  `mise run check` passou no PR #16. O próprio PR #16 também atualizou este ADR e o índice antes
+  do merge; a `main` pós-merge (`1ba0f8a`) passou no CI e nos guardrails.
+
+## Falha intermitente de CI (corrigida no PR #16)
+
+- **Push do merge `0174211` (PR #3):** o workflow **CI** falhou em
+  `SettingsRepositoryTest > "escuta sempre ligada sobrevive a um novo processo"`
+  (`java.lang.IllegalStateException`, `FileStorage.kt:52`; 250 testes, 1 failed, 1 skipped) — run
+  [51209144399](https://github.com/tiheat/android-assistant/actions/runs/51209144399). O workflow
+  **Design System guardrails** passou no mesmo push
+  ([51209144453](https://github.com/tiheat/android-assistant/actions/runs/51209144453)).
+- **Falha intermitente:** o mesmo código passou em `0ea5b16` — não há mudança em `app/` entre
+  `0174211` e `0ea5b16`, e o CI do PR #3 (`c13a27e`) também passou. O CI e os guardrails passaram
+  no push `0ea5b16`
+  ([51210321194](https://github.com/tiheat/android-assistant/actions/runs/51210321194),
+  [51210321320](https://github.com/tiheat/android-assistant/actions/runs/51210321320)).
+- **Status atual:** falha intermitente corrigida no [PR #16](https://github.com/tiheat/android-assistant/pull/16)
+  (merge `1ba0f8a`); sem pendência de correção do teste. **CI da `main` pós-#16 (`1ba0f8a`): verde**
+  — CI ([51212704893](https://github.com/tiheat/android-assistant/actions/runs/51212704893)) e
+  guardrails ([51212704992](https://github.com/tiheat/android-assistant/actions/runs/51212704992)).
 
 ## Alternativas e consequências
 

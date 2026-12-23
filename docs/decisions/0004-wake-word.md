@@ -1,7 +1,6 @@
 # ADR 0004 — Wake word: openWakeWord `hey_jarvis`
 
-- **Status:** validada (Galaxy A32); decisão sobre manter "Hey Jarvis" ou trocar de wake word
-  pendente
+- **Status:** validada (Galaxy A32) — decisão sobre manter "Hey Jarvis" ou trocar de wake word `pendente`
 - **Registrado em:** 22/12/2026
 - **Evidências:** [OpenWakeWord.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OpenWakeWord.kt),
   [OwwModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt),
@@ -64,7 +63,7 @@ primeiro motor), e por fim **openWakeWord**.
   ~55 MB de `.so`, x86_64 ~65 MB; antes ~90 MB). Remover `x86_64` corta ~65 MB se necessário.
 - **Modelo fora do git/APK:** primeiro uso exige rede (Wi-Fi recomendado) e validação de SHA-256.
 - **Pendência de produto:** manter o nome "Hey Jarvis" ou adotar uma wake word própria (ex.: "Hey
-  Lume") — decisão do usuário aguardando aprovação.
+  Lume") — decisão do usuário `pendente`.
 
 ## Links
 

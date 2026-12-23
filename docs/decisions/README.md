@@ -4,29 +4,33 @@ Registro versionado das decisões, planos, validações e pendências do projeto
 o que antes ficava espalhado entre README, `docs/design/`, `AGENTS.md`, descrições de PRs e notas
 de sessão.
 
-**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `0174211` (merge do PR #3).
-**Fontes:** código e docs da `main`, PRs #1–#10 (`gh`), notas de estado do projeto (Project
+**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `1ba0f8a` (merge do PR #16),
+com os PRs #10 (draft), #12–#15 e #17 abertos e o CI da `main` pós-#16 verde (ver abaixo).
+**Fontes:** código e docs da `main`, PRs e runs (`gh`), notas de estado do projeto (Project
 knowledge, 22/12/2026) e propostas locais de design em `docs/design-proposals/` (ainda **não
 versionadas** na `main` — verificar antes de linkar).
 
 ## Por que `docs/decisions/` e não `docs/adr/`
 
 Foi escolhido um registro leve em `docs/decisions/`: um **índice com o estado atual** (este arquivo)
-mais **ADRs curtos e numerados** em português. O índice concentra validações, andamento e decisões
-pendentes; os ADRs guardam contexto, decisão, alternativas/consequências e links. Não há ferramenta
-externa nem build envolvido — é Markdown versionado junto do código.
+mais **ADRs curtos e numerados** em português. Os ADRs são a fonte dos detalhes, contexto,
+alternativas/consequências e evidências; este índice resume o estado, aponta pendências e linka os
+ADRs (sem repetir números/fatos). Não há ferramenta externa nem build envolvido — é Markdown
+versionado junto do código.
 
 ## Convenções
 
-- **Status** de cada ADR: `aprovada` (decidida e implementada/aceita no repositório), `validada`
-  (validada no dispositivo indicado), `em andamento` (iniciada e ainda não concluída ou fora da
-  `main`) ou `pendente` (aguarda decisão do usuário/trabalho futuro).
-- Quando um ADR tem mais de uma frente, o status da frente aparece no próprio texto (ex.:
-  on-device `validada`, LiteLLM `em andamento`).
-- **`verificar`** marca um fato vindo de nota de projeto/instrução que não foi confirmado no
-  repositório, PR ou CI na data da consulta; não trate como validado até ter evidência.
+- **Status** de cada ADR/frente: `aprovada` (decidida e implementada/aceita no repositório),
+  `validada` (validada no dispositivo indicado), `em andamento` (iniciada e ainda não concluída ou
+  fora da `main`) ou `pendente` (aguarda decisão do usuário/trabalho futuro). Quando um ADR tem
+  mais de uma frente, o status de cada frente aparece no próprio ADR/tabela.
+- **`verificar`** não é status: marca um fato/estado ainda não confirmado no repositório, PR ou CI
+  na data da consulta; não trate como validado até ter evidência.
 - Cada ADR linka as evidências (arquivos, docs, PRs). Links de PR usam a URL do GitHub.
-- Ao mudar uma decisão, crie um ADR novo ou atualize o existente e o índice **no mesmo PR**.
+- **Regra do mesmo PR:** ao mudar uma decisão/plano/estado, atualize o ADR existente (ou crie o
+  próximo) **e** este índice no mesmo PR que implementa, com links.
+- **Em andamento (voz/LLM):** PR #10 (TTS) e PR #12 (STT); a regra de qual ADR/índice cada frente
+  atualiza está no item 3 de *Como manter o registro vivo* e no `AGENTS.md`.
 
 ## ADRs
 
@@ -34,86 +38,105 @@ externa nem build envolvido — é Markdown versionado junto do código.
 | --- | --- | --- |
 | [0001](0001-stack-base.md) | Stack e arquitetura base | aprovada |
 | [0002](0002-segredos-identidade.md) | Segredos, identidade e privacidade | aprovada |
-| [0003](0003-llm-litellm.md) | LLM via LiteLLM (OpenAI-compatible, SSE) | aprovada |
-| [0004](0004-wake-word.md) | Wake word openWakeWord `hey_jarvis` | validada (A32) |
-| [0005](0005-stt.md) | STT on-device e frente LiteLLM | on-device `aprovada`; LiteLLM `em andamento` |
-| [0006](0006-tts.md) | TTS Android + sanitização e frente LiteLLM | Android/sanitização `validada` (A32); LiteLLM `em andamento` (PR #10 aberto) |
+| [0003](0003-llm-litellm.md) | LLM via LiteLLM (OpenAI-compatible, SSE) | aprovada (validação no A32: verificar) |
+| [0004](0004-wake-word.md) | Wake word openWakeWord `hey_jarvis` | validada (A32); nome da wake word pendente |
+| [0005](0005-stt.md) | STT on-device e frente via LiteLLM | on-device aprovada; LiteLLM em andamento (PR #12) |
+| [0006](0006-tts.md) | TTS Android + sanitização e frente via LiteLLM | Android/sanitização validada (A32); LiteLLM em andamento (PR #10) |
 | [0007](0007-sempre-ouvindo.md) | Modo Sempre ouvindo (FGS, wake lock, restauração) | validada (A32) |
-| [0008](0008-assistente-painel-continuidade.md) | Assistente padrão, painel, wake surface e continuidade | validada (A32)¹; tela bloqueada no A32 `pendente` de confirmação |
-| [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | pendente (aprovação do usuário) |
-| [0010](0010-design-system-guardrails.md) | Design System: tokens, guardrails e previews | aprovada (migração das telas pendente) |
-| [0011](0011-ci-e-fluxo-pr.md) | CI GitHub Actions e fluxo de PR | aprovada |
+| [0008](0008-assistente-painel-continuidade.md) | Assistente padrão, painel, wake surface e continuidade | validada (A32)¹; confirmação da tela bloqueada no A32 pendente |
+| [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | aprovada; implementação em andamento (fora da `main` — verificar) |
+| [0010](0010-design-system-guardrails.md) | Design System: tokens, guardrails e previews | aprovada (guardrails); implementação do DS/migração em andamento (verificar) |
+| [0011](0011-ci-e-fluxo-pr.md) | CI GitHub Actions e fluxo de PR | aprovada; falha intermitente corrigida no PR #16 (`1ba0f8a`); CI da `main` pós-#16 verde |
 | [0012](0012-modelos-e-binarios.md) | Modelos e binários fora do git | aprovada |
 | [0013](0013-serena-e-registro.md) | Serena e registro de decisões | aprovada |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
-em emulador, confirmação no A32 `pendente`. A validação formal do Whisper on-device no A32 não está
-registrada nas notas — `verificar` qualidade/desempenho no aparelho ([ADR 0005](0005-stt.md)).
+em emulador, confirmação no A32 pendente (`verificar`). Validação formal do Whisper on-device no
+A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 ## Estado atual
 
 ### Validado no Galaxy A32 (Android 13)
 
-- **Wake word openWakeWord (`hey_jarvis`, limiar 0,5):** 4 detecções reais com pico 0,97–0,99 e
-  vídeo de 10 min sem falso positivo (maior score 0,168) — nota de estado de 22/12/2026. No
-  conjunto offline do README: 3/3 falas reais (0,86–0,98), 3/3 TTS e negativos ≤ 0,21. Ver PR #1
-  e [ADR 0004](0004-wake-word.md).
-- **TTS Android + prompt/sanitização** (`VoiceSystemPrompt` + `SpeechTextSanitizer`): respostas
-  faladas sem markdown, emojis e links — PR #2 e [ADR 0006](0006-tts.md).
-- **Modo Sempre ouvindo:** restauração no boot/atualização, inclusive com tela bloqueada, no
-  Galaxy A32 Android 13 — README e [ADR 0007](0007-sempre-ouvindo.md).
-- **Painel aberto pela wake word com o app fora da tela** (background) e **continuidade da
-  conversa** por novo "Hey Jarvis" com o painel aberto (21:17–21:18) — nota de estado de
-  22/12/2026, PR #3 e [ADR 0008](0008-assistente-painel-continuidade.md).
-- **Testes:** a nota de estado de 22/12/2026 cita 238 testes JVM + instrumentados; o número atual
-  não foi reconferido nesta consulta (`verificar`). CI e guardrails de Design System passaram nos
-  PRs recentes; o push da `main` em `0174211` falhou uma vez em `SettingsRepositoryTest` por flake
-  de DataStore (`FileStorage.kt:52`), corrigido no [PR #16](https://github.com/tiheat/android-assistant/pull/16)
-  ([ADR 0011](0011-ci-e-fluxo-pr.md)).
+- **Wake word openWakeWord `hey_jarvis` (limiar 0,5)** — calibração e evidências no
+  [ADR 0004](0004-wake-word.md).
+- **TTS Android + prompt/sanitização** (`VoiceSystemPrompt` + `SpeechTextSanitizer`) — evidências
+  no [ADR 0006](0006-tts.md).
+- **Modo Sempre ouvindo** (restauração no boot/atualização, inclusive tela bloqueada) —
+  [ADR 0007](0007-sempre-ouvindo.md).
+- **Painel aberto pela wake word com o app fora da tela (background)** e **continuidade da
+  conversa** por novo "Hey Jarvis" com o painel aberto — [ADR 0008](0008-assistente-painel-continuidade.md).
+- **Tela bloqueada** no wake surface: validada em emulador; confirmação no A32 pendente —
+  [ADR 0008](0008-assistente-painel-continuidade.md).
+
+### CI da main — falha intermitente corrigida no PR #16
+
+- O push do merge `0174211` (PR #3) teve o workflow **CI** **falhando** em
+  `SettingsRepositoryTest > "escuta sempre ligada sobrevive a um novo processo"`
+  (`IllegalStateException`, `FileStorage.kt:52`; 250 testes, 1 failed, 1 skipped) — run
+  [51209144399](https://github.com/tiheat/android-assistant/actions/runs/51209144399); o workflow
+  **Design System guardrails** passou no mesmo push
+  ([51209144453](https://github.com/tiheat/android-assistant/actions/runs/51209144453)).
+- **Falha intermitente:** o mesmo código passou em `0ea5b16` (não há mudança em `app/` entre
+  `0174211` e `0ea5b16`; o CI do PR #3 `c13a27e` também passou). O CI e os guardrails passaram no
+  push `0ea5b16`
+  ([51210321194](https://github.com/tiheat/android-assistant/actions/runs/51210321194),
+  [51210321320](https://github.com/tiheat/android-assistant/actions/runs/51210321320)).
+- **Corrigida no PR #16 (mergeado em `1ba0f8a`):** correção do teste
+  (`SettingsRepositoryTest`/DataStore com `cancelAndJoin()`, sem mudança de produção); detalhes no
+  [ADR 0011](0011-ci-e-fluxo-pr.md#falha-intermitente-de-ci-corrigida-no-pr-16). **CI da `main`
+  pós-#16 (`1ba0f8a`): verde** — CI
+  ([51212704893](https://github.com/tiheat/android-assistant/actions/runs/51212704893)) e guardrails
+  ([51212704992](https://github.com/tiheat/android-assistant/actions/runs/51212704992)).
 
 ### Em andamento
 
-- **STT via LiteLLM** (`/v1/audio/transcriptions`, modelo padrão `openai/gpt-transcribe`, settings
-  e fallback on-device): descrito nas notas do projeto, mas **não está na `main` consultada nem há
-  PR aberto** no momento — `verificar` branch/PR. [ADR 0005](0005-stt.md).
-- **TTS via LiteLLM — PR #10 aberto** (`feat/tts-litellm`, ainda não está na `main`):
-  `/v1/audio/speech`, `openai/gpt-4o-mini-tts`, PCM 24 kHz/16-bit/mono (aceita WAV), síntese por
-  frase com prefetch (o proxy não faz streaming; ~1,8–2,7 s por frase), 13 vozes, estilos do Lume
-  (Lume = marin, Suave = sage, Animado = coral), tom/instruções em pt-BR, motor padrão continua
-  **No aparelho** e fallback automático para o TTS Android (60 s após falha). `mise run check`
-  passou no PR (267 testes JVM); **faltam os prints das previews e a validação no A32** —
-  `verificar` merge/validação. [ADR 0006](0006-tts.md).
-- **Implementação do Design System Lume v2** e migração das telas legadas (removendo a baseline
-  de `config/design-system-baseline.txt`): bloqueada pela aprovação do Lume v2.
-  [ADR 0009](0009-design-lume-v2.md) e [ADR 0010](0010-design-system-guardrails.md).
+- **Lume v2 aprovado; implementação em andamento em sessão própria** (Design System, temas,
+  telas, painel, remoção do título "Assistente" e da bolinha do topo da tela inicial) — ainda fora
+  da `main`; não localizado PR na consulta — `verificar`. Decisões aprovadas no
+  [ADR 0009](0009-design-lume-v2.md); guardrails/migração no
+  [ADR 0010](0010-design-system-guardrails.md).
+- **TTS via LiteLLM — PR #10 aberto (draft)** (`feat/tts-litellm`, fora da `main`; em revisão): já
+  atualiza o [ADR 0006](0006-tts.md) e este índice no branch; falta validação no A32 — `verificar`
+  merge/validação. Detalhes no PR e no ADR (sem duplicar aqui).
+- **STT via LiteLLM — PR #12 aberto** (`feat/stt-litellm`, fora da `main`): deve atualizar o
+  [ADR 0005](0005-stt.md) e este índice no rebase; falta validação no A32 — `verificar`
+  merge/validação. Detalhes no PR e no ADR (sem duplicar aqui).
+- **Outros PRs abertos que também tocam `docs/decisions/`** (rebase após o #14): **#13**
+  ([ADR 0004](0004-wake-word.md): dump de áudio de diagnóstico opt-in), **#15**
+  ([ADR 0008](0008-assistente-painel-continuidade.md): sem histórico anterior com aparelho
+  bloqueado) e **#17** (ADR 0014 novo + ADRs 0002/0003/índice: HTTPS em release e cleartext só em
+  debug) — detalhes nos PRs/branches, sem duplicar aqui.
 
 ### Aguardando decisão do usuário
 
-- **Aprovar Lume v2 e o Design System:** manter os 4 temas (Creme, Maré, Lavanda, Floresta) e
-  nomes? Creme como padrão? Modo padrão "Seguir o sistema" ou fixo? Aplicação imediata sem
-  "Salvar" e seção Aparência no topo de Configurações? Copy de erro Variante A/B/C? Carinha em
-  todos os estados com animação sutil ou estática? Ícones vetoriais locais (~19, sem
-  `material-icons-extended`)? Escopo só UI/preferências?
-- **Fonte:** empacotar Nunito (arredondada, fiel aos mockups) ou usar a fonte do sistema?
-- **Painel Lume v2:** confirmar "Abrir" e swipe up encerram a invocação, interrompem a fala e abrem
-  o app; tocar fora = Fechar; erro sem "Tentar de novo" no painel; limites de gesto (96 dp /
-  600 dp/s) e área de arraste.
-- **Wake word:** manter "Hey Jarvis" ou adotar/trocar por nova wake word (ex.: "Hey Lume")?
+- **Wake word:** manter "Hey Jarvis" ou adotar uma nova (ex.: "Hey Lume")?
   [ADR 0004](0004-wake-word.md).
 - **"Aparecer sobre outros apps" (`SYSTEM_ALERT_WINDOW`):** pedir a permissão ou manter só o
   caminho por assistente padrão/notificação? A nota de estado recomenda não pedir agora;
-  [ADR 0008](0008-assistente-painel-continuidade.md).
-- **Confirmação no A32** da tela bloqueada no wake surface (já validada em emulador) e da
-  qualidade/desempenho do Whisper on-device.
-- **STT/TTS via LiteLLM:** aprovar modelos/parâmetros (ex.: `openai/gpt-transcribe`,
-  `openai/gpt-4o-mini-tts`, voz/instruções/estilos) e validar no A32 quando a implementação
-  chegar (no TTS, também renderizar/anexar os prints de previews pendentes do PR #10).
+  [ADR 0008](0008-assistente-painel-continuidade.md) — `verificar` decisão final.
+
+### Validações pendentes (não são decisões de produto)
+
+- Confirmação no A32 da tela bloqueada no wake surface e da qualidade/desempenho do Whisper e do
+  openWakeWord no aparelho ([ADR 0004](0004-wake-word.md), [ADR 0005](0005-stt.md),
+  [ADR 0008](0008-assistente-painel-continuidade.md)).
+- Prints/validação no A32 das frentes STT/TTS LiteLLM e do Lume v2 quando os PRs/implementação
+  chegarem.
 
 ### Pull requests
 
-Os PRs #1–#9 estão **mergeados** (não havia PR aberto na consulta inicial, após o merge do #3);
-logo depois foi aberto o **PR #10** (TTS via LiteLLM), ainda aberto/em andamento. Este registro é o
-PR #11.
+PRs #1–#9, #11 e #16 estão **mergeados**. Abertos na consulta: **#10** (TTS LiteLLM, draft),
+**#12** (STT LiteLLM), **#13** (dump de áudio de diagnóstico opt-in), **#14** (correções de revisão
+deste índice), **#15** (privacidade na tela bloqueada) e **#17** (HTTPS em release/cleartext só em
+debug). Este registro nasceu no PR #11 (merge `0ea5b16`).
+
+**Ordem de merge sugerida:** **#14 primeiro** (reestrutura este índice). Depois, os PRs que também
+editam `docs/decisions/README.md` e/ou ADRs — **#10** (ADR 0006/índice), **#13** (ADR 0004/índice),
+**#15** (ADR 0008/índice) e **#17** (ADR 0014 novo + ADRs 0002/0003/índice) — fazem rebase na
+`main` e mantêm suas atualizações; **#12** atualiza o ADR 0005 e o índice no rebase antes do merge.
+Até lá, cada frente descreve os detalhes no próprio PR/branch e aqui fica só o estado resumido,
+sem duplicar.
 
 | PR | Título | Estado |
 | --- | --- | --- |
@@ -126,19 +149,30 @@ PR #11.
 | [#7](https://github.com/tiheat/android-assistant/pull/7) | chore(design): guardrails de tokens do Design System, previews e documentação | mergeado |
 | [#8](https://github.com/tiheat/android-assistant/pull/8) | ci: roda workflows em PR para main e push apenas na main | mergeado |
 | [#9](https://github.com/tiheat/android-assistant/pull/9) | test(audio): corrige flake do fan-out no AudioCaptureTest | mergeado |
-| [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | **aberto** (em andamento) |
-| [#11](https://github.com/tiheat/android-assistant/pull/11) | docs(decisions): cria registro versionado de decisões e estado atual | mergeado |
-| [#16](https://github.com/tiheat/android-assistant/pull/16) | test(data): corrige flake de FileStorage no SettingsRepositoryTest | **aberto** |
+| [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | **aberto** (draft; em revisão; A32 pendente) |
+| [#11](https://github.com/tiheat/android-assistant/pull/11) | docs(decisions): cria registro versionado de decisões, ADRs e estado atual | mergeado (`0ea5b16`) |
+| [#12](https://github.com/tiheat/android-assistant/pull/12) | feat(stt): transcrição via LiteLLM com reserva no aparelho e correções do Whisper | **aberto** (em andamento) |
+| [#13](https://github.com/tiheat/android-assistant/pull/13) | fix(wake): gravação de áudio de diagnóstico vira opt-in (desligada por padrão em debug) | **aberto** |
+| [#14](https://github.com/tiheat/android-assistant/pull/14) | docs(decisions): correções da revisão do registro (CI real, Lume v2 aprovado, responsabilidades) | **aberto** (este PR) |
+| [#15](https://github.com/tiheat/android-assistant/pull/15) | fix(privacy): não envia histórico anterior ao LLM com o aparelho bloqueado | **aberto** |
+| [#16](https://github.com/tiheat/android-assistant/pull/16) | test(data): corrige flake de FileStorage no SettingsRepositoryTest | mergeado (`1ba0f8a`) |
+| [#17](https://github.com/tiheat/android-assistant/pull/17) | fix(network): exige HTTPS em release e libera cleartext só em debug | **aberto** (toca `docs/decisions/`; rebase após o #14) |
 
 ## Como manter o registro vivo
 
 1. **No mesmo PR que implementa** uma decisão, plano ou mudança de estado, adicione um ADR novo
    (próximo número) ou atualize o ADR existente e a tabela/estado atual deste índice.
-2. Linke no ADR (e no PR) para código, docs, testes e PRs relacionados. Para decisões de design,
-   linke `docs/design/README.md` ou o documento referenciado por ele.
-3. Atualize o status quando houver merge (`aprovada`), validação no A32/emulador (`validada`) ou
+2. **Sem duplicar:** detalhes de design e convenções ficam em `docs/design/README.md` (ou doc
+   referenciado); ADRs guardam decisão/contexto/evidências; este índice resume e linka. Se um
+   número/fato já está no ADR, não repita aqui.
+3. **Responsabilidades por frente:** PRs de STT via LiteLLM atualizam o
+   [ADR 0005](0005-stt.md); PRs de TTS via LiteLLM atualizam o [ADR 0006](0006-tts.md); ambos
+   atualizam este índice no mesmo PR (em andamento: PR #12 e PR #10).
+4. Atualize o status quando houver merge (`aprovada`), validação no A32/emulador (`validada`) ou
    início/conclusão de frente (`em andamento` → `aprovada`/`validada`), e remova a pendência
    resolvida da lista acima.
-4. Se algo ainda for incerto, registre explicitamente como `verificar` em vez de afirmar.
-5. O `AGENTS.md` traz a regra resumida do projeto para que isso valha também para sessões de
-   agentes.
+5. Se algo ainda for incerto, registre explicitamente como `verificar` em vez de afirmar; não use
+   `verificar` como status.
+6. O `AGENTS.md` traz a regra resumida do projeto e o
+   [.github/pull_request_template.md](../../.github/pull_request_template.md) traz o item de
+   checklist para isso valer em todos os PRs.

@@ -1,7 +1,7 @@
 # ADR 0010 — Design System: tokens, guardrails e previews
 
 - **Status:** aprovada (guardrails mergeados no PR #7); implementação do DS e migração das telas
-  pendentes (dependem da aprovação do Lume v2)
+  em andamento com o Lume v2 (fora da `main` na consulta — `verificar`)
 - **Registrado em:** 22/12/2026
 - **Evidências:** [AGENTS.md](../../AGENTS.md), [docs/design/README.md](../design/README.md),
   [DesignSystemGuardrail.kt](../../app/src/test/java/com/tiago/androidassistant/designguard/DesignSystemGuardrail.kt),
@@ -64,9 +64,10 @@ resultado visual para revisão.
   Lume v2 (o CI falha se a baseline ficar desatualizada).
 - **Sem `material-icons-extended`:** a proposta Lume v2 usa ~19 ícones vetoriais locais para
   evitar peso extra; os ícones ainda serão implementados com o DS.
-- **Estado atual:** a camada `ui/designsystem` ainda não existe no código de produção; o
-  guardrail está ativo sobre a baseline legada. A implementação do DS e a migração das telas estão
-  pendentes da aprovação do Lume v2 ([ADR 0009](0009-design-lume-v2.md)).
+- **Estado atual:** na `main` `0ea5b16` a camada `ui/designsystem` ainda não existe no código de
+  produção; o guardrail está ativo sobre a baseline legada. Com o Lume v2 aprovado
+  ([ADR 0009](0009-design-lume-v2.md)), a implementação do DS e a migração das telas estão em
+  andamento em sessão própria, sem PR localizado na consulta — `verificar`.
 
 ## Links
 

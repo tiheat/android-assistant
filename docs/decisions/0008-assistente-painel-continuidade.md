@@ -1,7 +1,7 @@
 # ADR 0008 — Assistente padrão do Android, painel, wake surface e continuidade
 
-- **Status:** validada no A32 (wake surface em background e continuidade); tela bloqueada validada
-  em emulador e com confirmação no A32 `pendente` (`verificar`)
+- **Status:** validada (A32) — wake surface em background e continuidade; confirmação da tela
+  bloqueada no A32 `pendente` (emulador já validado; `verificar`)
 - **Registrado em:** 22/12/2026
 - **Evidências:** [AssistantInteractionService.kt](../../app/src/main/java/com/tiago/androidassistant/voice/AssistantInteractionService.kt),
   [AssistActivity.kt](../../app/src/main/java/com/tiago/androidassistant/voice/AssistActivity.kt),
@@ -95,8 +95,9 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
 - **"Aparecer sobre outros apps" (`SYSTEM_ALERT_WINDOW`):** a permissão já está declarada para o
   fallback, mas pedir ao usuário é decisão pendente; a nota de estado recomenda **não pedir
   agora** e manter o caminho por assistente padrão/notificação. `verificar` decisão final.
-- **Painel Lume v2:** o comportamento proposto de 2 botões/gestos ainda não está implementado;
-  ver [ADR 0009](0009-design-lume-v2.md) (pendente de aprovação).
+- **Painel Lume v2:** o comportamento de 2 botões/gestos foi aprovado; a implementação está em
+  andamento em sessão própria, fora da `main` na consulta (`verificar`). Ver
+  [ADR 0009](0009-design-lume-v2.md).
 
 ## Links
 
