@@ -59,6 +59,7 @@ versionado junto do código.
 | [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no emulador local; 1º run do CI `verificar`; roteiro no A32 pendente |
 | [0018](0018-sentry.md) | Sentry: erros, crashes, ANR, tracing e logs sem dados sensíveis (sem Session Replay) | aprovada — verificada em emulador (issue ANDROID-ASSISTANT-1); A32 e primeiro release com DSN pendentes |
 | [0019](0019-build-de-release.md) | Build de release manual no GitHub Actions (assinatura opcional, Sentry por secret) | em andamento ([PR #34](https://github.com/tiheat/android-assistant/pull/34); environment `release` protegido criado; primeiro run, keystore de produção e Sentry pendentes) |
+| [0020](0020-politica-de-retry.md) | Política de retry de rede/LLM (1 retry pré-resposta; nunca em read timeout/stream cortado/4xx/422) | em andamento ([PR #36](https://github.com/tiheat/android-assistant/pull/36); e2e no emulador/aparelho `verificar`; 0018 reservado ao Sentry) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no

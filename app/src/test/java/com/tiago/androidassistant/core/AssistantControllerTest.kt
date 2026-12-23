@@ -15,6 +15,7 @@ import com.tiago.androidassistant.llm.ChatClient
 import com.tiago.androidassistant.llm.ChatMessage
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
+import com.tiago.androidassistant.llm.RetryNotice
 import com.tiago.androidassistant.llm.VoiceSystemPrompt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -159,9 +161,20 @@ class AssistantControllerTest {
             }
         }
 
+        var retryNotice: RetryNotice? = null
+
         override fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk> {
             requests += config to messages
             return reply(messages)
+        }
+
+        override fun streamChat(
+            config: LlmConfig,
+            messages: List<ChatMessage>,
+            onRetry: (RetryNotice) -> Unit,
+        ): Flow<ChatChunk> = streamChat(config, messages).onStart {
+            // Na prática o retry (espera de segundos) precede qualquer texto; o delay reproduz isso.
+            retryNotice?.let { onRetry(it); kotlinx.coroutines.delay(100) }
         }
     }
 
@@ -870,6 +883,36 @@ class AssistantControllerTest {
             h.chat.requests.last().second.map { it.content },
         )
         assertEquals(8, h.controller.messages.value.size)
+    }
+
+    @Test
+    fun `retry longo avisa na tela e fala so acima de 4 s, sem poluir a resposta`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        h.chat.retryNotice = RetryNotice(attempt = 2, delayMs = 6_000)
+        h.speakCommand()
+        runCurrent()
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(AssistantController.SPOKEN_RETRYING.trim(), h.synth.spoken.first())
+        assertEquals(listOf("São dez horas.", "Algo mais?"), h.synth.spoken.drop(1))
+        assertEquals("a resposta não carrega o aviso", "São dez horas. Algo mais?", h.controller.messages.value.last().text)
+        assertTrue("aviso de retry some ao chegar texto", h.controller.notice.value != AssistantController.NOTICE_RETRYING)
+    }
+
+    @Test
+    fun `retry de 3 s so avisa na tela e nao fala`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        h.chat.retryNotice = RetryNotice(attempt = 2, delayMs = 3_000)
+        h.chat.reply = { flow { emit(ChatChunk("Ok.")) } }
+        h.speakCommand()
+        runCurrent()
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(listOf("Ok."), h.synth.spoken)
     }
 
     @Test

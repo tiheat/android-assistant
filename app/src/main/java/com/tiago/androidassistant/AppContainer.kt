@@ -43,6 +43,7 @@ import com.tiago.androidassistant.data.settingsDataStore
 import com.tiago.androidassistant.llm.ChatClient
 import com.tiago.androidassistant.llm.OpenAiChatClient
 import com.tiago.androidassistant.net.CleartextPolicy
+import com.tiago.androidassistant.net.RetryPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -86,7 +87,7 @@ class AppContainer(context: Context) {
     }
 
     val chatClient: ChatClient by lazy {
-        OpenAiChatClient(cleartextPolicy = cleartextPolicy)
+        OpenAiChatClient(cleartextPolicy = cleartextPolicy, retryPolicy = RetryPolicy.Chat)
     }
 
     /** Rede ativa medida (4G/5G/hotspot) para adiar download automático de ~108 MB. */

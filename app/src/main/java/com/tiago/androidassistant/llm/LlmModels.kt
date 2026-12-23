@@ -6,6 +6,9 @@ data class ChatMessage(
     val content: String,
 )
 
+/** Aviso de que o cliente vai esperar [delayMs] e tentar de novo ([attempt] = nº da nova tentativa). */
+data class RetryNotice(val attempt: Int, val delayMs: Long)
+
 /** Fragmento de resposta emitido pelo streaming. */
 data class ChatChunk(
     val delta: String,
@@ -22,6 +25,8 @@ data class LlmConfig(
     val model: String,
     val apiKey: String? = null,
     val systemPrompt: String? = null,
+    /** Teto do turno em ms (ex.: `replyTimeoutMs`): o retry não dorme além dele. Null = padrão da política. */
+    val turnBudgetMs: Long? = null,
 )
 
 /** Erros tipados do cliente LLM. */
@@ -30,7 +35,12 @@ sealed class LlmException(message: String, cause: Throwable? = null) : Exception
      * Resposta HTTP não-2xx. [body] é um trecho limitado do corpo, guardado só para
      * diagnóstico/log — nunca vai para [message] nem para a tela.
      */
-    class Http(val status: Int, val body: String) : LlmException("HTTP $status") {
+    class Http(
+        val status: Int,
+        val body: String,
+        /** Valor cru do cabeçalho `Retry-After`, se houver. */
+        val retryAfter: String? = null,
+    ) : LlmException("HTTP $status") {
         /**
          * Orçamento estourado no LiteLLM (`max_budget` da chave/usuário/time): HTTP 422 com
          * `"type": "budget_exceeded"` — distinto do 429 (rate limit), não passa com o tempo

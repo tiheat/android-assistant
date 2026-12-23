@@ -12,4 +12,14 @@ interface ChatClient {
      * Falhas são reportadas como [LlmException].
      */
     fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk>
+
+    /**
+     * Igual a [streamChat], avisando por [onRetry] antes de cada espera de retry automático
+     * (ADR 0020). Clientes sem retry só delegam.
+     */
+    fun streamChat(
+        config: LlmConfig,
+        messages: List<ChatMessage>,
+        onRetry: (RetryNotice) -> Unit,
+    ): Flow<ChatChunk> = streamChat(config, messages)
 }
