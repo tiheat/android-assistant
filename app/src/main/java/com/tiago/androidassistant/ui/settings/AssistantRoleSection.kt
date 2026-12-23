@@ -2,34 +2,37 @@ package com.tiago.androidassistant.ui.settings
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.res.Configuration
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tiago.androidassistant.R
-import com.tiago.androidassistant.ui.theme.AndroidAssistantTheme
+import com.tiago.androidassistant.ui.designsystem.AppTheme
+import com.tiago.androidassistant.ui.designsystem.LumeBadge
+import com.tiago.androidassistant.ui.designsystem.LumeButton
+import com.tiago.androidassistant.ui.designsystem.LumeButtonVariant
+import com.tiago.androidassistant.ui.designsystem.LumeCard
+import com.tiago.androidassistant.ui.designsystem.LumeIconTile
+import com.tiago.androidassistant.ui.designsystem.LumeIcons
+import com.tiago.androidassistant.ui.designsystem.LumeText
+import com.tiago.androidassistant.ui.designsystem.LumeTone
 import com.tiago.androidassistant.voice.AssistantRole
 import com.tiago.androidassistant.voice.LegacyAssistantCleanup
 import com.tiago.androidassistant.voice.RolePickerStep
@@ -118,51 +121,51 @@ enum class AssistantRoleState {
     UNSUPPORTED_STUB_RECOGNIZER,
 }
 
+/** Cartão "Assistente padrão do Android" do Lume (sem estado, para previews). */
 @Composable
 fun AssistantRoleCard(state: AssistantRoleState, onAction: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.settings_assistant_role_title), style = MaterialTheme.typography.titleSmall)
-            Text(
-                stringResource(
-                    when (state) {
-                        AssistantRoleState.UNSUPPORTED -> R.string.settings_assistant_role_unsupported
-                        AssistantRoleState.UNSUPPORTED_STUB_RECOGNIZER -> R.string.settings_assistant_role_stub_recognizer
-                        AssistantRoleState.DEFAULT -> R.string.settings_assistant_role_on
-                        AssistantRoleState.NOT_DEFAULT -> R.string.settings_assistant_role_off
-                    },
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val button = when (state) {
-                AssistantRoleState.UNSUPPORTED -> null
-                AssistantRoleState.UNSUPPORTED_STUB_RECOGNIZER -> R.string.settings_assistant_role_voice_input_button
-                else -> R.string.settings_assistant_role_button
+    val active = state == AssistantRoleState.DEFAULT
+    LumeCard(modifier = modifier) {
+        Row(verticalAlignment = Alignment.Top) {
+            LumeIconTile(LumeIcons.Sparkle, LumeTone.PRIMARY)
+            Spacer(Modifier.width(AppTheme.spacing.sm))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LumeText(
+                        stringResource(R.string.settings_assistant_role_title),
+                        AppTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(AppTheme.spacing.xs))
+                    LumeBadge(
+                        stringResource(if (active) R.string.settings_assistant_role_active else R.string.settings_assistant_role_inactive),
+                        if (active) LumeTone.SUCCESS else LumeTone.NEUTRAL,
+                        dot = true,
+                    )
+                }
+                Spacer(Modifier.height(AppTheme.spacing.xxs))
+                LumeText(
+                    stringResource(
+                        when (state) {
+                            AssistantRoleState.UNSUPPORTED -> R.string.settings_assistant_role_unsupported
+                            AssistantRoleState.UNSUPPORTED_STUB_RECOGNIZER -> R.string.settings_assistant_role_stub_recognizer
+                            AssistantRoleState.DEFAULT -> R.string.settings_assistant_role_on
+                            AssistantRoleState.NOT_DEFAULT -> R.string.settings_assistant_role_off
+                        },
+                    ),
+                    AppTheme.typography.bodySmall,
+                    color = AppTheme.colors.muted,
+                )
             }
-            if (button != null) OutlinedButton(onClick = onAction) { Text(stringResource(button)) }
+        }
+        val button = when (state) {
+            AssistantRoleState.UNSUPPORTED -> null
+            AssistantRoleState.UNSUPPORTED_STUB_RECOGNIZER -> R.string.settings_assistant_role_voice_input_button
+            else -> R.string.settings_assistant_role_button
+        }
+        if (button != null) {
+            Spacer(Modifier.height(AppTheme.spacing.md))
+            LumeButton(stringResource(button), onAction, variant = LumeButtonVariant.WARM, compact = true)
         }
     }
-}
-
-@Preview(name = "Assistente padrão — é o assistente (12+)")
-@Composable
-private fun AssistantRoleDefaultPreview() = AndroidAssistantTheme { AssistantRoleCard(AssistantRoleState.DEFAULT, onAction = {}) }
-
-@Preview(name = "Assistente padrão — não é o assistente (12+)")
-@Composable
-private fun AssistantRoleNotDefaultPreview() = AndroidAssistantTheme { AssistantRoleCard(AssistantRoleState.NOT_DEFAULT, onAction = {}) }
-
-@Preview(name = "Assistente padrão — Android ≤ 11")
-@Composable
-private fun AssistantRoleUnsupportedPreview() = AndroidAssistantTheme { AssistantRoleCard(AssistantRoleState.UNSUPPORTED, onAction = {}) }
-
-@Preview(name = "Assistente padrão — Android ≤ 11, stub ainda reconhecedor", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun AssistantRoleStubPreview() = AndroidAssistantTheme(darkTheme = true) {
-    AssistantRoleCard(AssistantRoleState.UNSUPPORTED_STUB_RECOGNIZER, onAction = {})
 }

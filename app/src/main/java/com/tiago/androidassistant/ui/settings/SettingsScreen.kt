@@ -3,43 +3,55 @@ package com.tiago.androidassistant.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
+import com.tiago.androidassistant.ui.designsystem.AppTheme
+import com.tiago.androidassistant.ui.designsystem.AppearanceMode
+import com.tiago.androidassistant.ui.designsystem.AppearanceSettings
+import com.tiago.androidassistant.ui.designsystem.LumeActionRow
+import com.tiago.androidassistant.ui.designsystem.LumeBadge
+import com.tiago.androidassistant.ui.designsystem.LumeButton
+import com.tiago.androidassistant.ui.designsystem.LumeButtonVariant
+import com.tiago.androidassistant.ui.designsystem.LumeCard
+import com.tiago.androidassistant.ui.designsystem.LumeGrid2
+import com.tiago.androidassistant.ui.designsystem.LumeIcons
+import com.tiago.androidassistant.ui.designsystem.LumeNote
+import com.tiago.androidassistant.ui.designsystem.LumeNotice
+import com.tiago.androidassistant.ui.designsystem.LumeOrb
+import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
+import com.tiago.androidassistant.ui.designsystem.LumeRichText
+import com.tiago.androidassistant.ui.designsystem.LumeSegment
+import com.tiago.androidassistant.ui.designsystem.LumeSegmented
+import com.tiago.androidassistant.ui.designsystem.LumeSettingsScaffold
+import com.tiago.androidassistant.ui.designsystem.LumeSettingsSection
+import com.tiago.androidassistant.ui.designsystem.LumeText
+import com.tiago.androidassistant.ui.designsystem.LumeTextAction
+import com.tiago.androidassistant.ui.designsystem.LumeTextField
+import com.tiago.androidassistant.ui.designsystem.LumeThemeCard
+import com.tiago.androidassistant.ui.designsystem.LumeThemeId
+import com.tiago.androidassistant.ui.designsystem.LumeTone
 import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.R
 import com.tiago.androidassistant.data.SettingsFieldError
 import com.tiago.androidassistant.data.SettingsValidator
 import com.tiago.androidassistant.llm.ChatMessage
+import com.tiago.androidassistant.net.CleartextPolicy
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
 import kotlinx.coroutines.CancellationException
@@ -51,9 +63,8 @@ import kotlinx.coroutines.withTimeout
 private const val TEST_TIMEOUT_MS = 30_000L
 private const val TEST_PROMPT = "Responda apenas: ok"
 
-private data class Feedback(val text: String, val isError: Boolean)
+data class Feedback(val text: String, val isError: Boolean)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -183,154 +194,269 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    val appearance by container.settingsRepository.appearance.collectAsState(initial = AppearanceSettings())
+
+    LumeSettingsScaffold(
+        title = stringResource(R.string.settings_title),
+        backDescription = stringResource(R.string.action_back),
+        onBack = onBack,
+        kicker = stringResource(R.string.settings_kicker),
+        modifier = modifier,
+    ) {
+        AppearanceSection(
+            appearance = appearance,
+            onMode = { mode -> scope.launch { container.settingsRepository.setAppearanceMode(mode) } },
+            onTheme = { theme -> scope.launch { container.settingsRepository.setThemeId(theme) } },
+        )
+
+        LumeSettingsSection(stringResource(R.string.settings_section_system)) {
             AssistantRoleSection()
+            PanelFallbackSection()
+        }
 
+        LumeSettingsSection(stringResource(R.string.settings_section_listening)) {
             AlwaysListeningSection()
+        }
 
-            OutlinedTextField(
-                value = baseUrl,
-                onValueChange = {
+        // Pós-merge dos PRs #10 (Voz do assistente) e #12 (Transcrição da fala): cada um entra aqui
+        // como LumeSettingsSection + LumeCard, antes de Conexão (ver LumeSettings.kt).
+
+        LumeSettingsSection(stringResource(R.string.settings_section_connection)) {
+            ConnectionCard(
+                form = ConnectionForm(
+                    baseUrl = baseUrl,
+                    model = model,
+                    apiKey = apiKeyInput,
+                    systemPrompt = systemPrompt,
+                    hasStoredKey = hasStoredKey,
+                    baseUrlError = baseUrlError,
+                    modelError = modelError,
+                    busy = isSaving || isTesting,
+                    testing = isTesting,
+                    feedback = feedback,
+                    baseUrlWarning = if (ConnectionWarnings.showCleartextWarning(baseUrl, cleartextPolicy)) {
+                        stringResource(R.string.settings_warning_cleartext_debug)
+                    } else {
+                        null
+                    },
+                ),
+                onBaseUrl = {
                     baseUrl = it
                     baseUrlError = null
                 },
-                label = { Text(stringResource(R.string.settings_base_url_label)) },
-                placeholder = { Text(stringResource(R.string.settings_base_url_hint)) },
-                singleLine = true,
-                isError = baseUrlError != null,
-                supportingText = {
-                    val errorText = fieldErrorText(baseUrlError)
-                    when {
-                        errorText != null -> Text(
-                            errorText,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        cleartextPolicy.allowCleartext && SettingsValidator.isCleartext(baseUrl) -> Text(
-                            stringResource(R.string.settings_warning_cleartext_debug),
-                        )
-                    }
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = model,
-                onValueChange = {
+                onModel = {
                     model = it
                     modelError = null
                 },
-                label = { Text(stringResource(R.string.settings_model_label)) },
-                placeholder = { Text(stringResource(R.string.settings_model_hint)) },
-                singleLine = true,
-                isError = modelError != null,
-                supportingText = {
-                    val errorText = fieldErrorText(modelError)
-                    if (errorText != null) {
-                        Text(errorText, color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
+                onApiKey = { apiKeyInput = it },
+                onSystemPrompt = { systemPrompt = it },
+                onRemoveKey = ::removeStoredKey,
+                onSave = ::saveSettings,
+                onTest = ::testConnection,
             )
+        }
+    }
+}
 
-            OutlinedTextField(
-                value = apiKeyInput,
-                onValueChange = { apiKeyInput = it },
-                label = { Text(stringResource(R.string.settings_api_key_label)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = {
-                    Text(
-                        stringResource(
-                            if (hasStoredKey) {
-                                R.string.settings_api_key_hint_saved
-                            } else {
-                                R.string.settings_api_key_hint_empty
-                            },
-                        ),
+/** Estado do formulário de conexão (sem estado próprio, para previews). */
+data class ConnectionForm(
+    val baseUrl: String = "",
+    val model: String = "",
+    val apiKey: String = "",
+    val systemPrompt: String = "",
+    val hasStoredKey: Boolean = false,
+    val baseUrlError: SettingsFieldError? = null,
+    val modelError: SettingsFieldError? = null,
+    val busy: Boolean = false,
+    val testing: Boolean = false,
+    val feedback: Feedback? = null,
+    /** Aviso não bloqueante da URL base (ex.: http:// aceito só no build de debug). */
+    val baseUrlWarning: String? = null,
+)
+
+@Composable
+fun ConnectionCard(
+    form: ConnectionForm,
+    onBaseUrl: (String) -> Unit,
+    onModel: (String) -> Unit,
+    onApiKey: (String) -> Unit,
+    onSystemPrompt: (String) -> Unit,
+    onRemoveKey: () -> Unit,
+    onSave: () -> Unit,
+    onTest: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LumeCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md)) {
+            LumeText(stringResource(R.string.settings_connection_title), AppTheme.typography.titleMedium)
+            LumeTextField(
+                value = form.baseUrl,
+                onValueChange = onBaseUrl,
+                label = stringResource(R.string.settings_base_url_label),
+                placeholder = stringResource(R.string.settings_base_url_hint),
+                isError = form.baseUrlError != null,
+                supporting = fieldErrorText(form.baseUrlError) ?: form.baseUrlWarning,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+            LumeTextField(
+                value = form.model,
+                onValueChange = onModel,
+                label = stringResource(R.string.settings_model_label),
+                placeholder = stringResource(R.string.settings_model_hint),
+                isError = form.modelError != null,
+                supporting = fieldErrorText(form.modelError),
+            )
+            Column {
+                LumeTextField(
+                    value = form.apiKey,
+                    onValueChange = onApiKey,
+                    label = stringResource(R.string.settings_api_key_label),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supporting = stringResource(
+                        if (form.hasStoredKey) R.string.settings_api_key_hint_saved else R.string.settings_api_key_hint_empty,
+                    ),
+                    trailingLabel = if (form.hasStoredKey) {
+                        { LumeBadge(stringResource(R.string.settings_api_key_saved_badge), LumeTone.SUCCESS) }
+                    } else {
+                        null
+                    },
+                )
+                if (form.hasStoredKey) {
+                    LumeTextAction(
+                        stringResource(R.string.settings_remove_key),
+                        onRemoveKey,
+                        color = AppTheme.colors.error,
+                        enabled = !form.busy,
                     )
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (hasStoredKey) {
-                TextButton(
-                    onClick = ::removeStoredKey,
-                    enabled = !isSaving && !isTesting,
-                ) {
-                    Text(stringResource(R.string.settings_remove_key))
                 }
             }
-
-            OutlinedTextField(
-                value = systemPrompt,
-                onValueChange = { systemPrompt = it },
-                label = { Text(stringResource(R.string.settings_system_prompt_label)) },
-                placeholder = { Text(stringResource(R.string.settings_system_prompt_hint)) },
+            LumeTextField(
+                value = form.systemPrompt,
+                onValueChange = onSystemPrompt,
+                label = stringResource(R.string.settings_system_prompt_label),
+                placeholder = stringResource(R.string.settings_system_prompt_hint),
+                singleLine = false,
                 minLines = 2,
                 maxLines = 5,
-                modifier = Modifier.fillMaxWidth(),
+                trailingLabel = { LumeText(stringResource(R.string.settings_system_prompt_optional), AppTheme.typography.bodySmall, color = AppTheme.colors.muted) },
             )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Button(
-                    onClick = ::saveSettings,
-                    enabled = !isSaving && !isTesting,
-                ) {
-                    Text(stringResource(R.string.settings_save))
-                }
-                OutlinedButton(
-                    onClick = ::testConnection,
-                    enabled = !isSaving && !isTesting,
-                ) {
-                    Text(
-                        stringResource(
-                            if (isTesting) R.string.settings_testing else R.string.settings_test_connection,
-                        ),
-                    )
-                }
+            form.feedback?.let { result ->
+                LumeNotice(text = result.text, tone = if (result.isError) LumeTone.ERROR else LumeTone.SUCCESS)
             }
-
-            feedback?.let { result ->
-                Text(
-                    text = result.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (result.isError) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
+            LumeActionRow {
+                LumeButton(
+                    stringResource(R.string.settings_save),
+                    onSave,
+                    enabled = !form.busy,
+                    modifier = Modifier.weight(1f),
+                )
+                LumeButton(
+                    stringResource(if (form.testing) R.string.settings_testing else R.string.settings_test_connection),
+                    onTest,
+                    variant = LumeButtonVariant.SOFT,
+                    enabled = !form.busy,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
     }
+}
+
+/** Aparência: modo (Sistema/Claro/Escuro) + 4 temas + prévia; aplica na hora, sem "Salvar". */
+@Composable
+fun AppearanceSection(
+    appearance: AppearanceSettings,
+    onMode: (AppearanceMode) -> Unit,
+    onTheme: (LumeThemeId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val modes = AppearanceMode.entries
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.section)) {
+        LumeSettingsSection(stringResource(R.string.settings_section_appearance)) {
+            LumeCard {
+                LumeText(stringResource(R.string.settings_appearance_mode_title), AppTheme.typography.titleMedium)
+                Spacer(Modifier.height(AppTheme.spacing.md))
+                LumeSegmented(
+                    options = listOf(
+                        LumeSegment(stringResource(R.string.settings_appearance_system), LumeIcons.Contrast),
+                        LumeSegment(stringResource(R.string.settings_appearance_light), LumeIcons.Sun),
+                        LumeSegment(stringResource(R.string.settings_appearance_dark), LumeIcons.Moon),
+                    ),
+                    selectedIndex = modes.indexOf(appearance.mode),
+                    onSelect = { onMode(modes[it]) },
+                )
+                Spacer(Modifier.height(AppTheme.spacing.sm))
+                LumeRichText(
+                    when (appearance.mode) {
+                        AppearanceMode.SYSTEM -> stringResource(
+                            R.string.settings_appearance_system_hint,
+                            stringResource(if (AppTheme.isDark) R.string.settings_appearance_now_dark else R.string.settings_appearance_now_light),
+                        )
+                        AppearanceMode.LIGHT -> stringResource(R.string.settings_appearance_light_hint)
+                        AppearanceMode.DARK -> stringResource(R.string.settings_appearance_dark_hint)
+                    },
+                    AppTheme.typography.bodySmall,
+                )
+            }
+        }
+        LumeSettingsSection(stringResource(R.string.settings_section_theme)) {
+            LumeCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LumeText(stringResource(R.string.settings_theme_title), AppTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    LumeBadge(stringResource(R.string.settings_theme_count), LumeTone.NEUTRAL)
+                }
+                Spacer(Modifier.height(AppTheme.spacing.md))
+                LumeGrid2(LumeThemeId.entries) { id, cellModifier ->
+                    LumeThemeCard(
+                        themeId = id,
+                        name = themeName(id),
+                        selected = id == appearance.themeId,
+                        onClick = { onTheme(id) },
+                        modifier = cellModifier,
+                    )
+                }
+                Spacer(Modifier.height(AppTheme.spacing.sm))
+                LumeText(stringResource(R.string.settings_theme_hint), AppTheme.typography.bodySmall, color = AppTheme.colors.muted)
+            }
+            LumeNote(stringResource(R.string.settings_appearance_saved_hint))
+        }
+        LumeSettingsSection(stringResource(R.string.settings_section_preview)) {
+            LumeCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LumeOrb(LumeOrbPhase.LISTEN, AppTheme.sizes.orbPreview, ringed = false, showFace = false, animate = false)
+                    Spacer(Modifier.width(AppTheme.spacing.md))
+                    Column(Modifier.weight(1f)) {
+                        LumeText(stringResource(R.string.settings_preview_title), AppTheme.typography.titleMedium)
+                        LumeText(stringResource(R.string.settings_preview_body), AppTheme.typography.bodySmall, color = AppTheme.colors.muted)
+                    }
+                }
+                Spacer(Modifier.height(AppTheme.spacing.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.xs)) {
+                    LumeBadge(stringResource(R.string.settings_preview_primary), LumeTone.PRIMARY)
+                    LumeBadge(stringResource(R.string.settings_preview_secondary), LumeTone.SECONDARY)
+                    LumeBadge(stringResource(R.string.settings_preview_tertiary), LumeTone.TERTIARY)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun themeName(id: LumeThemeId): String = stringResource(
+    when (id) {
+        LumeThemeId.CREME -> R.string.settings_theme_creme
+        LumeThemeId.MARE -> R.string.settings_theme_mare
+        LumeThemeId.LAVANDA -> R.string.settings_theme_lavanda
+        LumeThemeId.FLORESTA -> R.string.settings_theme_floresta
+    },
+)
+
+/** Avisos não bloqueantes do formulário de conexão (puro, testável na JVM). */
+object ConnectionWarnings {
+    /** Build de debug aceita http:// (ADR 0014), mas avisa que vai sem criptografia. */
+    fun showCleartextWarning(baseUrl: String, policy: CleartextPolicy): Boolean =
+        policy.allowCleartext && SettingsValidator.isCleartext(baseUrl)
 }
 
 @Composable

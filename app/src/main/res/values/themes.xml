@@ -1,8 +1,10 @@
 <resources>
+    <!-- Janela antes do Compose desenhar: fundo do tema padrão do Lume (Creme claro/escuro). -->
     <style name="Theme.AndroidAssistant" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/lume_window_background</item>
     </style>
 
     <!-- Superfície da invocação do assistente: janela translúcida, o painel desenha o scrim. -->

@@ -14,12 +14,25 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.tiago.androidassistant.net.CleartextPolicy
 import kotlinx.coroutines.withContext
+import com.tiago.androidassistant.ui.designsystem.AppearanceMode
+import com.tiago.androidassistant.ui.designsystem.AppearanceSettings
+import com.tiago.androidassistant.ui.designsystem.LumeThemeId
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Preferência do modo "escuta sempre ligada" (separada para a UI testar sem DataStore). */
 interface ListeningPreference {
     val alwaysListening: Flow<Boolean>
     suspend fun setAlwaysListening(enabled: Boolean)
+}
+
+/**
+ * Tema e modo de aparência do Lume (chaves `theme_id` e `appearance_mode`), aplicados na hora e
+ * lidos também pelo painel do assistente. Separada para a UI testar sem DataStore.
+ */
+interface AppearancePreference {
+    val appearance: Flow<AppearanceSettings>
+    suspend fun setThemeId(themeId: LumeThemeId)
+    suspend fun setAppearanceMode(mode: AppearanceMode)
 }
 
 /** Configurações do app, incluindo a API key já decifrada em memória. */
@@ -70,7 +83,7 @@ class SettingsRepository(
     private val secretStore: SecretStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val cleartextPolicy: CleartextPolicy = CleartextPolicy.HttpsOnly,
-) : ListeningPreference {
+) : ListeningPreference, AppearancePreference {
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         withContext(ioDispatcher) { prefs.toSettings() }
     }
@@ -88,6 +101,22 @@ class SettingsRepository(
 
     override suspend fun setAlwaysListening(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[Keys.ALWAYS_LISTENING] = enabled }
+    }
+
+    /** Padrão Creme + Seguir o sistema; valores desconhecidos caem no padrão. */
+    override val appearance: Flow<AppearanceSettings> = dataStore.data.map { prefs ->
+        AppearanceSettings(
+            themeId = LumeThemeId.fromKey(prefs[Keys.THEME_ID]),
+            mode = AppearanceMode.fromKey(prefs[Keys.APPEARANCE_MODE]),
+        )
+    }
+
+    override suspend fun setThemeId(themeId: LumeThemeId) {
+        dataStore.edit { prefs -> prefs[Keys.THEME_ID] = themeId.key }
+    }
+
+    override suspend fun setAppearanceMode(mode: AppearanceMode) {
+        dataStore.edit { prefs -> prefs[Keys.APPEARANCE_MODE] = mode.key }
     }
 
     /**
@@ -143,6 +172,8 @@ class SettingsRepository(
         val SYSTEM_PROMPT = stringPreferencesKey("system_prompt")
         val API_KEY_ENCRYPTED = stringPreferencesKey("api_key_encrypted")
         val ALWAYS_LISTENING = booleanPreferencesKey("always_listening")
+        val THEME_ID = stringPreferencesKey("theme_id")
+        val APPEARANCE_MODE = stringPreferencesKey("appearance_mode")
     }
 }
 

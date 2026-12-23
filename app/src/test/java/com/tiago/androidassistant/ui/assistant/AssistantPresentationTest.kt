@@ -1,0 +1,128 @@
+package com.tiago.androidassistant.ui.assistant
+
+import com.tiago.androidassistant.R
+import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.core.MessageRole
+import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AssistantPresentationTest {
+
+    private val allStates = listOf(
+        AssistantState.Stopped,
+        AssistantState.Preparing(null),
+        AssistantState.Preparing(0.4f),
+        AssistantState.Listening,
+        AssistantState.Capturing(),
+        AssistantState.Capturing(speechDetected = true),
+        AssistantState.Transcribing,
+        AssistantState.Thinking,
+        AssistantState.Speaking,
+        AssistantState.Error("falha"),
+    )
+
+    @Test
+    fun `cada estado tem carinha propria`() {
+        assertEquals(LumeOrbPhase.IDLE, AssistantPresentation.phase(AssistantState.Stopped))
+        assertEquals(LumeOrbPhase.DOWNLOAD, AssistantPresentation.phase(AssistantState.Preparing(0.1f)))
+        assertEquals(LumeOrbPhase.LISTEN, AssistantPresentation.phase(AssistantState.Listening))
+        assertEquals(LumeOrbPhase.CAPTURE, AssistantPresentation.phase(AssistantState.Capturing()))
+        assertEquals(LumeOrbPhase.TRANSCRIBE, AssistantPresentation.phase(AssistantState.Transcribing))
+        assertEquals(LumeOrbPhase.THINK, AssistantPresentation.phase(AssistantState.Thinking))
+        assertEquals(LumeOrbPhase.SPEAK, AssistantPresentation.phase(AssistantState.Speaking))
+        assertEquals(LumeOrbPhase.ERROR, AssistantPresentation.phase(AssistantState.Error("x")))
+        assertEquals(LumeOrbPhase.DENIED, AssistantPresentation.phase(AssistantState.Stopped, micDenied = true))
+        // Com sessão ativa, a permissão já foi concedida: segue o loop.
+        assertEquals(LumeOrbPhase.LISTEN, AssistantPresentation.phase(AssistantState.Listening, micDenied = true))
+    }
+
+    @Test
+    fun `copy de erro e permissao usa a variante A`() {
+        assertEquals(R.string.assistant_title_error, AssistantPresentation.hero(AssistantState.Error("x")).title)
+        assertEquals(R.string.assistant_title_denied, AssistantPresentation.hero(AssistantState.Stopped, micDenied = true).title)
+        assertEquals(R.string.assistant_status_denied, AssistantPresentation.hero(AssistantState.Stopped, micDenied = true).chip)
+        assertEquals(
+            ErrorCopy(R.string.assistant_error_models_title, R.string.assistant_error_models_body),
+            AssistantPresentation.sessionError("Falha ao baixar modelo: timeout"),
+        )
+        assertEquals(
+            ErrorCopy(R.string.assistant_error_mic_title, R.string.assistant_error_mic_body),
+            AssistantPresentation.sessionError("AudioRecord não inicializou"),
+        )
+    }
+
+    @Test
+    fun `download mostra progresso e carregamento nao`() {
+        assertEquals(R.string.assistant_status_downloading, AssistantPresentation.hero(AssistantState.Preparing(0.4f)).chip)
+        assertEquals(R.string.assistant_status_loading, AssistantPresentation.hero(AssistantState.Preparing(null)).chip)
+    }
+
+    @Test
+    fun `selo com ondas so nas fases ativas`() {
+        for (state in allStates) {
+            val copy = AssistantPresentation.hero(state)
+            assertEquals(state.toString(), AssistantPresentation.phase(state).isActive, copy.waves)
+        }
+    }
+
+    @Test
+    fun `acoes da base por estado`() {
+        assertEquals(listOf(MainAction.START), AssistantPresentation.actions(AssistantState.Stopped))
+        assertEquals(listOf(MainAction.RETRY), AssistantPresentation.actions(AssistantState.Error("x")))
+        assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Listening))
+        assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Preparing(null)))
+        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Speaking))
+    }
+
+    @Test
+    fun `cartao sempre ouvindo e envio de texto`() {
+        assertTrue(AssistantPresentation.showAlwaysListening(AssistantState.Listening, micDenied = false))
+        assertFalse(AssistantPresentation.showAlwaysListening(AssistantState.Thinking, micDenied = false))
+        assertFalse(AssistantPresentation.showAlwaysListening(AssistantState.Stopped, micDenied = true))
+        assertTrue(AssistantPresentation.canSend(AssistantState.Error("x")))
+        assertFalse(AssistantPresentation.canSend(AssistantState.Speaking))
+    }
+
+    @Test
+    fun `painel tem so Abrir e Fechar em todos os estados`() {
+        assertEquals(listOf(PanelAction.OPEN, PanelAction.CLOSE), AssistPanelPresentation.actions)
+    }
+
+    @Test
+    fun `fases do painel`() {
+        assertEquals(PanelPhase.LISTENING, AssistPanelPresentation.phase(AssistantState.Capturing(), null))
+        assertEquals(PanelPhase.TRANSCRIBING, AssistPanelPresentation.phase(AssistantState.Transcribing, null))
+        assertEquals(PanelPhase.THINKING, AssistPanelPresentation.phase(AssistantState.Thinking, null))
+        assertEquals(PanelPhase.SPEAKING, AssistPanelPresentation.phase(AssistantState.Speaking, null))
+        assertEquals(PanelPhase.ERROR, AssistPanelPresentation.phase(AssistantState.Error("x"), null))
+        assertEquals(PanelPhase.ERROR, AssistPanelPresentation.phase(AssistantState.Listening, "Erro do LLM: 502"))
+        assertEquals(PanelPhase.ERROR, AssistPanelPresentation.phase(AssistantState.Stopped, null, micDenied = true))
+        // Turno em curso tem prioridade sobre um aviso antigo.
+        assertEquals(PanelPhase.SPEAKING, AssistPanelPresentation.phase(AssistantState.Speaking, "aviso"))
+        assertEquals(PanelPhase.LISTENING, AssistPanelPresentation.phase(AssistantState.Preparing(null), null))
+    }
+
+    @Test
+    fun `cabecalho do painel mostra a carinha do estado`() {
+        assertEquals(LumeOrbPhase.CAPTURE, AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Capturing()).orb)
+        assertEquals(LumeOrbPhase.DOWNLOAD, AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Preparing(null)).orb)
+        assertEquals(LumeOrbPhase.LISTEN, AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Listening).orb)
+        assertEquals(LumeOrbPhase.IDLE, AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Stopped).orb)
+        assertEquals(LumeOrbPhase.THINK, AssistPanelPresentation.header(PanelPhase.THINKING, AssistantState.Thinking).orb)
+        val error = AssistPanelPresentation.header(PanelPhase.ERROR, AssistantState.Listening)
+        assertEquals(LumeOrbPhase.ERROR, error.orb)
+        assertEquals(R.string.assist_status_error, error.chip)
+        assertEquals(LumeOrbPhase.DENIED, AssistPanelPresentation.header(PanelPhase.ERROR, AssistantState.Stopped, micDenied = true).orb)
+    }
+
+    @Test
+    fun `painel mostra so a troca desta invocacao`() {
+        val messages = (1L..4L).map { ConversationMessage(it, MessageRole.USER, "m$it") }
+        assertEquals(listOf(3L, 4L), AssistPanelPresentation.exchange(messages, since = 2L).map { it.id })
+        assertTrue(AssistPanelPresentation.exchange(messages, since = Long.MAX_VALUE).isEmpty())
+    }
+}

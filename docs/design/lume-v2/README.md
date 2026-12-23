@@ -1,0 +1,87 @@
+# Lume v2 — especificação aprovada e implementação
+
+Direção visual **Lume v2** e o **Design System** do app, aprovados pelo usuário em 22/12/2026 e
+implementados na camada `com.tiago.androidassistant.ui.designsystem`.
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| [`design-system.md`](design-system.md) | Tokens (cores dos 4 temas × claro/escuro, tipografia, espaçamento, raios, movimento), orbe/carinha, ícones e componentes |
+| [`lume-v2-especificacao.md`](lume-v2-especificacao.md) | Mudanças do v2, temas/aparência, copy de erro (variantes), carinha por estado, painel e gestos |
+| [`lume-v2.html`](lume-v2.html) / [`design-system.html`](design-system.html) | Mockups interativos aprovados (abrir no navegador) |
+| [`mockups/`](mockups/) | Prévias WebP dos mockups aprovados (referência visual) |
+| [`previews/`](previews/) | Prints do app implementado (catálogo de previews renderizado no emulador) |
+
+## Decisões aprovadas
+
+1. **Temas:** Creme (padrão), Maré, Lavanda e Floresta, cada um claro/escuro.
+2. **Modo de aparência:** Seguir o sistema (padrão) / Claro / Escuro, independente do tema.
+3. **Aplicação imediata e persistida:** chaves `theme_id` (`creme|mare|lavanda|floresta`) e
+   `appearance_mode` (`system|light|dark`) no DataStore (`SettingsRepository`), lidas pelo app e
+   pelo painel do assistente; seção **Aparência** no topo de Configurações, sem botão “Salvar”.
+4. **Topo da tela inicial limpo:** sem o título “Assistente” com a bolinha de status; ficam só
+   “Limpar” (com conversa) e a engrenagem.
+5. **Copy de erro Variante A** (clara e direta), sem “Ops”, exclamações, emoji ou linguagem fofa
+   em erros/permissões; CTAs “Tentar novamente”, “Abrir ajustes”, “Abrir configurações”.
+6. **Carinha em todos os estados** (desligado, baixando, ouvindo, capturando, transcrevendo,
+   pensando, falando, erro, sem permissão) com movimento comedido só nas fases ativas (piscar e
+   orelhas 4,8 s; boca 0,8–0,9 s; pontinhos 1,3 s), estados passivos estáticos, sem pulsos de anéis
+   nem morph; fallback estático com “remover animações” e fora de primeiro plano.
+7. **Painel do assistente:** só **Abrir** (primário) e **Fechar** (mute); sem “Cancelar”, “Falar de
+   novo” ou retry no erro. Fechar e toque fora param a fala e fecham; arrastar para cima no
+   handle/cabeçalho abre o app (folha segue o dedo, ≥ 96 dp ou ≥ 600 dp/s, saída 220 ms, entrada do
+   app 240 ms, volta com mola sem quique). O painel mostra só a invocação atual.
+8. **Fonte Nunito empacotada** (`res/font/nunito.ttf`, variável, SIL OFL 1.1 —
+   `app/src/main/assets/licenses/nunito-OFL.txt`), com fallback do sistema.
+9. **19 ícones vetoriais locais** (`LumeIcons`), sem `material-icons-extended`.
+10. **Escopo:** UI/UX + preferências locais; pipeline de voz/LLM/STT/TTS inalterado.
+
+## Mapa da implementação
+
+| Peça | Código |
+| --- | --- |
+| Temas, modo e tokens (`LumeColors`, `LumeSpacing`, `LumeRadii`, `LumeSizes`, `LumeMotion`, `LumePanelGesture`) | [`LumeTokens.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeTokens.kt), [`LumePalettes.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumePalettes.kt) (gerado de `lume-v2.html`) |
+| `LumeTheme`, `AppTheme.*`, `LumeShapes`, `LumeAnimations`, reduced motion | [`LumeTheme.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeTheme.kt) |
+| Tipografia (Nunito) | [`LumeTypography.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeTypography.kt) |
+| Ícones | [`LumeIcons.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeIcons.kt) |
+| Orbe/carinha | [`LumeOrb.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeOrb.kt) |
+| Componentes (botões, selos, cartões, avisos, switch, campo, segmented, cartão de tema, bolha, composer, top bar) | [`LumeComponents.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeComponents.kt) |
+| Padrão de Configurações (`LumeSettingsScaffold`, `LumeSettingsSection`, `LumeOptionList`, `LumeNote`, `LumeGrid2`) | [`LumeSettings.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeSettings.kt) |
+| Folha do painel, gesto e entrada do app (`LumeAssistSheet`, `PanelGesturePolicy`, `LumeAppEnter`) | [`LumePanel.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumePanel.kt) |
+| Estado → apresentação (tela principal e painel) | [`AssistantPresentation.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/assistant/AssistantPresentation.kt) |
+| Previews e catálogo para prints | [`LumePreviewCatalog.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/preview/LumePreviewCatalog.kt), `DesignPreviewActivity` (só debug) |
+
+## Configurações extensíveis
+
+A tela de Configurações é uma sequência de seções do DS:
+
+```kotlin
+LumeSettingsScaffold(título, voltar) {
+    AppearanceSection(…)                         // Aparência, Tema, Prévia
+    LumeSettingsSection("Sistema") { … }          // assistente padrão + fallbacks do painel
+    LumeSettingsSection("Escuta") { … }           // escuta sempre ligada, bateria, Samsung
+    // Voz do assistente (PR #10) e Transcrição da fala (PR #12) entram aqui
+    LumeSettingsSection("Conexão") { … }          // LLM: campos, Salvar, Testar conexão
+}
+```
+
+Para uma seção nova (ex.: **Voz do assistente** do PR #10 e **Transcrição da fala** do PR #12,
+portadas depois do merge deste PR): `LumeSettingsSection(rótulo)` + um ou mais `LumeCard`; motor
+(“No aparelho” / “LiteLLM”) com `LumeSegmented`; vozes/estilos/modelos com `LumeOptionList`;
+campos com `LumeTextField`; estado/aviso com `LumeBadge`/`LumeNotice`; ações com `LumeButton`
+(`PRIMARY` para salvar, `SOFT` para testar) em `LumeActionRow`. Nada de cores/medidas na tela.
+
+## Prints
+
+Gerados com o catálogo [`LumePreviewCatalog`](../../../app/src/main/java/com/tiago/androidassistant/ui/preview/LumePreviewCatalog.kt)
+(as mesmas composições das `@Preview`), renderizado pela `DesignPreviewActivity` do build de debug
+num emulador (instância isolada, 360×800 dp, animações no fallback estático):
+
+```bash
+adb shell am start -n com.tiago.androidassistant/.debug.DesignPreviewActivity \
+  --es screen listen --es theme mare --ez dark true
+adb exec-out screencap -p > listen-mare-dark.png
+```
+
+Telas: `idle`, `download`, `listen`, `capture`, `transcribe`, `think`, `speak`, `error`, `denied`,
+`panel-listening`, `panel-transcribing`, `panel-thinking`, `panel-speaking`, `panel-error`,
+`settings-appearance`, `settings-system`, `settings-connection`, `ds-gallery`.

@@ -4,8 +4,14 @@
     <!--
       Exceção só do build debug: permite http:// para LiteLLM local durante o desenvolvimento.
       Release mantém usesCleartextTraffic="false" do manifest principal (só HTTPS).
+      DesignPreviewActivity: galeria de previews do Lume para gerar os prints dos PRs de UI.
     -->
     <application
         android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic" />
+        tools:replace="android:usesCleartextTraffic">
+        <activity
+            android:name=".debug.DesignPreviewActivity"
+            android:exported="true"
+            android:theme="@style/Theme.AndroidAssistant" />
+    </application>
 </manifest>
