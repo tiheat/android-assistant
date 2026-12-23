@@ -13,51 +13,57 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.MainActivity
 import com.tiago.androidassistant.R
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.core.AssistantState
-import com.tiago.androidassistant.core.isSessionActive
 import com.tiago.androidassistant.core.isTurnActive
+import com.tiago.androidassistant.ui.AppThemeHost
+import com.tiago.androidassistant.ui.assistant.AssistPanelPresentation
 import com.tiago.androidassistant.ui.assistant.AssistantUiState
 import com.tiago.androidassistant.ui.assistant.AssistantViewModel
 import com.tiago.androidassistant.ui.assistant.MessageBubble
-import com.tiago.androidassistant.ui.assistant.StatusPanel
-import com.tiago.androidassistant.ui.theme.AndroidAssistantTheme
+import com.tiago.androidassistant.ui.assistant.PanelAction
+import com.tiago.androidassistant.ui.assistant.PanelPhase
+import com.tiago.androidassistant.ui.designsystem.AppTheme
+import com.tiago.androidassistant.ui.designsystem.LumeActionRow
+import com.tiago.androidassistant.ui.designsystem.LumeAssistSheet
+import com.tiago.androidassistant.ui.designsystem.LumeButton
+import com.tiago.androidassistant.ui.designsystem.LumeButtonVariant
+import com.tiago.androidassistant.ui.designsystem.LumeHSpace
+import com.tiago.androidassistant.ui.designsystem.LumeIcons
+import com.tiago.androidassistant.ui.designsystem.LumeNote
+import com.tiago.androidassistant.ui.designsystem.LumeNotice
+import com.tiago.androidassistant.ui.designsystem.LumeOrb
+import com.tiago.androidassistant.ui.designsystem.LumeStatusChip
+import com.tiago.androidassistant.ui.designsystem.LumeText
+import com.tiago.androidassistant.ui.designsystem.LumeTone
+import com.tiago.androidassistant.ui.designsystem.LumeVSpace
+import com.tiago.androidassistant.ui.designsystem.tone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -80,6 +86,9 @@ class AssistActivity : ComponentActivity() {
     private lateinit var permissions: ActivityResultLauncher<Array<String>>
     private var openingApp = false
 
+    /** Desbloqueio cancelado depois do swipe/Abrir: a folha volta. */
+    private var openCancelled by mutableIntStateOf(0)
+
     /** O painel chegou a aparecer com a tela ligada (o usuário viu). */
     private var seenByUser = false
 
@@ -90,16 +99,20 @@ class AssistActivity : ComponentActivity() {
             if (AudioCapture.hasRecordPermission(this)) viewModel.invokeAssistant() else viewModel.onMicPermissionDenied()
         }
         setContent {
-            AndroidAssistantTheme {
+            AppThemeHost(AppContainer.get(this).settingsRepository.appearance) {
                 val ui by viewModel.uiState.collectAsState()
                 val since by viewModel.invocationStart.collectAsState()
                 AssistPanel(
                     ui = ui,
                     since = since ?: Long.MAX_VALUE,
-                    onTalkAgain = ::invoke,
-                    onCancel = viewModel::cancelTurn,
-                    onOpenApp = ::openApp,
-                    onClose = ::close,
+                    onDismissStart = {
+                        // Fechar / toque fora: para a fala e cancela o turno já no início da animação.
+                        viewModel.cancelTurn()
+                        viewModel.endInvocation()
+                    },
+                    onDismissed = ::close,
+                    onOpen = ::openApp,
+                    resetKey = openCancelled,
                 )
             }
         }
@@ -181,28 +194,46 @@ class AssistActivity : ComponentActivity() {
 
     private fun close() {
         viewModel.endInvocation()
-        if (!isFinishing) finish()
+        if (!isFinishing) {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
-    /** O app completo (histórico, Configurações com a API key) só depois de desbloquear. */
+    /**
+     * Abrir (botão ou swipe up): encerra a invocação, cancela o turno e para a fala, depois abre o
+     * app. O app completo (histórico, Configurações com a API key) só depois de desbloquear.
+     */
     private fun openApp() {
+        viewModel.cancelTurn()
         val keyguard = getSystemService(KeyguardManager::class.java)
         val launch = {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            viewModel.endInvocation()
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(MainActivity.EXTRA_FROM_PANEL, true),
+            )
+            // A entrada do app é animada pela própria MainActivity (LumeAppEnter).
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
             finish()
         }
+        openingApp = true
         if (keyguard?.isKeyguardLocked == true) {
-            openingApp = true
             keyguard.requestDismissKeyguard(
                 this,
                 object : KeyguardManager.KeyguardDismissCallback() {
                     override fun onDismissSucceeded() = launch()
                     override fun onDismissCancelled() {
                         openingApp = false
+                        openCancelled++
                     }
 
                     override fun onDismissError() {
                         openingApp = false
+                        openCancelled++
                     }
                 },
             )
@@ -242,69 +273,110 @@ class AssistActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Painel Lume v2: só a troca desta invocação (privacidade sobre a tela de bloqueio), carinha no
+ * estado atual e somente "Abrir" (primário) e "Fechar" (mute). Toque fora = Fechar; arrastar
+ * para cima = Abrir. Sem "Cancelar", "Falar de novo" ou retry no erro.
+ */
 @Composable
-private fun AssistPanel(
+internal fun AssistPanel(
     ui: AssistantUiState,
     since: Long,
-    onTalkAgain: () -> Unit,
-    onCancel: () -> Unit,
-    onOpenApp: () -> Unit,
-    onClose: () -> Unit,
+    onDismissStart: () -> Unit,
+    onDismissed: () -> Unit,
+    onOpen: () -> Unit,
+    resetKey: Int = 0,
 ) {
-    val exchange = remember(ui.messages, since) { ui.messages.filter { it.id > since } }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.35f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            tonalElevation = 6.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp)
-                .navigationBarsPadding()
-                // Toque dentro do painel não fecha.
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-        ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Dicas da tela principal ("Iniciar escuta"…) não valem aqui.
-                StatusPanel(status = ui.status, onRetry = onTalkAgain, showHints = false)
-                ui.notice?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                }
-                if (exchange.isNotEmpty()) {
-                    val listState = rememberLazyListState()
-                    LaunchedEffect(exchange.size, exchange.lastOrNull()?.text?.length) {
-                        listState.animateScrollToItem(exchange.lastIndex)
-                    }
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.heightIn(max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(exchange, key = { it.id }) { MessageBubble(it) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    when {
-                        ui.status.isTurnActive -> Button(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.assistant_cancel))
-                        }
-                        // Fora de uma interação (sem sessão, erro ou escuta contínua): nova invocação.
-                        ui.status !is AssistantState.Preparing -> Button(onClick = onTalkAgain, modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.assist_talk_again))
-                        }
-                        else -> Unit
-                    }
-                    OutlinedButton(onClick = onOpenApp, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.assist_open_app))
-                    }
-                    TextButton(onClick = onClose) { Text(stringResource(R.string.assist_close)) }
+    val exchange = remember(ui.messages, since) { AssistPanelPresentation.exchange(ui.messages, since) }
+    val phase = AssistPanelPresentation.phase(ui.status, ui.notice, ui.micPermissionDenied)
+    val header = AssistPanelPresentation.header(phase, ui.status, ui.micPermissionDenied)
+    var closeSignal by remember { mutableIntStateOf(0) }
+    var openSignal by remember { mutableIntStateOf(0) }
+    LumeAssistSheet(
+        closeLabel = stringResource(R.string.assist_scrim_close),
+        openLabel = stringResource(R.string.assist_open_description),
+        dragHint = stringResource(R.string.assist_drag_hint),
+        releaseHint = stringResource(R.string.assist_drag_release),
+        onDismissStart = onDismissStart,
+        onDismissed = onDismissed,
+        onOpen = onOpen,
+        closeSignal = closeSignal,
+        openSignal = openSignal,
+        resetKey = resetKey,
+        header = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LumeOrb(header.orb, AppTheme.sizes.orbPanel, ringed = false)
+                LumeHSpace(AppTheme.spacing.sm)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    LumeStatusChip(stringResource(header.chip), header.orb.tone, waves = header.waves)
+                    LumeVSpace(AppTheme.spacing.xxs)
+                    LumeText(stringResource(header.hint), AppTheme.typography.bodySmall, color = AppTheme.colors.muted)
                 }
             }
-        }
-    }
+        },
+        content = {
+            if (exchange.isNotEmpty()) {
+                val listState = rememberLazyListState()
+                LaunchedEffect(exchange.size, exchange.lastOrNull()?.text?.length) {
+                    listState.animateScrollToItem(exchange.lastIndex)
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.heightIn(max = AppTheme.sizes.panelMaxMessages),
+                    verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm),
+                ) {
+                    items(exchange, key = { it.id }) { MessageBubble(it) }
+                }
+                LumeVSpace(AppTheme.spacing.sm)
+            }
+            when (phase) {
+                PanelPhase.ERROR -> if (ui.micPermissionDenied) {
+                    LumeNotice(
+                        title = stringResource(R.string.assistant_title_denied),
+                        text = stringResource(R.string.assistant_hint_denied),
+                        tone = LumeTone.ERROR,
+                        icon = LumeIcons.MicOff,
+                    )
+                } else {
+                    // Sobre a tela bloqueada só a mensagem aprovada; o detalhe técnico fica no app.
+                    LumeNotice(
+                        title = stringResource(R.string.assist_error_title),
+                        text = stringResource(R.string.assist_error_body),
+                        tone = LumeTone.ERROR,
+                    )
+                }
+                PanelPhase.LISTENING -> if (ui.status is AssistantState.Capturing) {
+                    LumeNote(stringResource(R.string.assist_note_privacy_capture), icon = LumeIcons.Lock)
+                }
+                PanelPhase.TRANSCRIBING -> LumeNote(stringResource(R.string.assist_note_privacy_transcribe), icon = LumeIcons.Lock)
+                PanelPhase.SPEAKING -> LumeNote(stringResource(R.string.assist_note_speaking), icon = LumeIcons.Headphones)
+                PanelPhase.THINKING -> Unit
+            }
+        },
+        actions = {
+            LumeActionRow {
+                for (action in AssistPanelPresentation.actions) {
+                    when (action) {
+                        PanelAction.OPEN -> LumeButton(
+                            stringResource(R.string.assist_open_app),
+                            onClick = { openSignal++ },
+                            compact = true,
+                            modifier = Modifier.weight(1.55f),
+                        )
+                        PanelAction.CLOSE -> LumeButton(
+                            stringResource(R.string.assist_close),
+                            onClick = { closeSignal++ },
+                            variant = LumeButtonVariant.MUTE,
+                            compact = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        },
+    )
 }

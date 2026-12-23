@@ -10,6 +10,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.tiago.androidassistant.ui.designsystem.AppearanceMode
+import com.tiago.androidassistant.ui.designsystem.AppearanceSettings
+import com.tiago.androidassistant.ui.designsystem.LumeThemeId
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -235,5 +241,34 @@ class SettingsRepositoryTest {
         } finally {
             second.coroutineContext.job.cancelAndJoin()
         }
+    }
+
+    @Test
+    fun `aparencia comeca em Creme e Sistema e persiste tema e modo`() = runBlocking {
+        val file = File(tempFolder.root, "appearance.preferences_pb")
+        val (dataStore, repository) = newRepository(file)
+        assertEquals(AppearanceSettings(LumeThemeId.CREME, AppearanceMode.SYSTEM), repository.appearance.first())
+
+        repository.setThemeId(LumeThemeId.MARE)
+        repository.setAppearanceMode(AppearanceMode.DARK)
+        assertEquals(AppearanceSettings(LumeThemeId.MARE, AppearanceMode.DARK), repository.appearance.first())
+
+        val raw = dataStore.data.first()
+        assertEquals("mare", raw[stringPreferencesKey("theme_id")])
+        assertEquals("dark", raw[stringPreferencesKey("appearance_mode")])
+    }
+
+    @Test
+    fun `aparencia com valor desconhecido cai no padrao e nao mexe no LLM`() = runBlocking {
+        val file = File(tempFolder.root, "appearance-bad.preferences_pb")
+        val (dataStore, repository) = newRepository(file)
+        repository.save(baseUrl = "http://h:1", model = "m", systemPrompt = "")
+        dataStore.edit {
+            it[stringPreferencesKey("theme_id")] = "neon"
+            it[stringPreferencesKey("appearance_mode")] = "auto"
+        }
+        assertEquals(AppearanceSettings(), repository.appearance.first())
+        repository.setThemeId(LumeThemeId.FLORESTA)
+        assertEquals("m", repository.read().model)
     }
 }

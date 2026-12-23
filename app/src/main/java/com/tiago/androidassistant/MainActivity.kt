@@ -5,7 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.tiago.androidassistant.ui.AppNavHost
-import com.tiago.androidassistant.ui.theme.AndroidAssistantTheme
+import com.tiago.androidassistant.ui.AppThemeHost
+import com.tiago.androidassistant.ui.designsystem.LumeAppEnter
 import com.tiago.androidassistant.voice.AppVisibility
 import com.tiago.androidassistant.voice.LegacyAssistantCleanup
 
@@ -14,9 +15,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LegacyAssistantCleanup.run(this)
         enableEdgeToEdge()
+        // Vindo do "Abrir"/swipe up do painel: entrada animada do Lume (fade + slide).
+        val fromPanel = savedInstanceState == null && intent.getBooleanExtra(EXTRA_FROM_PANEL, false)
         setContent {
-            AndroidAssistantTheme {
-                AppNavHost()
+            AppThemeHost(AppContainer.get(this).settingsRepository.appearance, systemBars = true) {
+                LumeAppEnter(enabled = fromPanel) {
+                    AppNavHost()
+                }
             }
         }
     }
@@ -30,5 +35,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         AppVisibility.onStop()
         super.onStop()
+    }
+
+    companion object {
+        const val EXTRA_FROM_PANEL = "com.tiago.androidassistant.extra.FROM_PANEL"
     }
 }

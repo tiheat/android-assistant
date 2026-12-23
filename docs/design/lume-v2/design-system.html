@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design System · Lume</title>
+<style>
+.ds[data-theme="creme"][data-mode="light"] {
+  --bg: #FBF3EA; --surface: #FFFBF6; --surface2: #F5E5D8; --surface-raised: #FFFDFB;
+  --ink: #3A2A22; --muted: #7A6053; --line: #EEDDD0; --line-strong: #D9BFAE;
+  --primary: #B85432; --on-primary: #FFFFFF; --primary-soft: #FFE3D5; --on-primary-soft: #7C3014;
+  --secondary: #7C548D; --secondary-soft: #F1E6F6; --on-secondary-soft: #513060;
+  --tertiary: #B26E17; --tertiary-soft: #FFF0D4; --on-tertiary-soft: #73480A;
+  --success: #4B7F5B; --success-soft: #E2F1E7; --on-success-soft: #2F563B;
+  --warning: #A96812; --warning-soft: #FFF0D4; --on-warning-soft: #6E4308;
+  --error: #B5382E; --error-soft: #FCE4E0; --on-error-soft: #82231B;
+  --scrim: rgba(26, 16, 12, .38); --glow-a: rgba(255, 190, 158, .50); --glow-b: rgba(176, 206, 180, .42);
+  --orb-idle-a: #FFE3D0; --orb-idle-b: #E7A683;
+  --orb-listen-a: #FFC3A8; --orb-listen-b: #CC6B49;
+  --orb-capture-a: #CBE6CF; --orb-capture-b: #6D9F7A;
+  --orb-process-a: #E3CFEF; --orb-process-b: #9B7BB4;
+  --orb-speak-a: #FBC4B4; --orb-speak-b: #CD7068;
+  --orb-error-a: #F2CCC3; --orb-error-b: #C88C82;
+  --orb-fg: rgba(255,255,255,.95); --orb-face: rgba(58,32,20,.66);
+}
+.ds[data-theme="creme"][data-mode="dark"] {
+  --bg: #1B1411; --surface: #271D18; --surface2: #34261F; --surface-raised: #2E221C;
+  --ink: #FAEEE4; --muted: #C0A595; --line: #3D2D25; --line-strong: #5B4437;
+  --primary: #FFB092; --on-primary: #2B140C; --primary-soft: #4A281C; --on-primary-soft: #FFD0BC;
+  --secondary: #C9A7D8; --secondary-soft: #3B2A44; --on-secondary-soft: #E7CDEF;
+  --tertiary: #F2C177; --tertiary-soft: #3D2E16; --on-tertiary-soft: #FFDDA3;
+  --success: #9CC9A4; --success-soft: #233A29; --on-success-soft: #C2E6C9;
+  --warning: #F2C177; --warning-soft: #3D2E16; --on-warning-soft: #FFDDA3;
+  --error: #FF9A8F; --error-soft: #43201C; --on-error-soft: #FFBFB8;
+  --scrim: rgba(8, 4, 3, .48); --glow-a: rgba(255, 150, 112, .20); --glow-b: rgba(140, 172, 142, .16);
+  --orb-idle-a: #F3D3BC; --orb-idle-b: #C98E71;
+  --orb-listen-a: #FFD0B8; --orb-listen-b: #D97855;
+  --orb-capture-a: #B9D9BF; --orb-capture-b: #5F8C6B;
+  --orb-process-a: #D7BFE4; --orb-process-b: #8B6BA4;
+  --orb-speak-a: #F7BFAE; --orb-speak-b: #C4665F;
+  --orb-error-a: #EEC3B9; --orb-error-b: #B77B71;
+  --orb-fg: rgba(38,22,14,.78); --orb-face: rgba(38,22,14,.70);
+}
+.ds[data-theme="mare"][data-mode="light"] {
+  --bg: #F1F7F6; --surface: #FBFEFD; --surface2: #DDECED; --surface-raised: #FFFFFF;
+  --ink: #173238; --muted: #4B6970; --line: #CFE3E4; --line-strong: #ACC9CD;
+  --primary: #0F766E; --on-primary: #FFFFFF; --primary-soft: #D5F2EE; --on-primary-soft: #0A4D48;
+  --secondary: #B4533B; --secondary-soft: #FCE3D9; --on-secondary-soft: #7E3521;
+  --tertiary: #9A6A14; --tertiary-soft: #FFF0CF; --on-tertiary-soft: #6B4709;
+  --success: #2E7D5B; --success-soft: #DCF1E6; --on-success-soft: #1D553D;
+  --warning: #9A6A14; --warning-soft: #FFF0CF; --on-warning-soft: #6B4709;
+  --error: #B3261E; --error-soft: #FBE4E1; --on-error-soft: #7F1A15;
+  --scrim: rgba(8, 24, 28, .38); --glow-a: rgba(110, 209, 196, .42); --glow-b: rgba(255, 180, 150, .40);
+  --orb-idle-a: #D9F0ED; --orb-idle-b: #8AC5C1;
+  --orb-listen-a: #A8E6DE; --orb-listen-b: #2E9C92;
+  --orb-capture-a: #C5E8D2; --orb-capture-b: #5FA97D;
+  --orb-process-a: #F8CDBE; --orb-process-b: #CF7254;
+  --orb-speak-a: #F9DFB2; --orb-speak-b: #D49A3D;
+  --orb-error-a: #F3CEC9; --orb-error-b: #C8827D;
+  --orb-fg: rgba(255,255,255,.96); --orb-face: rgba(18,42,46,.68);
+}
+.ds[data-theme="mare"][data-mode="dark"] {
+  --bg: #0E1A1D; --surface: #16262A; --surface2: #1F3338; --surface-raised: #1B2C31;
+  --ink: #EAF4F3; --muted: #9BB5B8; --line: #284047; --line-strong: #3C5960;
+  --primary: #5ED8CB; --on-primary: #06201D; --primary-soft: #143B38; --on-primary-soft: #B5F1E8;
+  --secondary: #FFAE94; --secondary-soft: #45261D; --on-secondary-soft: #FFD1C2;
+  --tertiary: #F4C472; --tertiary-soft: #3E3017; --on-tertiary-soft: #FFE1AE;
+  --success: #94D8B0; --success-soft: #1C3A2B; --on-success-soft: #BEEBCF;
+  --warning: #F4C472; --warning-soft: #3E3017; --on-warning-soft: #FFE1AE;
+  --error: #FF9B92; --error-soft: #43211E; --on-error-soft: #FFC0B9;
+  --scrim: rgba(2, 10, 12, .50); --glow-a: rgba(80, 200, 188, .20); --glow-b: rgba(255, 170, 140, .16);
+  --orb-idle-a: #CFE9E6; --orb-idle-b: #7FAFAA;
+  --orb-listen-a: #A9E8E0; --orb-listen-b: #3FA89E;
+  --orb-capture-a: #B8DDC3; --orb-capture-b: #64A07C;
+  --orb-process-a: #F5C5B4; --orb-process-b: #C56C50;
+  --orb-speak-a: #F5D9A8; --orb-speak-b: #C9943F;
+  --orb-error-a: #EEC6C0; --orb-error-b: #B77F79;
+  --orb-fg: rgba(8,28,30,.80); --orb-face: rgba(8,28,30,.72);
+}
+.ds[data-theme="lavanda"][data-mode="light"] {
+  --bg: #F8F2FA; --surface: #FFFBFE; --surface2: #EDE1F2; --surface-raised: #FFFFFF;
+  --ink: #2F2339; --muted: #665472; --line: #E5D5EB; --line-strong: #CEB6D8;
+  --primary: #74499A; --on-primary: #FFFFFF; --primary-soft: #F0E2FA; --on-primary-soft: #4A2965;
+  --secondary: #B45270; --secondary-soft: #FBE2EA; --on-secondary-soft: #7B314B;
+  --tertiary: #A8671B; --tertiary-soft: #FFF0D4; --on-tertiary-soft: #70450A;
+  --success: #4A7F6E; --success-soft: #E0F2EC; --on-success-soft: #2E574A;
+  --warning: #A8671B; --warning-soft: #FFF0D4; --on-warning-soft: #70450A;
+  --error: #B23645; --error-soft: #FCE3E6; --on-error-soft: #7E1F2A;
+  --scrim: rgba(22, 12, 28, .38); --glow-a: rgba(223, 189, 246, .48); --glow-b: rgba(255, 196, 206, .44);
+  --orb-idle-a: #F1E0F7; --orb-idle-b: #BE9BCF;
+  --orb-listen-a: #E3C5F4; --orb-listen-b: #9A6BC0;
+  --orb-capture-a: #CBE8DF; --orb-capture-b: #6AAE95;
+  --orb-process-a: #F8C9D8; --orb-process-b: #CB6D8A;
+  --orb-speak-a: #F8DEB5; --orb-speak-b: #D09A45;
+  --orb-error-a: #F3CDD2; --orb-error-b: #C7828D;
+  --orb-fg: rgba(255,255,255,.96); --orb-face: rgba(42,24,52,.68);
+}
+.ds[data-theme="lavanda"][data-mode="dark"] {
+  --bg: #17111D; --surface: #221A2B; --surface2: #2E2439; --surface-raised: #281F33;
+  --ink: #F8EEFC; --muted: #BCA9C8; --line: #382C45; --line-strong: #51415F;
+  --primary: #D6A8F0; --on-primary: #2C1340; --primary-soft: #3E2851; --on-primary-soft: #F0D9FF;
+  --secondary: #FFB3C7; --secondary-soft: #4A2733; --on-secondary-soft: #FFD4E0;
+  --tertiary: #F2C17B; --tertiary-soft: #3D2E18; --on-tertiary-soft: #FFE0B3;
+  --success: #9CD4C4; --success-soft: #1E3B35; --on-success-soft: #C4EFE3;
+  --warning: #F2C17B; --warning-soft: #3D2E18; --on-warning-soft: #FFE0B3;
+  --error: #FF9DA6; --error-soft: #451F26; --on-error-soft: #FFC4CA;
+  --scrim: rgba(8, 4, 12, .50); --glow-a: rgba(190, 140, 226, .20); --glow-b: rgba(255, 160, 190, .15);
+  --orb-idle-a: #E6D3EC; --orb-idle-b: #AE8BBF;
+  --orb-listen-a: #E7CCF7; --orb-listen-b: #A77BCB;
+  --orb-capture-a: #BDE0D5; --orb-capture-b: #69A792;
+  --orb-process-a: #F2C2D1; --orb-process-b: #BF6C86;
+  --orb-speak-a: #F0D6A4; --orb-speak-b: #C18F3E;
+  --orb-error-a: #EBC3C9; --orb-error-b: #B27C87;
+  --orb-fg: rgba(20,10,26,.80); --orb-face: rgba(20,10,26,.72);
+}
+.ds[data-theme="floresta"][data-mode="light"] {
+  --bg: #F3F6EE; --surface: #FCFDF8; --surface2: #E6ECDC; --surface-raised: #FFFFFF;
+  --ink: #22301F; --muted: #566B51; --line: #D6E1CB; --line-strong: #B7C9AC;
+  --primary: #3F6B4B; --on-primary: #FFFFFF; --primary-soft: #DCEDE0; --on-primary-soft: #224A2E;
+  --secondary: #755A88; --secondary-soft: #EEE6F3; --on-secondary-soft: #493455;
+  --tertiary: #A86622; --tertiary-soft: #FBECD8; --on-tertiary-soft: #6E4110;
+  --success: #4E7D5A; --success-soft: #E0F0E4; --on-success-soft: #2F5439;
+  --warning: #996713; --warning-soft: #FCF0D3; --on-warning-soft: #6A460A;
+  --error: #B0362B; --error-soft: #FBE3DF; --on-error-soft: #7D2119;
+  --scrim: rgba(12, 20, 10, .38); --glow-a: rgba(174, 210, 166, .48); --glow-b: rgba(246, 203, 150, .40);
+  --orb-idle-a: #E7EBD3; --orb-idle-b: #B3BE8A;
+  --orb-listen-a: #C6E2CB; --orb-listen-b: #5E9270;
+  --orb-capture-a: #D8E8B8; --orb-capture-b: #8CA85A;
+  --orb-process-a: #DCCAE8; --orb-process-b: #9576AC;
+  --orb-speak-a: #F5D1B2; --orb-speak-b: #C47A47;
+  --orb-error-a: #F2CCC3; --orb-error-b: #C7897F;
+  --orb-fg: rgba(255,255,255,.96); --orb-face: rgba(24,36,20,.68);
+}
+.ds[data-theme="floresta"][data-mode="dark"] {
+  --bg: #11170F; --surface: #1A2317; --surface2: #243020; --surface-raised: #1F291B;
+  --ink: #EEF5E7; --muted: #A9BC9F; --line: #2D3B29; --line-strong: #43573D;
+  --primary: #9CCFA6; --on-primary: #102A18; --primary-soft: #223B28; --on-primary-soft: #CBEBCF;
+  --secondary: #D0B0DE; --secondary-soft: #3A2B43; --on-secondary-soft: #EBD3F3;
+  --tertiary: #F0BE8A; --tertiary-soft: #3E2D1D; --on-tertiary-soft: #FFDCBC;
+  --success: #A6D0A0; --success-soft: #233A22; --on-success-soft: #CBECC4;
+  --warning: #F0C27D; --warning-soft: #3D2F16; --on-warning-soft: #FFE0AC;
+  --error: #FFA198; --error-soft: #43231D; --on-error-soft: #FFC4BD;
+  --scrim: rgba(4, 8, 4, .52); --glow-a: rgba(150, 190, 130, .18); --glow-b: rgba(235, 180, 120, .14);
+  --orb-idle-a: #DDE3C3; --orb-idle-b: #9AA778;
+  --orb-listen-a: #C2E2C8; --orb-listen-b: #6A9E7C;
+  --orb-capture-a: #D2E0AD; --orb-capture-b: #89A158;
+  --orb-process-a: #D5C0E2; --orb-process-b: #8F71A7;
+  --orb-speak-a: #F0C9A7; --orb-speak-b: #BC7543;
+  --orb-error-a: #ECC2BA; --orb-error-b: #B47B72;
+  --orb-fg: rgba(10,18,8,.80); --orb-face: rgba(10,18,8,.72);
+}
+
+:root {
+  --p-bg:#F0E7DC; --p-ink:#2F231D; --p-muted:#735D50; --p-line:#DFCDBE; --p-card:#FCF6EF; --p-primary:#A94D2D;
+  --font: ui-rounded, "SF Pro Rounded", "Nunito", "Roboto", system-ui, -apple-system, sans-serif;
+  --mono: "SF Mono", "Roboto Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin:0; padding:0; }
+body { font-family:var(--font); background:var(--p-bg); color:var(--p-ink); -webkit-font-smoothing:antialiased; }
+.ic { width:22px; height:22px; display:block; }
+.wrap { max-width:1440px; margin:0 auto; padding:44px 36px 80px; }
+header.top { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start; justify-content:space-between; margin-bottom:26px; }
+.kicker { font-size:11.5px; letter-spacing:.18em; text-transform:uppercase; font-weight:800; color:var(--p-primary); margin:0 0 9px; }
+h1 { margin:0 0 10px; font-size:44px; letter-spacing:-.025em; line-height:1.04; font-weight:800; }
+header.top p { margin:0; max-width:690px; font-size:14.5px; line-height:1.58; color:var(--p-muted); }
+.links { display:flex; gap:8px; flex-wrap:wrap; }
+.links a { text-decoration:none; color:var(--p-ink); background:var(--p-card); border:1px solid var(--p-line); border-radius:999px; padding:10px 15px; font-size:12.5px; font-weight:800; }
+.links a.dark { background:var(--p-ink); color:#FFF8F1; border-color:var(--p-ink); }
+.sec { margin-top:48px; }
+.sec-h { display:flex; align-items:baseline; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+.sec-h .n { font-size:11.5px; letter-spacing:.14em; font-weight:800; color:var(--p-primary); }
+.sec-h h2 { margin:0; font-size:24px; letter-spacing:-.02em; font-weight:800; }
+.sec-h p { margin:0 0 0 auto; max-width:520px; font-size:12.5px; color:var(--p-muted); line-height:1.5; }
+.principles { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-bottom:10px; }
+.principle { background:var(--p-card); border:1px solid var(--p-line); border-radius:20px; padding:14px 16px; }
+.principle b { display:block; font-size:13px; margin-bottom:4px; }
+.principle span { font-size:12px; color:var(--p-muted); line-height:1.48; }
+
+/* paletas */
+.theme-block { margin-bottom:26px; }
+.theme-title { display:flex; gap:12px; align-items:baseline; margin-bottom:10px; }
+.theme-title h3 { margin:0; font-size:20px; letter-spacing:-.01em; font-weight:800; }
+.theme-title p { margin:0; font-size:12.5px; color:var(--p-muted); }
+.pal-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.pal-card { border:1px solid; border-radius:22px; padding:14px 15px; }
+.pal-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:10px; }
+.pal-head b { display:block; font-size:14px; font-weight:800; }
+.pal-head span { display:block; font-size:10.5px; font-family:var(--mono); margin-top:2px; }
+.mode-pill { padding:4px 9px; border-radius:99px; font-size:10.5px; font-weight:800; }
+.swatches { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:6px; }
+.swatch { display:flex; flex-direction:column; gap:2px; background:color-mix(in srgb, currentColor 6%, transparent); border-radius:10px; padding:5px 6px; min-width:0; }
+.chipcolor { height:16px; border-radius:6px; border:1px solid rgba(0,0,0,.12); display:block; }
+.sw-name { font-size:9.2px; font-weight:800; font-family:var(--mono); opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.swatch code { font-size:8.5px; font-family:var(--mono); opacity:.65; }
+.pal-sub { font-size:10.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; margin:12px 0 6px; }
+.orb-row { display:flex; gap:10px; flex-wrap:wrap; }
+.orb-sw { display:flex; flex-direction:column; align-items:center; gap:3px; }
+.orb-sw span { width:32px; height:32px; border-radius:46% 54% 52% 48% / 52% 44% 56% 48%; display:block; box-shadow:inset 0 2px 4px rgba(255,255,255,.35); }
+.orb-sw small { font-size:9.5px; font-weight:700; opacity:.75; }
+
+/* tipografia */
+.type-grid { display:grid; grid-template-columns:1.05fr .95fr; gap:14px; }
+.type-card { background:var(--p-card); border:1px solid var(--p-line); border-radius:22px; padding:18px 20px; }
+.t-row { border-bottom:1px dashed var(--p-line); padding:10px 0; }
+.t-row:last-child { border-bottom:0; }
+.t-meta { font-family:var(--mono); font-size:10px; color:var(--p-muted); margin-bottom:3px; }
+.t-display { font-size:32px; line-height:38px; font-weight:800; letter-spacing:-.02em; }
+.t-headline { font-size:26px; line-height:31px; font-weight:800; letter-spacing:-.02em; }
+.t-title { font-size:15px; line-height:20px; font-weight:800; letter-spacing:-.01em; }
+.t-body { font-size:14.5px; line-height:21.5px; font-weight:600; }
+.t-small { font-size:12px; line-height:18px; font-weight:500; color:#5d4a3f; }
+.t-label { font-size:11px; line-height:15px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#7a6052; }
+.note { font-size:12px; color:var(--p-muted); line-height:1.5; margin:0 0 10px; }
+.token-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:14px; }
+.panel { background:var(--p-card); border:1px solid var(--p-line); border-radius:22px; padding:16px 18px; }
+.panel h4 { margin:0 0 10px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--p-muted); }
+.sp-row { display:flex; align-items:center; gap:10px; margin:6px 0; font-size:11px; }
+.sp-row code { width:38px; font-family:var(--mono); font-weight:700; color:var(--p-muted); }
+.sp-bar { height:10px; background:var(--p-primary); border-radius:99px; opacity:.75; }
+.rad-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+.rad-cell { text-align:center; }
+.rad-box { width:52px; height:52px; margin:0 auto 5px; background:linear-gradient(135deg, #FFD2BC, #D97D60); border:1px solid rgba(0,0,0,.1); }
+.rad-cell code { font-size:10px; font-family:var(--mono); color:var(--p-muted); }
+.elev-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; }
+.elev-card { background:var(--p-card); border:1px solid var(--p-line); border-radius:18px; padding:14px 15px; }
+.elev-card.e1 { box-shadow:0 18px 38px -30px rgba(90,52,32,.35); }
+.elev-card.e2 { box-shadow:0 18px 38px -28px rgba(90,52,32,.45); }
+.elev-card.e3 { box-shadow:0 -18px 40px -20px rgba(50,30,20,.35); }
+.elev-card b { display:block; font-size:13px; margin-bottom:3px; }
+.elev-card span { font-size:11px; color:var(--p-muted); line-height:1.45; display:block; }
+.motion-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }
+.motion { background:var(--p-card); border:1px solid var(--p-line); border-radius:16px; padding:12px 14px; }
+.motion b { display:block; font-size:12.5px; }
+.motion code { font-size:10.5px; font-family:var(--mono); color:var(--p-primary); }
+.motion span { display:block; font-size:11px; color:var(--p-muted); margin-top:3px; line-height:1.42; }
+.icon-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:8px; }
+.icell { background:var(--p-card); border:1px solid var(--p-line); border-radius:14px; padding:10px 8px; display:flex; flex-direction:column; align-items:center; gap:5px; }
+.icell .ic { width:24px; height:24px; }
+.icell code { font-size:9.5px; font-family:var(--mono); color:var(--p-muted); }
+
+/* boards de componentes */
+.board-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.board-title { font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--p-muted); margin-bottom:8px; }
+.ds { border:1px solid var(--line); border-radius:24px; padding:16px; background:var(--bg); color:var(--ink); }
+.ds-label { font-size:10.5px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:14px 0 7px; }
+.ds-label:first-child { margin-top:0; }
+.ds-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.ds .b { height:44px; border-radius:999px; border:0; padding:0 16px; font:inherit; font-size:12.5px; font-weight:800; display:inline-flex; align-items:center; gap:6px; }
+.ds .b.primary { background:var(--primary); color:var(--on-primary); box-shadow:0 12px 20px -14px color-mix(in srgb, var(--primary) 70%, transparent); }
+.ds .b.soft { background:var(--surface); color:var(--ink); border:1px solid var(--line-strong); }
+.ds .b.warm { background:var(--primary-soft); color:var(--on-primary-soft); }
+.ds .b.mute { background:transparent; color:var(--muted); }
+.ds .b.off { opacity:.45; }
+.chipx { display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; font-size:11.5px; font-weight:800; }
+.chipx i { width:7px; height:7px; border-radius:50%; background:currentColor; display:block; }
+.c-idle { background:var(--surface2); color:var(--muted); }
+.c-listen { background:var(--primary-soft); color:var(--on-primary-soft); }
+.c-capture { background:var(--success-soft); color:var(--on-success-soft); }
+.c-process { background:var(--secondary-soft); color:var(--on-secondary-soft); }
+.c-speak { background:var(--tertiary-soft); color:var(--on-tertiary-soft); }
+.c-error { background:var(--error-soft); color:var(--on-error-soft); }
+.ds-stack { display:flex; flex-direction:column; gap:8px; }
+.notice-warn, .notice-err, .feedback { display:flex; align-items:center; gap:8px; border-radius:16px; padding:9px 11px; font-size:11.5px; line-height:1.4; }
+.notice-warn { background:var(--warning-soft); color:var(--on-warning-soft); border:1px solid color-mix(in srgb, var(--warning) 26%, transparent); }
+.notice-err { background:var(--error-soft); color:var(--on-error-soft); border:1px solid color-mix(in srgb, var(--error) 26%, transparent); }
+.feedback { background:var(--success-soft); color:var(--on-success-soft); border:1px solid color-mix(in srgb, var(--success) 26%, transparent); }
+.notice-warn .ic, .notice-err .ic, .feedback .ic { width:17px; height:17px; flex:none; }
+.notice-warn b, .notice-err b { margin-left:auto; white-space:nowrap; font-weight:800; }
+.ds-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.ds-field { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:8px 12px; }
+.ds-field .lbl { display:block; font-size:9.5px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+.ds-field .val { display:block; font-size:12.5px; font-weight:600; margin-top:2px; }
+.ds-field .val.mono { font-family:var(--mono); font-size:11px; }
+.ds-field.focus { border:1.5px solid var(--primary); box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.ds-field.focus .lbl { color:var(--on-primary-soft); }
+.ds-field.error { border-color:var(--error); }
+.ds-field.error .lbl { color:var(--on-error-soft); }
+.sw.si { width:42px; height:24px; border-radius:99px; background:var(--line-strong); position:relative; display:inline-block; }
+.sw.si::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; }
+.sw.si.on { background:var(--primary); }
+.sw.si.on::after { transform:translateX(18px); }
+.mini-note { font-size:10.5px; color:var(--muted); }
+.segx { display:flex; background:var(--surface2); border-radius:999px; padding:3px; gap:3px; }
+.segx span { flex:1; height:34px; display:grid; place-items:center; border-radius:999px; font-size:11px; font-weight:800; color:var(--muted); }
+.segx span.on { background:var(--primary-soft); color:var(--on-primary-soft); }
+.theme-select { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+.tc { border:1.5px solid var(--line); border-radius:16px; padding:6px; background:var(--surface); display:flex; flex-direction:column; gap:4px; }
+.tc.on { border-color:var(--primary); box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
+.tc b { font-size:11px; font-weight:800; padding-left:2px; }
+.tp { height:28px; border-radius:10px; background:linear-gradient(108deg, var(--tp-l) 0 48%, var(--tp-d) 52% 100%); position:relative; }
+.tp::after { content:""; position:absolute; left:50%; top:50%; width:18px; height:18px; border-radius:46% 54% 52% 48%; transform:translate(-50%,-50%); background:radial-gradient(circle at 32% 26%, var(--tp-oa) 0%, var(--tp-ob) 100%); }
+.tp-creme { --tp-l:#FBF3EA; --tp-d:#1B1411; --tp-oa:#FFC3A8; --tp-ob:#CC6B49; }
+.tp-mare { --tp-l:#F1F7F6; --tp-d:#0E1A1D; --tp-oa:#A8E6DE; --tp-ob:#2E9C92; }
+.ds-composer { display:flex; align-items:center; gap:8px; height:44px; border-radius:22px; background:var(--surface); border:1px solid var(--line); padding:0 4px 0 14px; font-size:11.5px; color:var(--muted); }
+.ds-composer span:first-child { flex:1; }
+.ds-composer .snd { width:34px; height:34px; border-radius:50%; background:var(--primary); color:var(--on-primary); display:grid; place-items:center; }
+.ds-composer .snd .ic { width:15px; height:15px; }
+.ds-bubbles { display:flex; flex-direction:column; gap:6px; align-items:flex-end; margin-top:8px; }
+.ds-bubbles span { font-size:11px; line-height:1.4; padding:7px 11px; max-width:90%; }
+.ds-bubbles .usr { background:var(--primary); color:var(--on-primary); border-radius:16px 16px 5px 16px; }
+.ds-bubbles .bot { align-self:flex-start; background:var(--surface); border:1px solid var(--line); border-radius:16px 16px 16px 5px; }
+.ds-orbs { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+.mini-orb { display:flex; flex-direction:column; align-items:center; gap:5px; }
+.mini-orb-blob { z-index:0; width:64px; height:64px; border-radius:44% 56% 52% 48% / 52% 44% 56% 48%; display:grid; place-items:center; position:relative; background:radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--la) 30%, #fff) 0%, var(--la) 40%, var(--lb) 100%); box-shadow:inset 0 2px 7px rgba(255,255,255,.4), 0 10px 18px -12px var(--lb); }
+.mini-orb.o-listen .mini-orb-blob::before, .mini-orb.o-listen .mini-orb-blob::after, .mini-orb.o-capture .mini-orb-blob::before, .mini-orb.o-capture .mini-orb-blob::after { content:""; position:absolute; top:-6px; width:16px; height:15px; border-radius:50% 50% 42% 42%; background:radial-gradient(circle at 40% 30%, var(--la), var(--lb)); z-index:-1; }
+.mini-orb.o-listen .mini-orb-blob::before, .mini-orb.o-capture .mini-orb-blob::before { left:4px; transform:rotate(-6deg); }
+.mini-orb.o-listen .mini-orb-blob::after, .mini-orb.o-capture .mini-orb-blob::after { right:4px; transform:rotate(6deg); }
+.mini-orb small { font-size:9px; font-family:var(--mono); color:var(--muted); text-align:center; }
+.ds .face { position:relative; z-index:3; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.ds .face .eyes { display:flex; gap:10px; align-items:center; height:8px; }
+.ds .face .eyes.attentive .eye { width:7px; height:7px; }
+.ds .face .eyes.up { transform:translateY(-3px); }
+.ds .face .eye { width:6px; height:6px; border-radius:50%; background:var(--orb-face); }
+.ds .face .eye.sleep { width:11px; height:2.5px; border-radius:3px; }
+.ds .face .smile { width:14px; height:7px; border:2px solid var(--orb-face); border-top:0; border-radius:0 0 14px 14px; }
+.ds .face .smile.small { width:10px; height:5px; }
+.ds .face .smile.frown { width:13px; height:7px; border:2px solid var(--orb-face); border-bottom:0; border-radius:13px 13px 0 0; }
+.ds .face .brows { display:flex; gap:9px; margin-bottom:-1px; }
+.ds .face .brows i { display:block; width:8px; height:2px; border-radius:2px; background:var(--orb-face); }
+.ds .face .brows i:first-child { transform:rotate(-14deg); }
+.ds .face .brows i:last-child { transform:rotate(14deg); }
+.ds .face .thought-dots { position:absolute; top:-12px; left:50%; transform:translateX(-50%); display:flex; gap:3px; }
+.ds .face .thought-dots i { display:block; width:3px; height:3px; border-radius:50%; background:var(--orb-face); opacity:.8; }
+.ds .face .mouth-bars { display:flex; gap:2px; align-items:center; height:9px; }
+.ds .face .mouth-bars i { display:block; width:2.5px; height:5px; border-radius:99px; background:var(--orb-face); }
+.o-idle { --la:var(--orb-idle-a); --lb:var(--orb-idle-b); }
+.o-listen { --la:var(--orb-listen-a); --lb:var(--orb-listen-b); }
+.o-capture { --la:var(--orb-capture-a); --lb:var(--orb-capture-b); }
+.o-process { --la:var(--orb-process-a); --lb:var(--orb-process-b); }
+.o-speak { --la:var(--orb-speak-a); --lb:var(--orb-speak-b); }
+.o-error { --la:var(--orb-error-a); --lb:var(--orb-error-b); }
+.sheet-demo { background:var(--surface); border:1px solid var(--line); border-radius:22px; padding:10px 12px 12px; }
+.sheet-handle { width:32px; height:4px; border-radius:4px; background:var(--line-strong); margin:0 auto 10px; }
+.sheet-row { display:flex; gap:8px; }
+.sheet-row .b { height:42px; font-size:12.5px; }
+.sheet-row .b.primary { flex:1.55; }
+.sheet-row .b.mute { flex:1; }
+.mini-themes { display:grid; grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); gap:10px; }
+.mini-theme { border:1px solid; border-radius:18px; padding:11px 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.m-dot { width:24px; height:24px; border-radius:46% 54% 52% 48%; display:block; flex:none; }
+.m-name { font-size:10px; font-weight:800; flex:1; min-width:78px; }
+.m-btn { font-size:11px; font-weight:800; padding:6px 10px; border-radius:99px; }
+.m-chip { font-size:10px; font-weight:800; padding:5px 8px; border-radius:99px; }
+.foot { margin-top:36px; font-size:12.5px; color:var(--p-muted); display:flex; flex-wrap:wrap; gap:8px 20px; justify-content:space-between; }
+.foot a { color:var(--p-ink); font-weight:800; }
+@media (max-width: 900px) { .pal-grid, .type-grid, .board-grid { grid-template-columns:1fr; } .wrap { padding:26px 16px 60px; } }
+</style>
+</head>
+<body>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path d="M19.4 13.1a7.7 7.7 0 0 0 0-2.2l1.7-1.3-1.7-3-2 .8a7.6 7.6 0 0 0-1.9-1.1L15 4h-3.4l-.5 2.3a7.6 7.6 0 0 0-1.9 1.1l-2-.8-1.7 3 1.7 1.3a7.7 7.7 0 0 0 0 2.2l-1.7 1.3 1.7 3 2-.8a7.6 7.6 0 0 0 1.9 1.1l.5 2.3H15l.5-2.3a7.6 7.6 0 0 0 1.9-1.1l2 .8 1.7-3-1.7-1.3Z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/></symbol>
+  <symbol id="i-mic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9v2.5a3 3 0 0 0 4.6 2.5M15 11V6.5a3 3 0 0 0-5.8-1.1M5.5 11.5a6.5 6.5 0 0 0 11 4.7M18.5 11.5a6.5 6.5 0 0 1-.6 2.7M12 18v3M9 21h6M4 4l16 16"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="7" width="10" height="10" rx="2.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v4M14 11v4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6 8.5 12l6 6"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9.5 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 3.5 19h17L12 4Z"/><path d="M12 10v4M12 16.5v.1"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 13.8 9l5.5 1.8-5.5 1.8L12 18l-1.8-5.4L4.7 10.8 10.2 9 12 3.5ZM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></symbol>
+  <symbol id="i-headphones" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.5V14ZM20 14h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5V14Z"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="15" height="8" rx="2"/><path d="M21 11v2"/><rect x="6" y="11" width="7" height="2" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.5" width="13" height="9" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5Z"/></symbol>
+  <symbol id="i-batt-sys" viewBox="0 0 20 20" fill="currentColor" stroke="none"><rect x="2" y="6" width="14" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="4" y="8" width="9" height="4" rx="1"/><path d="M17.2 8.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 18 18" fill="currentColor" stroke="none"><path d="M2.5 6.8a9.5 9.5 0 0 1 13 0M5 9.5a5.8 5.8 0 0 1 8 0M7.6 12.2a2.2 2.2 0 0 1 2.8 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="9" cy="14.4" r="1"/></symbol>
+  <symbol id="i-sig" viewBox="0 0 18 18" fill="currentColor" stroke="none"><rect x="2" y="11" width="2.4" height="4" rx=".7"/><rect x="5.8" y="8.5" width="2.4" height="6.5" rx=".7"/><rect x="9.6" y="6" width="2.4" height="9" rx=".7"/><rect x="13.4" y="3.5" width="2.4" height="11.5" rx=".7"/></symbol>
+</svg>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="kicker">Lume v2 · Design System</p>
+      <h1>Design System Lume</h1>
+      <p>Tokens, temas, tipografia, formas, movimento, ícones e componentes/estados para implementar em Compose. A especificação em texto (com mapeamento Kotlin e regras de acessibilidade) está em <b>design-system.md</b>; os mockups de tela estão em <b>lume-v2.html</b>.</p>
+    </div>
+    <div class="links">
+      <a class="dark" href="lume-v2.html">Ver mockups Lume v2</a>
+      <a href="design-system.md">design-system.md</a>
+      <a href="lume-v2-especificacao.md">Especificação / gestos</a>
+    </div>
+  </header>
+
+  <div class="principles">
+    <div class="principle"><b>Acolhedor, mas legível</b><span>Formas orgânicas e a carinha do Lume em todos os estados + hierarquia forte: selo, título, dica.</span></div>
+    <div class="principle"><b>Cor semântica</b><span>Primária = ouvir, sucesso = capturar, secundária = processar, terciária = falar, erro = erro.</span></div>
+    <div class="principle"><b>4 temas × 2 modos</b><span>Creme, Maré, Lavanda e Floresta com tokens próprios; modo Sistema, Claro ou Escuro.</span></div>
+    <div class="principle"><b>AA verificado</b><span>Textos e fundos tonais ≥ 4,5:1 nos 8 pares tema/modo; toque 44–52 dp.</span></div>
+  </div>
+
+  <section class="sec">
+    <div class="sec-h"><span class="n">01</span><h2>Cores e temas</h2><p>Todos os valores por tema e modo. Os mesmos nomes viram propriedades de <code>LumeColors</code> em Compose.</p></div>
+    <div class="theme-block"><div class="theme-title"><h3>Creme</h3><p>Terracota, ameixa e mel — tema padrão.</p></div><div class="pal-grid"><div class="pal-card" style="background:#FBF3EA;color:#3A2A22;border-color:#EEDDD0">
+          <div class="pal-head"><div><b>Creme · Claro</b><span style="color:#7A6053">data-theme="creme" · data-mode="light"</span></div><span class="mode-pill" style="background:#FFE3D5;color:#7C3014">light</span></div>
+          <div class="swatches"><div class="swatch"><span class="chipcolor" style="background:#FBF3EA"></span><span class="sw-name">bg</span><code>#FBF3EA</code></div><div class="swatch"><span class="chipcolor" style="background:#FFFBF6"></span><span class="sw-name">surface</span><code>#FFFBF6</code></div><div class="swatch"><span class="chipcolor" style="background:#F5E5D8"></span><span class="sw-name">surface2</span><code>#F5E5D8</code></div><div class="swatch"><span class="chipcolor" style="background:#3A2A22"></span><span class="sw-name">ink</span><code>#3A2A22</code></div><div class="swatch"><span class="chipcolor" style="background:#7A6053"></span><span class="sw-name">muted</span><code>#7A6053</code></div><div class="swatch"><span class="chipcolor" style="background:#D9BFAE"></span><span class="sw-name">line-strong</span><code>#D9BFAE</code></div><div class="swatch"><span class="chipcolor" style="background:#B85432"></span><span class="sw-name">primary</span><code>#B85432</code></div><div class="swatch"><span class="chipcolor" style="background:#FFFFFF"></span><span class="sw-name">on-primary</span><code>#FFFFFF</code></div><div class="swatch"><span class="chipcolor" style="background:#FFE3D5"></span><span class="sw-name">primary-soft</span><code>#FFE3D5</code></div><div class="swatch"><span class="chipcolor" style="background:#7C3014"></span><span class="sw-name">on-primary-soft</span><code>#7C3014</code></div><div class="swatch"><span class="chipcolor" style="background:#7C548D"></span><span class="sw-name">secondary</span><code>#7C548D</code></div><div class="swatch"><span class="chipcolor" style="background:#F1E6F6"></span><span class="sw-name">secondary-soft</span><code>#F1E6F6</code></div><div class="swatch"><span class="chipcolor" style="background:#513060"></span><span class="sw-name">on-secondary-soft</span><code>#513060</code></div><div class="swatch"><span class="chipcolor" style="background:#B26E17"></span><span class="sw-name">tertiary</span><code>#B26E17</code></div><div class="swatch"><span class="chipcolor" style="background:#FFF0D4"></span><span class="sw-name">tertiary-soft</span><code>#FFF0D4</code></div><div class="swatch"><span class="chipcolor" style="background:#73480A"></span><span class="sw-name">on-tertiary-soft</span><code>#73480A</code></div><div class="swatch"><span class="chipcolor" style="background:#4B7F5B"></span><span class="sw-name">success</span><code>#4B7F5B</code></div><div class="swatch"><span class="chipcolor" style="background:#E2F1E7"></span><span class="sw-name">success-soft</span><code>#E2F1E7</code></div><div class="swatch"><span class="chipcolor" style="background:#A96812"></span><span class="sw-name">warning</span><code>#A96812</code></div><div class="swatch"><span class="chipcolor" style="background:#FFF0D4"></span><span class="sw-name">warning-soft</span><code>#FFF0D4</code></div><div class="swatch"><span class="chipcolor" style="background:#B5382E"></span><span class="sw-name">error</span><code>#B5382E</code></div><div class="swatch"><span class="chipcolor" style="background:#FCE4E0"></span><span class="sw-name">error-soft</span><code>#FCE4E0</code></div><div class="swatch"><span class="chipcolor" style="background:#82231B"></span><span class="sw-name">on-error-soft</span><code>#82231B</code></div></div>
+          <div class="pal-sub" style="color:#7A6053">Orbe · gradientes por estado</div>
+          <div class="orb-row"><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #FFE3D0 0%, #FFE3D0 38%, #E7A683 100%)"></span><small>Idle</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #FFC3A8 0%, #FFC3A8 38%, #CC6B49 100%)"></span><small>Ouvir</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #CBE6CF 0%, #CBE6CF 38%, #6D9F7A 100%)"></span><small>Capturar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #E3CFEF 0%, #E3CFEF 38%, #9B7BB4 100%)"></span><small>Processar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #FBC4B4 0%, #FBC4B4 38%, #CD7068 100%)"></span><small>Falar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F2CCC3 0%, #F2CCC3 38%, #C88C82 100%)"></span><small>Erro</small></div></div>
+        </div><div class="pal-card" style="background:#1B1411;color:#FAEEE4;border-color:#3D2D25">
+          <div class="pal-head"><div><b>Creme · Escuro</b><span style="color:#C0A595">data-theme="creme" · data-mode="dark"</span></div><span class="mode-pill" style="background:#4A281C;color:#FFD0BC">dark</span></div>
+          <div class="swatches"><div class="swatch"><span class="chipcolor" style="background:#1B1411"></span><span class="sw-name">bg</span><code>#1B1411</code></div><div class="swatch"><span class="chipcolor" style="background:#271D18"></span><span class="sw-name">surface</span><code>#271D18</code></div><div class="swatch"><span class="chipcolor" style="background:#34261F"></span><span class="sw-name">surface2</span><code>#34261F</code></div><div class="swatch"><span class="chipcolor" style="background:#FAEEE4"></span><span class="sw-name">ink</span><code>#FAEEE4</code></div><div class="swatch"><span class="chipcolor" style="background:#C0A595"></span><span class="sw-name">muted</span><code>#C0A595</code></div><div class="swatch"><span class="chipcolor" style="background:#5B4437"></span><span class="sw-name">line-strong</span><code>#5B4437</code></div><div class="swatch"><span class="chipcolor" style="background:#FFB092"></span><span class="sw-name">primary</span><code>#FFB092</code></div><div class="swatch"><span class="chipcolor" style="background:#2B140C"></span><span class="sw-name">on-primary</span><code>#2B140C</code></div><div class="swatch"><span class="chipcolor" style="background:#4A281C"></span><span class="sw-name">primary-soft</span><code>#4A281C</code></div><div class="swatch"><span class="chipcolor" style="background:#FFD0BC"></span><span class="sw-name">on-primary-soft</span><code>#FFD0BC</code></div><div class="swatch"><span class="chipcolor" style="background:#C9A7D8"></span><span class="sw-name">secondary</span><code>#C9A7D8</code></div><div class="swatch"><span class="chipcolor" style="background:#3B2A44"></span><span class="sw-name">secondary-soft</span><code>#3B2A44</code></div><div class="swatch"><span class="chipcolor" style="background:#E7CDEF"></span><span class="sw-name">on-secondary-soft</span><code>#E7CDEF</code></div><div class="swatch"><span class="chipcolor" style="background:#F2C177"></span><span class="sw-name">tertiary</span><code>#F2C177</code></div><div class="swatch"><span class="chipcolor" style="background:#3D2E16"></span><span class="sw-name">tertiary-soft</span><code>#3D2E16</code></div><div class="swatch"><span class="chipcolor" style="background:#FFDDA3"></span><span class="sw-name">on-tertiary-soft</span><code>#FFDDA3</code></div><div class="swatch"><span class="chipcolor" style="background:#9CC9A4"></span><span class="sw-name">success</span><code>#9CC9A4</code></div><div class="swatch"><span class="chipcolor" style="background:#233A29"></span><span class="sw-name">success-soft</span><code>#233A29</code></div><div class="swatch"><span class="chipcolor" style="background:#F2C177"></span><span class="sw-name">warning</span><code>#F2C177</code></div><div class="swatch"><span class="chipcolor" style="background:#3D2E16"></span><span class="sw-name">warning-soft</span><code>#3D2E16</code></div><div class="swatch"><span class="chipcolor" style="background:#FF9A8F"></span><span class="sw-name">error</span><code>#FF9A8F</code></div><div class="swatch"><span class="chipcolor" style="background:#43201C"></span><span class="sw-name">error-soft</span><code>#43201C</code></div><div class="swatch"><span class="chipcolor" style="background:#FFBFB8"></span><span class="sw-name">on-error-soft</span><code>#FFBFB8</code></div></div>
+          <div class="pal-sub" style="color:#C0A595">Orbe · gradientes por estado</div>
+          <div class="orb-row"><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F3D3BC 0%, #F3D3BC 38%, #C98E71 100%)"></span><small>Idle</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #FFD0B8 0%, #FFD0B8 38%, #D97855 100%)"></span><small>Ouvir</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #B9D9BF 0%, #B9D9BF 38%, #5F8C6B 100%)"></span><small>Capturar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #D7BFE4 0%, #D7BFE4 38%, #8B6BA4 100%)"></span><small>Processar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F7BFAE 0%, #F7BFAE 38%, #C4665F 100%)"></span><small>Falar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #EEC3B9 0%, #EEC3B9 38%, #B77B71 100%)"></span><small>Erro</small></div></div>
+        </div></div></div><div class="theme-block"><div class="theme-title"><h3>Maré</h3><p>Verde-água, coral e areia — fresco e luminoso.</p></div><div class="pal-grid"><div class="pal-card" style="background:#F1F7F6;color:#173238;border-color:#CFE3E4">
+          <div class="pal-head"><div><b>Maré · Claro</b><span style="color:#4B6970">data-theme="mare" · data-mode="light"</span></div><span class="mode-pill" style="background:#D5F2EE;color:#0A4D48">light</span></div>
+          <div class="swatches"><div class="swatch"><span class="chipcolor" style="background:#F1F7F6"></span><span class="sw-name">bg</span><code>#F1F7F6</code></div><div class="swatch"><span class="chipcolor" style="background:#FBFEFD"></span><span class="sw-name">surface</span><code>#FBFEFD</code></div><div class="swatch"><span class="chipcolor" style="background:#DDECED"></span><span class="sw-name">surface2</span><code>#DDECED</code></div><div class="swatch"><span class="chipcolor" style="background:#173238"></span><span class="sw-name">ink</span><code>#173238</code></div><div class="swatch"><span class="chipcolor" style="background:#4B6970"></span><span class="sw-name">muted</span><code>#4B6970</code></div><div class="swatch"><span class="chipcolor" style="background:#ACC9CD"></span><span class="sw-name">line-strong</span><code>#ACC9CD</code></div><div class="swatch"><span class="chipcolor" style="background:#0F766E"></span><span class="sw-name">primary</span><code>#0F766E</code></div><div class="swatch"><span class="chipcolor" style="background:#FFFFFF"></span><span class="sw-name">on-primary</span><code>#FFFFFF</code></div><div class="swatch"><span class="chipcolor" style="background:#D5F2EE"></span><span class="sw-name">primary-soft</span><code>#D5F2EE</code></div><div class="swatch"><span class="chipcolor" style="background:#0A4D48"></span><span class="sw-name">on-primary-soft</span><code>#0A4D48</code></div><div class="swatch"><span class="chipcolor" style="background:#B4533B"></span><span class="sw-name">secondary</span><code>#B4533B</code></div><div class="swatch"><span class="chipcolor" style="background:#FCE3D9"></span><span class="sw-name">secondary-soft</span><code>#FCE3D9</code></div><div class="swatch"><span class="chipcolor" style="background:#7E3521"></span><span class="sw-name">on-secondary-soft</span><code>#7E3521</code></div><div class="swatch"><span class="chipcolor" style="background:#9A6A14"></span><span class="sw-name">tertiary</span><code>#9A6A14</code></div><div class="swatch"><span class="chipcolor" style="background:#FFF0CF"></span><span class="sw-name">tertiary-soft</span><code>#FFF0CF</code></div><div class="swatch"><span class="chipcolor" style="background:#6B4709"></span><span class="sw-name">on-tertiary-soft</span><code>#6B4709</code></div><div class="swatch"><span class="chipcolor" style="background:#2E7D5B"></span><span class="sw-name">success</span><code>#2E7D5B</code></div><div class="swatch"><span class="chipcolor" style="background:#DCF1E6"></span><span class="sw-name">success-soft</span><code>#DCF1E6</code></div><div class="swatch"><span class="chipcolor" style="background:#9A6A14"></span><span class="sw-name">warning</span><code>#9A6A14</code></div><div class="swatch"><span class="chipcolor" style="background:#FFF0CF"></span><span class="sw-name">warning-soft</span><code>#FFF0CF</code></div><div class="swatch"><span class="chipcolor" style="background:#B3261E"></span><span class="sw-name">error</span><code>#B3261E</code></div><div class="swatch"><span class="chipcolor" style="background:#FBE4E1"></span><span class="sw-name">error-soft</span><code>#FBE4E1</code></div><div class="swatch"><span class="chipcolor" style="background:#7F1A15"></span><span class="sw-name">on-error-soft</span><code>#7F1A15</code></div></div>
+          <div class="pal-sub" style="color:#4B6970">Orbe · gradientes por estado</div>
+          <div class="orb-row"><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #D9F0ED 0%, #D9F0ED 38%, #8AC5C1 100%)"></span><small>Idle</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #A8E6DE 0%, #A8E6DE 38%, #2E9C92 100%)"></span><small>Ouvir</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #C5E8D2 0%, #C5E8D2 38%, #5FA97D 100%)"></span><small>Capturar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F8CDBE 0%, #F8CDBE 38%, #CF7254 100%)"></span><small>Processar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F9DFB2 0%, #F9DFB2 38%, #D49A3D 100%)"></span><small>Falar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F3CEC9 0%, #F3CEC9 38%, #C8827D 100%)"></span><small>Erro</small></div></div>
+        </div><div class="pal-card" style="background:#0E1A1D;color:#EAF4F3;border-color:#284047">
+          <div class="pal-head"><div><b>Maré · Escuro</b><span style="color:#9BB5B8">data-theme="mare" · data-mode="dark"</span></div><span class="mode-pill" style="background:#143B38;color:#B5F1E8">dark</span></div>
+          <div class="swatches"><div class="swatch"><span class="chipcolor" style="background:#0E1A1D"></span><span class="sw-name">bg</span><code>#0E1A1D</code></div><div class="swatch"><span class="chipcolor" style="background:#16262A"></span><span class="sw-name">surface</span><code>#16262A</code></div><div class="swatch"><span class="chipcolor" style="background:#1F3338"></span><span class="sw-name">surface2</span><code>#1F3338</code></div><div class="swatch"><span class="chipcolor" style="background:#EAF4F3"></span><span class="sw-name">ink</span><code>#EAF4F3</code></div><div class="swatch"><span class="chipcolor" style="background:#9BB5B8"></span><span class="sw-name">muted</span><code>#9BB5B8</code></div><div class="swatch"><span class="chipcolor" style="background:#3C5960"></span><span class="sw-name">line-strong</span><code>#3C5960</code></div><div class="swatch"><span class="chipcolor" style="background:#5ED8CB"></span><span class="sw-name">primary</span><code>#5ED8CB</code></div><div class="swatch"><span class="chipcolor" style="background:#06201D"></span><span class="sw-name">on-primary</span><code>#06201D</code></div><div class="swatch"><span class="chipcolor" style="background:#143B38"></span><span class="sw-name">primary-soft</span><code>#143B38</code></div><div class="swatch"><span class="chipcolor" style="background:#B5F1E8"></span><span class="sw-name">on-primary-soft</span><code>#B5F1E8</code></div><div class="swatch"><span class="chipcolor" style="background:#FFAE94"></span><span class="sw-name">secondary</span><code>#FFAE94</code></div><div class="swatch"><span class="chipcolor" style="background:#45261D"></span><span class="sw-name">secondary-soft</span><code>#45261D</code></div><div class="swatch"><span class="chipcolor" style="background:#FFD1C2"></span><span class="sw-name">on-secondary-soft</span><code>#FFD1C2</code></div><div class="swatch"><span class="chipcolor" style="background:#F4C472"></span><span class="sw-name">tertiary</span><code>#F4C472</code></div><div class="swatch"><span class="chipcolor" style="background:#3E3017"></span><span class="sw-name">tertiary-soft</span><code>#3E3017</code></div><div class="swatch"><span class="chipcolor" style="background:#FFE1AE"></span><span class="sw-name">on-tertiary-soft</span><code>#FFE1AE</code></div><div class="swatch"><span class="chipcolor" style="background:#94D8B0"></span><span class="sw-name">success</span><code>#94D8B0</code></div><div class="swatch"><span class="chipcolor" style="background:#1C3A2B"></span><span class="sw-name">success-soft</span><code>#1C3A2B</code></div><div class="swatch"><span class="chipcolor" style="background:#F4C472"></span><span class="sw-name">warning</span><code>#F4C472</code></div><div class="swatch"><span class="chipcolor" style="background:#3E3017"></span><span class="sw-name">warning-soft</span><code>#3E3017</code></div><div class="swatch"><span class="chipcolor" style="background:#FF9B92"></span><span class="sw-name">error</span><code>#FF9B92</code></div><div class="swatch"><span class="chipcolor" style="background:#43211E"></span><span class="sw-name">error-soft</span><code>#43211E</code></div><div class="swatch"><span class="chipcolor" style="background:#FFC0B9"></span><span class="sw-name">on-error-soft</span><code>#FFC0B9</code></div></div>
+          <div class="pal-sub" style="color:#9BB5B8">Orbe · gradientes por estado</div>
+          <div class="orb-row"><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #CFE9E6 0%, #CFE9E6 38%, #7FAFAA 100%)"></span><small>Idle</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #A9E8E0 0%, #A9E8E0 38%, #3FA89E 100%)"></span><small>Ouvir</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #B8DDC3 0%, #B8DDC3 38%, #64A07C 100%)"></span><small>Capturar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F5C5B4 0%, #F5C5B4 38%, #C56C50 100%)"></span><small>Processar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F5D9A8 0%, #F5D9A8 38%, #C9943F 100%)"></span><small>Falar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #EEC6C0 0%, #EEC6C0 38%, #B77F79 100%)"></span><small>Erro</small></div></div>
+        </div></div></div><div class="theme-block"><div class="theme-title"><h3>Lavanda</h3><p>Ameixa-violeta, rosa e menta — suave e noturno.</p></div><div class="pal-grid"><div class="pal-card" style="background:#F8F2FA;color:#2F2339;border-color:#E5D5EB">
+          <div class="pal-head"><div><b>Lavanda · Claro</b><span style="color:#665472">data-theme="lavanda" · data-mode="light"</span></div><span class="mode-pill" style="background:#F0E2FA;color:#4A2965">light</span></div>
+          <div class="swatches"><div class="swatch"><span class="chipcolor" style="background:#F8F2FA"></span><span class="sw-name">bg</span><code>#F8F2FA</code></div><div class="swatch"><span class="chipcolor" style="background:#FFFBFE"></span><span class="sw-name">surface</span><code>#FFFBFE</code></div><div class="swatch"><span class="chipcolor" style="background:#EDE1F2"></span><span class="sw-name">surface2</span><code>#EDE1F2</code></div><div class="swatch"><span class="chipcolor" style="background:#2F2339"></span><span class="sw-name">ink</span><code>#2F2339</code></div><div class="swatch"><span class="chipcolor" style="background:#665472"></span><span class="sw-name">muted</span><code>#665472</code></div><div class="swatch"><span class="chipcolor" style="background:#CEB6D8"></span><span class="sw-name">line-strong</span><code>#CEB6D8</code></div><div class="swatch"><span class="chipcolor" style="background:#74499A"></span><span class="sw-name">primary</span><code>#74499A</code></div><div class="swatch"><span class="chipcolor" style="background:#FFFFFF"></span><span class="sw-name">on-primary</span><code>#FFFFFF</code></div><div class="swatch"><span class="chipcolor" style="background:#F0E2FA"></span><span class="sw-name">primary-soft</span><code>#F0E2FA</code></div><div class="swatch"><span class="chipcolor" style="background:#4A2965"></span><span class="sw-name">on-primary-soft</span><code>#4A2965</code></div><div class="swatch"><span class="chipcolor" style="background:#B45270"></span><span class="sw-name">secondary</span><code>#B45270</code></div><div class="swatch"><span class="chipcolor" style="background:#FBE2EA"></span><span class="sw-name">secondary-soft</span><code>#FBE2EA</code></div><div class="swatch"><span class="chipcolor" style="background:#7B314B"></span><span class="sw-name">on-secondary-soft</span><code>#7B314B</code></div><div class="swatch"><span class="chipcolor" style="background:#A8671B"></span><span class="sw-name">tertiary</span><code>#A8671B</code></div><div class="swatch"><span class="chipcolor" style="background:#FFF0D4"></span><span class="sw-name">tertiary-soft</span><code>#FFF0D4</code></div><div class="swatch"><span class="chipcolor" style="background:#70450A"></span><span class="sw-name">on-tertiary-soft</span><code>#70450A</code></div><div class="swatch"><span class="chipcolor" style="background:#4A7F6E"></span><span class="sw-name">success</span><code>#4A7F6E</code></div><div class="swatch"><span class="chipcolor" style="background:#E0F2EC"></span><span class="sw-name">success-soft</span><code>#E0F2EC</code></div><div class="swatch"><span class="chipcolor" style="background:#A8671B"></span><span class="sw-name">warning</span><code>#A8671B</code></div><div class="swatch"><span class="chipcolor" style="background:#FFF0D4"></span><span class="sw-name">warning-soft</span><code>#FFF0D4</code></div><div class="swatch"><span class="chipcolor" style="background:#B23645"></span><span class="sw-name">error</span><code>#B23645</code></div><div class="swatch"><span class="chipcolor" style="background:#FCE3E6"></span><span class="sw-name">error-soft</span><code>#FCE3E6</code></div><div class="swatch"><span class="chipcolor" style="background:#7E1F2A"></span><span class="sw-name">on-error-soft</span><code>#7E1F2A</code></div></div>
+          <div class="pal-sub" style="color:#665472">Orbe · gradientes por estado</div>
+          <div class="orb-row"><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F1E0F7 0%, #F1E0F7 38%, #BE9BCF 100%)"></span><small>Idle</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #E3C5F4 0%, #E3C5F4 38%, #9A6BC0 100%)"></span><small>Ouvir</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #CBE8DF 0%, #CBE8DF 38%, #6AAE95 100%)"></span><small>Capturar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F8C9D8 0%, #F8C9D8 38%, #CB6D8A 100%)"></span><small>Processar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F8DEB5 0%, #F8DEB5 38%, #D09A45 100%)"></span><small>Falar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F3CDD2 0%, #F3CDD2 38%, #C7828D 100%)"></span><small>Erro</small></div></div>
+        </div><div class="pal-card" style="background:#17111D;color:#F8EEFC;border-color:#382C45">
+          <div class="pal-head"><div><b>Lavanda · Escuro</b><span style="color:#BCA9C8">data-theme="lavanda" · data-mode="dark"</span></div><span class="mode-pill" style="background:#3E2851;color:#F0D9FF">dark</span></div>
+          <div class="swatches"><div class="swatch"><span class="chipcolor" style="background:#17111D"></span><span class="sw-name">bg</span><code>#17111D</code></div><div class="swatch"><span class="chipcolor" style="background:#221A2B"></span><span class="sw-name">surface</span><code>#221A2B</code></div><div class="swatch"><span class="chipcolor" style="background:#2E2439"></span><span class="sw-name">surface2</span><code>#2E2439</code></div><div class="swatch"><span class="chipcolor" style="background:#F8EEFC"></span><span class="sw-name">ink</span><code>#F8EEFC</code></div><div class="swatch"><span class="chipcolor" style="background:#BCA9C8"></span><span class="sw-name">muted</span><code>#BCA9C8</code></div><div class="swatch"><span class="chipcolor" style="background:#51415F"></span><span class="sw-name">line-strong</span><code>#51415F</code></div><div class="swatch"><span class="chipcolor" style="background:#D6A8F0"></span><span class="sw-name">primary</span><code>#D6A8F0</code></div><div class="swatch"><span class="chipcolor" style="background:#2C1340"></span><span class="sw-name">on-primary</span><code>#2C1340</code></div><div class="swatch"><span class="chipcolor" style="background:#3E2851"></span><span class="sw-name">primary-soft</span><code>#3E2851</code></div><div class="swatch"><span class="chipcolor" style="background:#F0D9FF"></span><span class="sw-name">on-primary-soft</span><code>#F0D9FF</code></div><div class="swatch"><span class="chipcolor" style="background:#FFB3C7"></span><span class="sw-name">secondary</span><code>#FFB3C7</code></div><div class="swatch"><span class="chipcolor" style="background:#4A2733"></span><span class="sw-name">secondary-soft</span><code>#4A2733</code></div><div class="swatch"><span class="chipcolor" style="background:#FFD4E0"></span><span class="sw-name">on-secondary-soft</span><code>#FFD4E0</code></div><div class="swatch"><span class="chipcolor" style="background:#F2C17B"></span><span class="sw-name">tertiary</span><code>#F2C17B</code></div><div class="swatch"><span class="chipcolor" style="background:#3D2E18"></span><span class="sw-name">tertiary-soft</span><code>#3D2E18</code></div><div class="swatch"><span class="chipcolor" style="background:#FFE0B3"></span><span class="sw-name">on-tertiary-soft</span><code>#FFE0B3</code></div><div class="swatch"><span class="chipcolor" style="background:#9CD4C4"></span><span class="sw-name">success</span><code>#9CD4C4</code></div><div class="swatch"><span class="chipcolor" style="background:#1E3B35"></span><span class="sw-name">success-soft</span><code>#1E3B35</code></div><div class="swatch"><span class="chipcolor" style="background:#F2C17B"></span><span class="sw-name">warning</span><code>#F2C17B</code></div><div class="swatch"><span class="chipcolor" style="background:#3D2E18"></span><span class="sw-name">warning-soft</span><code>#3D2E18</code></div><div class="swatch"><span class="chipcolor" style="background:#FF9DA6"></span><span class="sw-name">error</span><code>#FF9DA6</code></div><div class="swatch"><span class="chipcolor" style="background:#451F26"></span><span class="sw-name">error-soft</span><code>#451F26</code></div><div class="swatch"><span class="chipcolor" style="background:#FFC4CA"></span><span class="sw-name">on-error-soft</span><code>#FFC4CA</code></div></div>
+          <div class="pal-sub" style="color:#BCA9C8">Orbe · gradientes por estado</div>
+          <div class="orb-row"><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #E6D3EC 0%, #E6D3EC 38%, #AE8BBF 100%)"></span><small>Idle</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #E7CCF7 0%, #E7CCF7 38%, #A77BCB 100%)"></span><small>Ouvir</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #BDE0D5 0%, #BDE0D5 38%, #69A792 100%)"></span><small>Capturar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F2C2D1 0%, #F2C2D1 38%, #BF6C86 100%)"></span><small>Processar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F0D6A4 0%, #F0D6A4 38%, #C18F3E 100%)"></span><small>Falar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #EBC3C9 0%, #EBC3C9 38%, #B27C87 100%)"></span><small>Erro</small></div></div>
+        </div></div></div><div class="theme-block"><div class="theme-title"><h3>Floresta</h3><p>Verde-musgo, ameixa selvagem e argila — natural.</p></div><div class="pal-grid"><div class="pal-card" style="background:#F3F6EE;color:#22301F;border-color:#D6E1CB">
+          <div class="pal-head"><div><b>Floresta · Claro</b><span style="color:#566B51">data-theme="floresta" · data-mode="light"</span></div><span class="mode-pill" style="background:#DCEDE0;color:#224A2E">light</span></div>
+          <div class="swatches"><div class="swatch"><span class="chipcolor" style="background:#F3F6EE"></span><span class="sw-name">bg</span><code>#F3F6EE</code></div><div class="swatch"><span class="chipcolor" style="background:#FCFDF8"></span><span class="sw-name">surface</span><code>#FCFDF8</code></div><div class="swatch"><span class="chipcolor" style="background:#E6ECDC"></span><span class="sw-name">surface2</span><code>#E6ECDC</code></div><div class="swatch"><span class="chipcolor" style="background:#22301F"></span><span class="sw-name">ink</span><code>#22301F</code></div><div class="swatch"><span class="chipcolor" style="background:#566B51"></span><span class="sw-name">muted</span><code>#566B51</code></div><div class="swatch"><span class="chipcolor" style="background:#B7C9AC"></span><span class="sw-name">line-strong</span><code>#B7C9AC</code></div><div class="swatch"><span class="chipcolor" style="background:#3F6B4B"></span><span class="sw-name">primary</span><code>#3F6B4B</code></div><div class="swatch"><span class="chipcolor" style="background:#FFFFFF"></span><span class="sw-name">on-primary</span><code>#FFFFFF</code></div><div class="swatch"><span class="chipcolor" style="background:#DCEDE0"></span><span class="sw-name">primary-soft</span><code>#DCEDE0</code></div><div class="swatch"><span class="chipcolor" style="background:#224A2E"></span><span class="sw-name">on-primary-soft</span><code>#224A2E</code></div><div class="swatch"><span class="chipcolor" style="background:#755A88"></span><span class="sw-name">secondary</span><code>#755A88</code></div><div class="swatch"><span class="chipcolor" style="background:#EEE6F3"></span><span class="sw-name">secondary-soft</span><code>#EEE6F3</code></div><div class="swatch"><span class="chipcolor" style="background:#493455"></span><span class="sw-name">on-secondary-soft</span><code>#493455</code></div><div class="swatch"><span class="chipcolor" style="background:#A86622"></span><span class="sw-name">tertiary</span><code>#A86622</code></div><div class="swatch"><span class="chipcolor" style="background:#FBECD8"></span><span class="sw-name">tertiary-soft</span><code>#FBECD8</code></div><div class="swatch"><span class="chipcolor" style="background:#6E4110"></span><span class="sw-name">on-tertiary-soft</span><code>#6E4110</code></div><div class="swatch"><span class="chipcolor" style="background:#4E7D5A"></span><span class="sw-name">success</span><code>#4E7D5A</code></div><div class="swatch"><span class="chipcolor" style="background:#E0F0E4"></span><span class="sw-name">success-soft</span><code>#E0F0E4</code></div><div class="swatch"><span class="chipcolor" style="background:#996713"></span><span class="sw-name">warning</span><code>#996713</code></div><div class="swatch"><span class="chipcolor" style="background:#FCF0D3"></span><span class="sw-name">warning-soft</span><code>#FCF0D3</code></div><div class="swatch"><span class="chipcolor" style="background:#B0362B"></span><span class="sw-name">error</span><code>#B0362B</code></div><div class="swatch"><span class="chipcolor" style="background:#FBE3DF"></span><span class="sw-name">error-soft</span><code>#FBE3DF</code></div><div class="swatch"><span class="chipcolor" style="background:#7D2119"></span><span class="sw-name">on-error-soft</span><code>#7D2119</code></div></div>
+          <div class="pal-sub" style="color:#566B51">Orbe · gradientes por estado</div>
+          <div class="orb-row"><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #E7EBD3 0%, #E7EBD3 38%, #B3BE8A 100%)"></span><small>Idle</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #C6E2CB 0%, #C6E2CB 38%, #5E9270 100%)"></span><small>Ouvir</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #D8E8B8 0%, #D8E8B8 38%, #8CA85A 100%)"></span><small>Capturar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #DCCAE8 0%, #DCCAE8 38%, #9576AC 100%)"></span><small>Processar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F5D1B2 0%, #F5D1B2 38%, #C47A47 100%)"></span><small>Falar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F2CCC3 0%, #F2CCC3 38%, #C7897F 100%)"></span><small>Erro</small></div></div>
+        </div><div class="pal-card" style="background:#11170F;color:#EEF5E7;border-color:#2D3B29">
+          <div class="pal-head"><div><b>Floresta · Escuro</b><span style="color:#A9BC9F">data-theme="floresta" · data-mode="dark"</span></div><span class="mode-pill" style="background:#223B28;color:#CBEBCF">dark</span></div>
+          <div class="swatches"><div class="swatch"><span class="chipcolor" style="background:#11170F"></span><span class="sw-name">bg</span><code>#11170F</code></div><div class="swatch"><span class="chipcolor" style="background:#1A2317"></span><span class="sw-name">surface</span><code>#1A2317</code></div><div class="swatch"><span class="chipcolor" style="background:#243020"></span><span class="sw-name">surface2</span><code>#243020</code></div><div class="swatch"><span class="chipcolor" style="background:#EEF5E7"></span><span class="sw-name">ink</span><code>#EEF5E7</code></div><div class="swatch"><span class="chipcolor" style="background:#A9BC9F"></span><span class="sw-name">muted</span><code>#A9BC9F</code></div><div class="swatch"><span class="chipcolor" style="background:#43573D"></span><span class="sw-name">line-strong</span><code>#43573D</code></div><div class="swatch"><span class="chipcolor" style="background:#9CCFA6"></span><span class="sw-name">primary</span><code>#9CCFA6</code></div><div class="swatch"><span class="chipcolor" style="background:#102A18"></span><span class="sw-name">on-primary</span><code>#102A18</code></div><div class="swatch"><span class="chipcolor" style="background:#223B28"></span><span class="sw-name">primary-soft</span><code>#223B28</code></div><div class="swatch"><span class="chipcolor" style="background:#CBEBCF"></span><span class="sw-name">on-primary-soft</span><code>#CBEBCF</code></div><div class="swatch"><span class="chipcolor" style="background:#D0B0DE"></span><span class="sw-name">secondary</span><code>#D0B0DE</code></div><div class="swatch"><span class="chipcolor" style="background:#3A2B43"></span><span class="sw-name">secondary-soft</span><code>#3A2B43</code></div><div class="swatch"><span class="chipcolor" style="background:#EBD3F3"></span><span class="sw-name">on-secondary-soft</span><code>#EBD3F3</code></div><div class="swatch"><span class="chipcolor" style="background:#F0BE8A"></span><span class="sw-name">tertiary</span><code>#F0BE8A</code></div><div class="swatch"><span class="chipcolor" style="background:#3E2D1D"></span><span class="sw-name">tertiary-soft</span><code>#3E2D1D</code></div><div class="swatch"><span class="chipcolor" style="background:#FFDCBC"></span><span class="sw-name">on-tertiary-soft</span><code>#FFDCBC</code></div><div class="swatch"><span class="chipcolor" style="background:#A6D0A0"></span><span class="sw-name">success</span><code>#A6D0A0</code></div><div class="swatch"><span class="chipcolor" style="background:#233A22"></span><span class="sw-name">success-soft</span><code>#233A22</code></div><div class="swatch"><span class="chipcolor" style="background:#F0C27D"></span><span class="sw-name">warning</span><code>#F0C27D</code></div><div class="swatch"><span class="chipcolor" style="background:#3D2F16"></span><span class="sw-name">warning-soft</span><code>#3D2F16</code></div><div class="swatch"><span class="chipcolor" style="background:#FFA198"></span><span class="sw-name">error</span><code>#FFA198</code></div><div class="swatch"><span class="chipcolor" style="background:#43231D"></span><span class="sw-name">error-soft</span><code>#43231D</code></div><div class="swatch"><span class="chipcolor" style="background:#FFC4BD"></span><span class="sw-name">on-error-soft</span><code>#FFC4BD</code></div></div>
+          <div class="pal-sub" style="color:#A9BC9F">Orbe · gradientes por estado</div>
+          <div class="orb-row"><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #DDE3C3 0%, #DDE3C3 38%, #9AA778 100%)"></span><small>Idle</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #C2E2C8 0%, #C2E2C8 38%, #6A9E7C 100%)"></span><small>Ouvir</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #D2E0AD 0%, #D2E0AD 38%, #89A158 100%)"></span><small>Capturar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #D5C0E2 0%, #D5C0E2 38%, #8F71A7 100%)"></span><small>Processar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #F0C9A7 0%, #F0C9A7 38%, #BC7543 100%)"></span><small>Falar</small></div><div class="orb-sw"><span style="background:radial-gradient(circle at 32% 26%, #ECC2BA 0%, #ECC2BA 38%, #B47B72 100%)"></span><small>Erro</small></div></div>
+        </div></div></div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="n">02</span><h2>Tipografia</h2><p>Nunito (arredondada) como fonte oficial; fallback do sistema até aprovação do asset. Escala em sp.</p></div>
+    <div class="type-grid">
+      <div class="type-card">
+        <div class="t-row"><div class="t-meta">displayLarge · 32/38 · 800 · -0.02em</div><div class="t-display">Olá! Quando quiser, é só chamar</div></div>
+        <div class="t-row"><div class="t-meta">headlineLarge · 26/31 · 800 · -0.02em</div><div class="t-headline">Tô te esperando!</div></div>
+        <div class="t-row"><div class="t-meta">titleSmall · 13.5/18 · 800 · -0.01em</div><div class="t-title">Sempre ouvindo</div></div>
+        <div class="t-row"><div class="t-meta">bodyMedium · 13.5/20 · 500</div><div class="t-body" style="font-weight:500">Diga “Hey Jarvis” e, depois do bipe, faça o seu pedido.</div></div>
+        <div class="t-row"><div class="t-meta">bodySmall · 12/18 · 500</div><div class="t-small">O Android pode suspender a escuta para poupar bateria.</div></div>
+        <div class="t-row"><div class="t-meta">labelSmall · 11/15 · 800 · +0.06em · caixa alta</div><div class="t-label">Você · Lume · Aparência</div></div>
+      </div>
+      <div class="type-card">
+        <h4 style="margin:0 0 8px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--p-muted)">Regras</h4>
+        <p class="note">Pesos disponíveis: 500, 600, 700 e 800. Sem pesos leves. Títulos hero 25–26 sp; corpo de conversa 14–14,5 sp; textos de apoio ≥ 12 sp; rótulos em caixa alta ≥ 10,5 sp.</p>
+        <p class="note">Em <code>fontScale ≥ 1,3</code>, títulos quebram em até 2 linhas, cartões crescem e valores de uma linha (URL/modelo) usam reticências. Nunca cortar texto de aviso/erro.</p>
+        <p class="note"><b>Compose:</b> <code>LumeTypography : Typography</code> mapeando os estilos M3; fonte em <code>res/font/nunito_variable.ttf</code> (≈200–400 KB) ou fallback <code>FontFamily.SansSerif</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="n">03</span><h2>Espaçamento, raios, elevação</h2><p>Base 4 dp; formas orgânicas e sombras quentes.</p></div>
+    <div class="token-grid">
+      <div class="panel"><h4>Espaçamento (dp)</h4><div class="sp-row"><code>xxs</code><div class="sp-bar" style="width:16px"></div><span>4 dp</span></div><div class="sp-row"><code>xs</code><div class="sp-bar" style="width:32px"></div><span>8 dp</span></div><div class="sp-row"><code>sm</code><div class="sp-bar" style="width:48px"></div><span>12 dp</span></div><div class="sp-row"><code>md</code><div class="sp-bar" style="width:64px"></div><span>16 dp</span></div><div class="sp-row"><code>lg</code><div class="sp-bar" style="width:80px"></div><span>20 dp</span></div><div class="sp-row"><code>xl</code><div class="sp-bar" style="width:96px"></div><span>24 dp</span></div><div class="sp-row"><code>xxl</code><div class="sp-bar" style="width:128px"></div><span>32 dp</span></div><div class="sp-row"><code>xxxl</code><div class="sp-bar" style="width:160px"></div><span>40 dp</span></div></div>
+      <div class="panel"><h4>Raios (dp)</h4><div class="rad-grid"><div class="rad-cell"><div class="rad-box" style="border-radius:10px"></div><code>xs · 10</code></div><div class="rad-cell"><div class="rad-box" style="border-radius:14px"></div><code>sm · 14</code></div><div class="rad-cell"><div class="rad-box" style="border-radius:18px"></div><code>md · 18</code></div><div class="rad-cell"><div class="rad-box" style="border-radius:24px"></div><code>lg · 24</code></div><div class="rad-cell"><div class="rad-box" style="border-radius:28px"></div><code>xl · 28</code></div><div class="rad-cell"><div class="rad-box" style="border-radius:30px"></div><code>xxl · 36</code></div><div class="rad-cell"><div class="rad-box" style="border-radius:30px"></div><code>pill · 999+</code></div></div><p class="note" style="margin-top:10px">Blob do orbe: raio orgânico 44–56% animado; painel: 36 dp no topo.</p></div>
+      <div class="panel"><h4>Elevação / superfícies</h4><div class="elev-row" style="grid-template-columns:1fr 1fr"><div class="elev-card e1"><b>e1 · cartões</b><span>0 18 38 -30 rgba quente; borda line</span></div><div class="elev-card e2"><b>e2 · composer / CTA</b><span>Sombra + brilho colorido do primary</span></div><div class="elev-card e3"><b>e3 · folha do painel</b><span>0 -18 60 rgba(15,8,10,.45)</span></div><div class="elev-card"><b>e0 · fundo</b><span>bg + gradientes glow-a/glow-b</span></div></div></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="n">04</span><h2>Movimento</h2><p>Durações e easings; tudo desligável com “remover animações”.</p></div>
+    <div class="motion-grid">
+      <div class="motion"><b>Carinha ativa</b><code>piscar/orelhas 4800 ms · boca 800–900 ms · pontinhos 1300 ms</code><span>Loops sutis só nas fases ativas (ouvir, capturar, transcrever/pensar, falar); passivos (idle, baixando, erro, sem permissão) estáticos. Sem pulsos de anéis nem morph contínuo.</span></div>
+      <div class="motion"><b>Fallback estático</b><code>“remover animações” · escala 0</code><span>Expressão equivalente sem movimento: olhos abertos/fechados/para cima, boca em barras na altura base, pontinhos fixos, sobrancelhas e boca triste no erro.</span></div>
+      <div class="motion"><b>Fechar painel</b><code>160 ms · FastOutLinearIn</code><span>Folha desce +28 dp e some; TTS cancelado no início.</span></div>
+      <div class="motion"><b>Swipe up → app</b><code>240 ms · EmphasizedDecelerate</code><span>Folha sobe +120 dp, encolhe p/ 0,94 e some; app entra com fade 200 ms + slide 24 dp.</span></div>
+      <div class="motion"><b>Arraste cancelado</b><code>180 ms · mola NoBouncy</code><span>Volta à posição sem quique.</span></div>
+      <div class="motion"><b>Troca de tema</b><code>220 ms · FastOutSlowIn</code><span>Opcional; pode ser corte seco.</span></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="n">05</span><h2>Ícones</h2><p>Traço 1,8–2 dp, pontas arredondadas, grade 24 dp; alvo de toque 48 dp. Implementar como VectorDrawable/ImageVector locais.</p></div>
+    <div class="icon-grid"><div class="icell"><svg class="ic"><use href="#i-settings"/></svg><code>settings</code></div><div class="icell"><svg class="ic"><use href="#i-mic"/></svg><code>mic</code></div><div class="icell"><svg class="ic"><use href="#i-mic-off"/></svg><code>mic_off</code></div><div class="icell"><svg class="ic"><use href="#i-send"/></svg><code>send</code></div><div class="icell"><svg class="ic"><use href="#i-up"/></svg><code>arrow_up</code></div><div class="icell"><svg class="ic"><use href="#i-stop"/></svg><code>stop</code></div><div class="icell"><svg class="ic"><use href="#i-x"/></svg><code>close</code></div><div class="icell"><svg class="ic"><use href="#i-clear"/></svg><code>delete</code></div><div class="icell"><svg class="ic"><use href="#i-back"/></svg><code>arrow_back</code></div><div class="icell"><svg class="ic"><use href="#i-chev"/></svg><code>expand_more</code></div><div class="icell"><svg class="ic"><use href="#i-check"/></svg><code>check</code></div><div class="icell"><svg class="ic"><use href="#i-alert"/></svg><code>warning</code></div><div class="icell"><svg class="ic"><use href="#i-spark"/></svg><code>sparkle</code></div><div class="icell"><svg class="ic"><use href="#i-headphones"/></svg><code>headphones</code></div><div class="icell"><svg class="ic"><use href="#i-battery"/></svg><code>battery</code></div><div class="icell"><svg class="ic"><use href="#i-lock"/></svg><code>lock</code></div><div class="icell"><svg class="ic"><use href="#i-auto"/></svg><code>contrast</code></div><div class="icell"><svg class="ic"><use href="#i-sun"/></svg><code>sun</code></div><div class="icell"><svg class="ic"><use href="#i-moon"/></svg><code>moon</code></div><div class="icell"><svg class="ic"><use href="#i-batt-sys"/></svg><code>battery_sys</code></div><div class="icell"><svg class="ic"><use href="#i-wifi"/></svg><code>wifi</code></div><div class="icell"><svg class="ic"><use href="#i-sig"/></svg><code>signal</code></div></div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="n">06</span><h2>Componentes e estados</h2><p>Os mesmos componentes renderizados no tema Creme, claro e escuro, usando os tokens reais.</p></div>
+    <div class="board-grid"><div class="board-wrap">
+      <div class="board-title">Componentes · Creme claro</div>
+      <div class="ds" data-theme="creme" data-mode="light">
+        <div class="ds-label">Botões</div>
+        <div class="ds-row">
+          <button class="b primary">Iniciar escuta</button>
+          <button class="b soft">Parar escuta</button>
+          <button class="b warm">Cancelar</button>
+          <button class="b mute">Fechar</button>
+          <button class="b primary off">Desabilitado</button>
+        </div>
+        <div class="ds-label">Chips e selos</div>
+        <div class="ds-row">
+          <span class="chipx c-idle"><i></i>Desligado</span>
+          <span class="chipx c-listen"><i></i>Ouvindo “Hey Jarvis”</span>
+          <span class="chipx c-capture"><i></i>Ouvindo você…</span>
+          <span class="chipx c-process"><i></i>Pensando…</span>
+          <span class="chipx c-speak"><i></i>Falando…</span>
+          <span class="chipx c-error"><i></i>Erro</span>
+        </div>
+        <div class="ds-label">Avisos</div>
+        <div class="ds-stack">
+          <div class="notice-warn"><svg class="ic"><use href="#i-battery"/></svg><span>O Android pode suspender a escuta para poupar bateria.</span><b>Permitir</b></div>
+          <div class="notice-err"><svg class="ic"><use href="#i-alert"/></svg><span>Sem a permissão de microfone o assistente não consegue ouvir.</span><b>Abrir ajustes</b></div>
+          <div class="feedback"><svg class="ic"><use href="#i-check"/></svg><span>Tudo certo: conexão OK (“ok”)</span></div>
+        </div>
+        <div class="ds-grid2">
+          <div>
+            <div class="ds-label">Campos e switch</div>
+            <div class="ds-field"><span class="lbl">Modelo</span><span class="val">claude-sonnet-4</span></div>
+            <div class="ds-field focus" style="margin-top:8px"><span class="lbl">URL base (foco)</span><span class="val mono">http://192.168.1.10:4000/v1</span></div>
+            <div class="ds-field error" style="margin-top:8px"><span class="lbl">Modelo (erro)</span><span class="val">—</span></div>
+            <div class="ds-row" style="margin-top:10px"><span class="sw si on"></span><span class="sw si"></span><span class="mini-note">on / off</span></div>
+          </div>
+          <div>
+            <div class="ds-label">Segmentado e tema</div>
+            <div class="segx"><span class="on">Sistema</span><span>Claro</span><span>Escuro</span></div>
+            <div class="theme-select"><div class="tc on"><div class="tp tp-creme"></div><b>Creme</b></div><div class="tc"><div class="tp tp-mare"></div><b>Maré</b></div></div>
+            <div class="ds-label" style="margin-top:10px">Composer e bolhas</div>
+            <div class="ds-composer"><span>Digite uma mensagem…</span><span class="snd"><svg class="ic"><use href="#i-send"/></svg></span></div>
+            <div class="ds-bubbles"><span class="usr">Que horas são em Tóquio?</span><span class="bot">Agora em Tóquio são 21h42.</span></div>
+          </div>
+        </div>
+        <div class="ds-label">Orbe e estados</div>
+        <div class="ds-orbs">
+          <div class="mini-orb o-idle"><div class="mini-orb-blob"><div class="face"><div class="eyes"><span class="eye sleep"></span><span class="eye sleep"></span></div><span class="smile"></span></div></div><small>idle · dormindo</small></div>
+          <div class="mini-orb o-listen"><div class="mini-orb-blob"><div class="face"><div class="eyes"><span class="eye blink"></span><span class="eye blink"></span></div><span class="smile"></span></div></div><small>listen · pisca/orelhas</small></div>
+          <div class="mini-orb o-capture"><div class="mini-orb-blob"><div class="face"><div class="eyes attentive"><span class="eye blink"></span><span class="eye blink"></span></div><div class="mouth-bars"><i></i><i></i><i></i><i></i><i></i></div></div></div><small>capture · boca em ondas</small></div>
+          <div class="mini-orb o-process"><div class="mini-orb-blob"><div class="face"><div class="thought-dots"><i></i><i></i><i></i></div><div class="eyes up"><span class="eye"></span><span class="eye"></span></div><span class="smile small"></span></div></div><small>process · olhar p/ cima</small></div>
+          <div class="mini-orb o-speak"><div class="mini-orb-blob"><div class="face"><div class="eyes"><span class="eye"></span><span class="eye"></span></div><div class="mouth-bars talk"><i></i><i></i><i></i><i></i><i></i></div></div></div><small>speak · boca animada</small></div>
+          <div class="mini-orb o-error"><div class="mini-orb-blob"><div class="face"><div class="brows"><i></i><i></i></div><div class="eyes"><span class="eye"></span><span class="eye"></span></div><span class="smile frown"></span></div></div><small>error · abatida</small></div>
+        </div>
+        <div class="ds-label">Painel · ações</div>
+        <div class="sheet-demo"><div class="sheet-handle"></div><div class="sheet-row"><button class="b primary">Abrir</button><button class="b mute">Fechar</button></div></div>
+      </div>
+    </div><div class="board-wrap">
+      <div class="board-title">Componentes · Creme escuro</div>
+      <div class="ds" data-theme="creme" data-mode="dark">
+        <div class="ds-label">Botões</div>
+        <div class="ds-row">
+          <button class="b primary">Iniciar escuta</button>
+          <button class="b soft">Parar escuta</button>
+          <button class="b warm">Cancelar</button>
+          <button class="b mute">Fechar</button>
+          <button class="b primary off">Desabilitado</button>
+        </div>
+        <div class="ds-label">Chips e selos</div>
+        <div class="ds-row">
+          <span class="chipx c-idle"><i></i>Desligado</span>
+          <span class="chipx c-listen"><i></i>Ouvindo “Hey Jarvis”</span>
+          <span class="chipx c-capture"><i></i>Ouvindo você…</span>
+          <span class="chipx c-process"><i></i>Pensando…</span>
+          <span class="chipx c-speak"><i></i>Falando…</span>
+          <span class="chipx c-error"><i></i>Erro</span>
+        </div>
+        <div class="ds-label">Avisos</div>
+        <div class="ds-stack">
+          <div class="notice-warn"><svg class="ic"><use href="#i-battery"/></svg><span>O Android pode suspender a escuta para poupar bateria.</span><b>Permitir</b></div>
+          <div class="notice-err"><svg class="ic"><use href="#i-alert"/></svg><span>Sem a permissão de microfone o assistente não consegue ouvir.</span><b>Abrir ajustes</b></div>
+          <div class="feedback"><svg class="ic"><use href="#i-check"/></svg><span>Tudo certo: conexão OK (“ok”)</span></div>
+        </div>
+        <div class="ds-grid2">
+          <div>
+            <div class="ds-label">Campos e switch</div>
+            <div class="ds-field"><span class="lbl">Modelo</span><span class="val">claude-sonnet-4</span></div>
+            <div class="ds-field focus" style="margin-top:8px"><span class="lbl">URL base (foco)</span><span class="val mono">http://192.168.1.10:4000/v1</span></div>
+            <div class="ds-field error" style="margin-top:8px"><span class="lbl">Modelo (erro)</span><span class="val">—</span></div>
+            <div class="ds-row" style="margin-top:10px"><span class="sw si on"></span><span class="sw si"></span><span class="mini-note">on / off</span></div>
+          </div>
+          <div>
+            <div class="ds-label">Segmentado e tema</div>
+            <div class="segx"><span class="on">Sistema</span><span>Claro</span><span>Escuro</span></div>
+            <div class="theme-select"><div class="tc on"><div class="tp tp-creme"></div><b>Creme</b></div><div class="tc"><div class="tp tp-mare"></div><b>Maré</b></div></div>
+            <div class="ds-label" style="margin-top:10px">Composer e bolhas</div>
+            <div class="ds-composer"><span>Digite uma mensagem…</span><span class="snd"><svg class="ic"><use href="#i-send"/></svg></span></div>
+            <div class="ds-bubbles"><span class="usr">Que horas são em Tóquio?</span><span class="bot">Agora em Tóquio são 21h42.</span></div>
+          </div>
+        </div>
+        <div class="ds-label">Orbe e estados</div>
+        <div class="ds-orbs">
+          <div class="mini-orb o-idle"><div class="mini-orb-blob"><div class="face"><div class="eyes"><span class="eye sleep"></span><span class="eye sleep"></span></div><span class="smile"></span></div></div><small>idle · dormindo</small></div>
+          <div class="mini-orb o-listen"><div class="mini-orb-blob"><div class="face"><div class="eyes"><span class="eye blink"></span><span class="eye blink"></span></div><span class="smile"></span></div></div><small>listen · pisca/orelhas</small></div>
+          <div class="mini-orb o-capture"><div class="mini-orb-blob"><div class="face"><div class="eyes attentive"><span class="eye blink"></span><span class="eye blink"></span></div><div class="mouth-bars"><i></i><i></i><i></i><i></i><i></i></div></div></div><small>capture · boca em ondas</small></div>
+          <div class="mini-orb o-process"><div class="mini-orb-blob"><div class="face"><div class="thought-dots"><i></i><i></i><i></i></div><div class="eyes up"><span class="eye"></span><span class="eye"></span></div><span class="smile small"></span></div></div><small>process · olhar p/ cima</small></div>
+          <div class="mini-orb o-speak"><div class="mini-orb-blob"><div class="face"><div class="eyes"><span class="eye"></span><span class="eye"></span></div><div class="mouth-bars talk"><i></i><i></i><i></i><i></i><i></i></div></div></div><small>speak · boca animada</small></div>
+          <div class="mini-orb o-error"><div class="mini-orb-blob"><div class="face"><div class="brows"><i></i><i></i></div><div class="eyes"><span class="eye"></span><span class="eye"></span></div><span class="smile frown"></span></div></div><small>error · abatida</small></div>
+        </div>
+        <div class="ds-label">Painel · ações</div>
+        <div class="sheet-demo"><div class="sheet-handle"></div><div class="sheet-row"><button class="b primary">Abrir</button><button class="b mute">Fechar</button></div></div>
+      </div>
+    </div></div>
+    <div class="sec-h" style="margin-top:26px"><span class="n">06b</span><h2>Botões por tema</h2><p>Prévia rápida de ação primária, chip tonal e orbe em cada tema/modo.</p></div>
+    <div class="mini-themes"><div class="mini-theme" style="background:#FBF3EA;color:#3A2A22;border-color:#EEDDD0">
+          <span class="m-dot" style="background:radial-gradient(circle at 32% 26%, #FFC3A8 0%, #FFC3A8 38%, #CC6B49 100%)"></span>
+          <span class="m-name" style="color:#7A6053">Creme · claro</span>
+          <span class="m-btn" style="background:#B85432;color:#FFFFFF">Abrir</span>
+          <span class="m-chip" style="background:#FFE3D5;color:#7C3014">Ouvindo</span>
+        </div><div class="mini-theme" style="background:#1B1411;color:#FAEEE4;border-color:#3D2D25">
+          <span class="m-dot" style="background:radial-gradient(circle at 32% 26%, #FFD0B8 0%, #FFD0B8 38%, #D97855 100%)"></span>
+          <span class="m-name" style="color:#C0A595">Creme · escuro</span>
+          <span class="m-btn" style="background:#FFB092;color:#2B140C">Abrir</span>
+          <span class="m-chip" style="background:#4A281C;color:#FFD0BC">Ouvindo</span>
+        </div><div class="mini-theme" style="background:#F1F7F6;color:#173238;border-color:#CFE3E4">
+          <span class="m-dot" style="background:radial-gradient(circle at 32% 26%, #A8E6DE 0%, #A8E6DE 38%, #2E9C92 100%)"></span>
+          <span class="m-name" style="color:#4B6970">Mare · claro</span>
+          <span class="m-btn" style="background:#0F766E;color:#FFFFFF">Abrir</span>
+          <span class="m-chip" style="background:#D5F2EE;color:#0A4D48">Ouvindo</span>
+        </div><div class="mini-theme" style="background:#0E1A1D;color:#EAF4F3;border-color:#284047">
+          <span class="m-dot" style="background:radial-gradient(circle at 32% 26%, #A9E8E0 0%, #A9E8E0 38%, #3FA89E 100%)"></span>
+          <span class="m-name" style="color:#9BB5B8">Mare · escuro</span>
+          <span class="m-btn" style="background:#5ED8CB;color:#06201D">Abrir</span>
+          <span class="m-chip" style="background:#143B38;color:#B5F1E8">Ouvindo</span>
+        </div><div class="mini-theme" style="background:#F8F2FA;color:#2F2339;border-color:#E5D5EB">
+          <span class="m-dot" style="background:radial-gradient(circle at 32% 26%, #E3C5F4 0%, #E3C5F4 38%, #9A6BC0 100%)"></span>
+          <span class="m-name" style="color:#665472">Lavanda · claro</span>
+          <span class="m-btn" style="background:#74499A;color:#FFFFFF">Abrir</span>
+          <span class="m-chip" style="background:#F0E2FA;color:#4A2965">Ouvindo</span>
+        </div><div class="mini-theme" style="background:#17111D;color:#F8EEFC;border-color:#382C45">
+          <span class="m-dot" style="background:radial-gradient(circle at 32% 26%, #E7CCF7 0%, #E7CCF7 38%, #A77BCB 100%)"></span>
+          <span class="m-name" style="color:#BCA9C8">Lavanda · escuro</span>
+          <span class="m-btn" style="background:#D6A8F0;color:#2C1340">Abrir</span>
+          <span class="m-chip" style="background:#3E2851;color:#F0D9FF">Ouvindo</span>
+        </div><div class="mini-theme" style="background:#F3F6EE;color:#22301F;border-color:#D6E1CB">
+          <span class="m-dot" style="background:radial-gradient(circle at 32% 26%, #C6E2CB 0%, #C6E2CB 38%, #5E9270 100%)"></span>
+          <span class="m-name" style="color:#566B51">Floresta · claro</span>
+          <span class="m-btn" style="background:#3F6B4B;color:#FFFFFF">Abrir</span>
+          <span class="m-chip" style="background:#DCEDE0;color:#224A2E">Ouvindo</span>
+        </div><div class="mini-theme" style="background:#11170F;color:#EEF5E7;border-color:#2D3B29">
+          <span class="m-dot" style="background:radial-gradient(circle at 32% 26%, #C2E2C8 0%, #C2E2C8 38%, #6A9E7C 100%)"></span>
+          <span class="m-name" style="color:#A9BC9F">Floresta · escuro</span>
+          <span class="m-btn" style="background:#9CCFA6;color:#102A18">Abrir</span>
+          <span class="m-chip" style="background:#223B28;color:#CBEBCF">Ouvindo</span>
+        </div></div>
+  </section>
+
+  <div class="foot">
+    <span>Arquivos: <code>design-system.md</code> (tokens + Compose) · <code>lume-v2.html</code> (telas) · <code>lume-v2-especificacao.md</code> (mudanças, gestos, decisões)</span>
+    <a href="../index.html">Voltar à galeria</a>
+  </div>
+</div>
+</body>
+</html>

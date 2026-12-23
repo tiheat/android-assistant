@@ -1,0 +1,4 @@
+<resources>
+    <!-- Fundo da janela = token `background` do Lume Creme (escuro). -->
+    <color name="lume_window_background">#1B1411</color>
+</resources>

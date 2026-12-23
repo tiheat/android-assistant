@@ -1,0 +1,351 @@
+package com.tiago.androidassistant.ui.designsystem
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.InfiniteTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** Estado visual do orbe/carinha (design-system.md, seção 4). */
+enum class LumeOrbPhase {
+    IDLE, DOWNLOAD, LISTEN, CAPTURE, TRANSCRIBE, THINK, SPEAK, ERROR, DENIED;
+
+    /** Fases com movimento sutil; as passivas ficam estáticas. */
+    val isActive: Boolean get() = this == LISTEN || this == CAPTURE || this == TRANSCRIBE || this == THINK || this == SPEAK
+
+    val hasEars: Boolean get() = this == LISTEN || this == CAPTURE
+}
+
+/** Família de cor do estado (selo e orbe). */
+enum class LumeTone { NEUTRAL, PRIMARY, SUCCESS, SECONDARY, TERTIARY, WARNING, ERROR }
+
+val LumeOrbPhase.tone: LumeTone
+    get() = when (this) {
+        LumeOrbPhase.IDLE -> LumeTone.NEUTRAL
+        LumeOrbPhase.DOWNLOAD -> LumeTone.TERTIARY
+        LumeOrbPhase.LISTEN -> LumeTone.PRIMARY
+        LumeOrbPhase.CAPTURE -> LumeTone.SUCCESS
+        LumeOrbPhase.TRANSCRIBE, LumeOrbPhase.THINK -> LumeTone.SECONDARY
+        LumeOrbPhase.SPEAK -> LumeTone.TERTIARY
+        LumeOrbPhase.ERROR, LumeOrbPhase.DENIED -> LumeTone.ERROR
+    }
+
+private fun LumeOrbColors.gradient(phase: LumeOrbPhase): Pair<Color, Color> = when (phase) {
+    LumeOrbPhase.IDLE -> idleA to idleB
+    LumeOrbPhase.LISTEN -> listenA to listenB
+    LumeOrbPhase.CAPTURE -> captureA to captureB
+    LumeOrbPhase.TRANSCRIBE, LumeOrbPhase.THINK -> processA to processB
+    LumeOrbPhase.DOWNLOAD, LumeOrbPhase.SPEAK -> speakA to speakB
+    LumeOrbPhase.ERROR, LumeOrbPhase.DENIED -> errorA to errorB
+}
+
+/** Valores de animação da carinha num quadro (0 = repouso). */
+private class FaceMotion(
+    val blink: State<Float>,
+    val ear: State<Float>,
+    val bars: List<State<Float>>,
+    val dots: List<State<Float>>,
+) {
+    val barsAnimating: Boolean get() = bars.any { it !== Static }
+}
+
+private val Static = mutableFloatStateOf(0f)
+
+/** Alturas base das 5 barras da boca (fallback estático em "onda"), em unidades da face. */
+private val BarBase = floatArrayOf(6f, 9.5f, 7f, 10f, 5.5f)
+
+@Composable
+private fun rememberFaceMotion(phase: LumeOrbPhase, animate: Boolean): FaceMotion {
+    if (!animate || !phase.isActive) return remember { FaceMotion(Static, Static, List(5) { Static }, List(3) { Static }) }
+    val motion = AppTheme.motion
+    val transition = rememberInfiniteTransition(label = "lume-face")
+    return when (phase) {
+        LumeOrbPhase.LISTEN -> FaceMotion(
+            blink = transition.blink(motion.blinkMs, motion.blinkEventMs),
+            ear = transition.earTwitch(motion.blinkMs),
+            bars = List(5) { Static },
+            dots = List(3) { Static },
+        )
+        LumeOrbPhase.CAPTURE, LumeOrbPhase.SPEAK -> {
+            val period = if (phase == LumeOrbPhase.CAPTURE) motion.mouthCaptureMs else motion.mouthSpeakMs
+            FaceMotion(
+                blink = if (phase == LumeOrbPhase.CAPTURE) transition.blink(motion.blinkMs, motion.blinkEventMs) else Static,
+                ear = if (phase == LumeOrbPhase.CAPTURE) transition.earTwitch(motion.earCaptureMs) else Static,
+                bars = List(5) { i ->
+                    transition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            tween(period, easing = FastOutSlowInEasing),
+                            RepeatMode.Reverse,
+                            StartOffset(i * motion.mouthStaggerMs),
+                        ),
+                        label = "bar$i",
+                    )
+                },
+                dots = List(3) { Static },
+            )
+        }
+        else -> FaceMotion(
+            blink = Static,
+            ear = Static,
+            bars = List(5) { Static },
+            dots = List(3) { i ->
+                transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 0f,
+                    animationSpec = infiniteRepeatable(
+                        keyframes {
+                            durationMillis = motion.thoughtMs
+                            0f at 0 using FastOutSlowInEasing
+                            1f at motion.thoughtMs * 30 / 100 using FastOutSlowInEasing
+                            0f at motion.thoughtMs * 60 / 100
+                        },
+                        RepeatMode.Restart,
+                        StartOffset(i * motion.thoughtStaggerMs),
+                    ),
+                    label = "dot$i",
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun InfiniteTransition.blink(periodMs: Int, eventMs: Int): State<Float> = animateFloat(
+    initialValue = 0f,
+    targetValue = 0f,
+    animationSpec = infiniteRepeatable(
+        keyframes {
+            durationMillis = periodMs
+            0f at periodMs / 2
+            1f at periodMs / 2 + eventMs / 2 using LinearEasing
+            0f at periodMs / 2 + eventMs
+        },
+    ),
+    label = "blink",
+)
+
+@Composable
+private fun InfiniteTransition.earTwitch(periodMs: Int): State<Float> = animateFloat(
+    initialValue = 0f,
+    targetValue = 0f,
+    animationSpec = infiniteRepeatable(
+        keyframes {
+            durationMillis = periodMs
+            0f at periodMs / 2 - 200
+            1f at periodMs / 2 using FastOutSlowInEasing
+            -0.6f at periodMs / 2 + 220 using FastOutSlowInEasing
+            0f at periodMs / 2 + 480 using FastOutSlowInEasing
+        },
+    ),
+    label = "ear",
+)
+
+/**
+ * Orbe do Lume com a carinha sempre presente. [ringed] desenha os anéis estáticos (hero,
+ * compacto); sem anéis o blob ocupa quase todo o [size] (painel, avatar). [progress] (0..1)
+ * desenha o anel de download real. [animate] liga os loops sutis das fases ativas.
+ */
+@Composable
+fun LumeOrb(
+    phase: LumeOrbPhase,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    progress: Float? = null,
+    ringed: Boolean = true,
+    showFace: Boolean = true,
+    animate: Boolean = rememberAmbientMotionEnabled(),
+    contentDescription: String? = null,
+) {
+    val colors = AppTheme.colors
+    val (a, b) = colors.orb.gradient(phase)
+    val motion = rememberFaceMotion(phase, animate)
+    val badgeIcon = when (phase) {
+        LumeOrbPhase.ERROR -> rememberVectorPainter(LumeIcons.Warning)
+        LumeOrbPhase.DENIED -> rememberVectorPainter(LumeIcons.MicOff)
+        else -> null
+    }
+    val semantics = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
+    Canvas(modifier = modifier.size(size).then(semantics)) {
+        val blob = when {
+            ringed -> this.size.minDimension * 0.726f
+            progress != null -> this.size.minDimension * 0.78f
+            phase.hasEars -> this.size.minDimension * 0.84f
+            else -> this.size.minDimension * 0.94f
+        }
+        val c = Offset(this.size.width / 2, this.size.height / 2 + if (!ringed && phase.hasEars) blob * 0.05f else 0f)
+        // Face proporcional ao blob; nos orbes pequenos (painel 48 dp) fica relativamente maior.
+        val u = if (blob < 80.dp.toPx()) blob / 78f else blob / 122f
+        val thin = 1.dp.toPx()
+
+        // Brilho difuso por baixo.
+        drawCircle(
+            brush = Brush.radialGradient(listOf(b.copy(alpha = 0.30f), b.copy(alpha = 0f)), center = c + Offset(0f, blob * 0.12f), radius = blob * 0.72f),
+            radius = blob * 0.72f,
+            center = c + Offset(0f, blob * 0.12f),
+        )
+        if (ringed) {
+            val ringColor = b.copy(alpha = 0.42f)
+            drawCircle(ringColor, radius = blob / 2 + blob * 0.1f, center = c, style = Stroke(1.5f * thin))
+            drawCircle(b.copy(alpha = 0.18f), radius = this.size.minDimension / 2 - thin, center = c, style = Stroke(thin))
+        }
+        if (progress != null) {
+            val r = if (ringed) blob / 2 + blob * 0.1f else this.size.minDimension / 2 - 3 * thin
+            drawArc(
+                color = b,
+                startAngle = -90f,
+                sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = Offset(c.x - r, c.y - r),
+                size = Size(r * 2, r * 2),
+                style = Stroke(4f * u.coerceAtLeast(0.6f) * thin, cap = StrokeCap.Round),
+            )
+        }
+        if (phase.hasEars) {
+            val tilt = motion.ear.value * 8f
+            for (side in listOf(-1f, 1f)) {
+                val ear = c + Offset(side * blob * 0.34f, -blob * 0.42f)
+                rotate(degrees = side * tilt, pivot = c) {
+                    drawCircle(
+                        brush = Brush.radialGradient(listOf(a, b), center = ear + Offset(-blob * 0.03f, -blob * 0.04f), radius = blob * 0.16f),
+                        radius = blob * 0.105f,
+                        center = ear,
+                    )
+                }
+            }
+        }
+        val topLeft = Offset(c.x - blob / 2, c.y - blob / 2)
+        drawPath(
+            path = blobPath(Rect(topLeft, Size(blob, blob))),
+            brush = Brush.radialGradient(
+                colors = listOf(a.lighten(), a, b),
+                center = topLeft + Offset(blob * 0.32f, blob * 0.26f),
+                radius = blob * 0.95f,
+            ),
+        )
+        if (showFace) drawFace(phase, c, u, colors.orb.face, motion)
+        if (badgeIcon != null) {
+            val r = blob * 0.17f
+            val bc = c + Offset(blob * 0.40f, blob * 0.36f)
+            drawCircle(colors.surface, radius = r, center = bc)
+            drawCircle(colors.errorContainer, radius = r, center = bc, style = Stroke(thin))
+            val iconSize = r * 1.15f
+            translate(bc.x - iconSize / 2, bc.y - iconSize / 2) {
+                with(badgeIcon) { draw(Size(iconSize, iconSize), colorFilter = ColorFilter.tint(colors.error)) }
+            }
+        }
+    }
+}
+
+private fun Color.lighten(): Color = Color(
+    red = red + (1f - red) * 0.45f,
+    green = green + (1f - green) * 0.45f,
+    blue = blue + (1f - blue) * 0.45f,
+    alpha = alpha,
+)
+
+/** Blob orgânico fixo: border-radius 44% 56% 52% 48% / 52% 44% 56% 48%. */
+private fun blobPath(r: Rect): Path = Path().apply {
+    val w = r.width
+    val h = r.height
+    fun oval(cx: Float, cy: Float, rx: Float, ry: Float) = Rect(r.left + cx - rx, r.top + cy - ry, r.left + cx + rx, r.top + cy + ry)
+    moveTo(r.left, r.top + 0.52f * h)
+    arcTo(oval(0.44f * w, 0.52f * h, 0.44f * w, 0.52f * h), 180f, 90f, false)
+    arcTo(oval(0.44f * w, 0.44f * h, 0.56f * w, 0.44f * h), 270f, 90f, false)
+    arcTo(oval(0.48f * w, 0.44f * h, 0.52f * w, 0.56f * h), 0f, 90f, false)
+    arcTo(oval(0.48f * w, 0.52f * h, 0.48f * w, 0.48f * h), 90f, 90f, false)
+    close()
+}
+
+private fun DrawScope.drawFace(phase: LumeOrbPhase, c: Offset, u: Float, ink: Color, motion: FaceMotion) {
+    val fy = c.y - 4f * u
+    val stroke = 2.6f * u
+    val eyeDx = 12f * u
+    val lookUp = phase == LumeOrbPhase.TRANSCRIBE || phase == LumeOrbPhase.THINK
+    val eyeY = if (lookUp) fy - 2f * u else fy
+
+    fun line(from: Offset, to: Offset, width: Float = stroke) = drawLine(ink, from, to, strokeWidth = width, cap = StrokeCap.Round)
+    fun arc(cx: Float, top: Float, w: Float, h: Float, start: Float, sweep: Float) = drawArc(
+        color = ink,
+        startAngle = start,
+        sweepAngle = sweep,
+        useCenter = false,
+        topLeft = Offset(cx - w / 2, top),
+        size = Size(w, h),
+        style = Stroke(stroke, cap = StrokeCap.Round),
+    )
+
+    // Olhos.
+    when (phase) {
+        LumeOrbPhase.IDLE, LumeOrbPhase.DOWNLOAD -> for (s in listOf(-1f, 1f)) {
+            line(Offset(c.x + s * eyeDx - 5.5f * u, eyeY), Offset(c.x + s * eyeDx + 5.5f * u, eyeY))
+        }
+        else -> {
+            val radius = (if (phase == LumeOrbPhase.CAPTURE) 5f else 4.4f) * u
+            val squash = 1f - 0.85f * motion.blink.value
+            for (s in listOf(-1f, 1f)) {
+                val center = Offset(c.x + s * eyeDx, eyeY)
+                drawOval(ink, topLeft = Offset(center.x - radius, center.y - radius * squash), size = Size(radius * 2, radius * 2 * squash))
+            }
+        }
+    }
+
+    // Sobrancelhas tristes no erro.
+    if (phase == LumeOrbPhase.ERROR) {
+        line(Offset(c.x - 17f * u, eyeY - 8f * u), Offset(c.x - 7f * u, eyeY - 11f * u))
+        line(Offset(c.x + 7f * u, eyeY - 11f * u), Offset(c.x + 17f * u, eyeY - 8f * u))
+    }
+
+    // Pontinhos de pensamento.
+    if (lookUp) {
+        for (i in 0..2) {
+            val rise = motion.dots[i].value * 3f * u
+            drawCircle(ink.copy(alpha = ink.alpha * 0.85f), radius = 1.9f * u, center = Offset(c.x + (i - 1) * 7f * u, eyeY - 15f * u - rise))
+        }
+    }
+
+    // Boca.
+    val mouthY = fy + 9f * u
+    when (phase) {
+        LumeOrbPhase.CAPTURE, LumeOrbPhase.SPEAK -> for (i in 0..4) {
+            val animated = motion.bars[i].value
+            val h = if (!motion.barsAnimating) BarBase[i] * u else (4f + 7f * animated) * u
+            val x = c.x + (i - 2) * 6f * u
+            line(Offset(x, mouthY + 3f * u - h / 2), Offset(x, mouthY + 3f * u + h / 2), 2.8f * u)
+        }
+        LumeOrbPhase.ERROR -> arc(c.x, mouthY + 2f * u, 16f * u, 11f * u, 200f, 140f)
+        LumeOrbPhase.DENIED -> line(Offset(c.x - 6f * u, mouthY + 4f * u), Offset(c.x + 6f * u, mouthY + 4f * u))
+        LumeOrbPhase.TRANSCRIBE, LumeOrbPhase.THINK -> arc(c.x, mouthY - 4f * u, 10f * u, 9f * u, 20f, 140f)
+        else -> arc(c.x, mouthY - 5f * u, 14f * u, 12f * u, 20f, 140f)
+    }
+}

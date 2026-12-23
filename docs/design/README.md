@@ -2,6 +2,10 @@
 
 Este documento define como o design do app é aplicado, verificado e documentado.
 
+**Direção atual:** [Lume v2](lume-v2/README.md) — especificação aprovada ([design-system.md](lume-v2/design-system.md),
+[lume-v2-especificacao.md](lume-v2/lume-v2-especificacao.md)), mapa da implementação, padrão de
+Configurações extensíveis e prints.
+
 ## Regra principal
 
 **Todo o app usa somente tokens e componentes do Design System.** Fora da camada do Design System não pode haver cores, tipografia, espaçamentos/tamanhos, raios/formas ou movimento hardcoded.
@@ -13,22 +17,27 @@ Este documento define como o design do app é aplicado, verificado e documentado
 - É o único lugar onde tokens crus podem existir: definições de cor (`Color(0x...)`, `Color.*`), dimensões (`.dp`, `.sp`), tipografia (`TextStyle`, `FontFamily`, `FontWeight`, `Typography`), formas (`RoundedCornerShape`, `CircleShape`), movimento (`tween`, `spring`, `Easing`, `durationMillis`) e construção de tema (`MaterialTheme(...)`, `darkColorScheme`/`lightColorScheme`).
 - O Design System expõe tokens e componentes para o resto do app. Telas devem consumir esses tokens/componentes; não acessar `MaterialTheme.colorScheme`, `MaterialTheme.typography` ou `MaterialTheme.shapes` diretamente fora da camada.
 
-Convenção de nomes sugerida para os tokens (a implementação do Design System define a API final):
+API dos tokens (implementada no Lume v2):
 
-- cores: `AppTheme.colors.*` (superfícies, texto, ações, estados, erro etc.)
-- tipografia: `AppTheme.typography.*`
+- cores: `AppTheme.colors.*` (`LumeColors`: superfícies, texto, ações, estados, erro, scrim, glows e `orb`)
+- tipografia: `AppTheme.typography.*` (`LumeTypography`, Nunito)
 - espaçamento/tamanhos: `AppTheme.spacing.*` / `AppTheme.sizes.*`
-- raios/formas: `AppTheme.shapes.*`
-- movimento: `AppTheme.motion.*` (durações, easings e specs)
+- raios/formas: `AppTheme.shapes.*` (e `AppTheme.radii.*`)
+- movimento: `AppTheme.motion.*` (durações) e `AppTheme.animations.*` (specs prontas, já respeitando "remover animações")
+- gesto do painel: `AppTheme.gesture.*`; tema ativo: `AppTheme.themeId`, `AppTheme.isDark`
 
-### Legado em migração
+Componentes: `LumeButton`, `LumeTextAction`, `LumeIconButton`, `LumeStatusChip`, `LumeBadge`, `LumeCard`,
+`LumeNotice`, `LumeSwitch`/`LumeSwitchRow`, `LumeTextField`, `LumeSegmented`, `LumeThemeCard`,
+`LumeMessageBubble`, `LumeComposer`, `LumeOrb`, `LumeProgressBar`, `LumeTopBar`, `LumeExpandable`,
+`LumeSettingsScaffold`/`LumeSettingsSection`/`LumeOptionList`, `LumeAssistSheet`, `LumeAppEnter` e os
+ícones `LumeIcons` (ver [lume-v2/README.md](lume-v2/README.md)).
 
-As telas atuais foram escritas antes do Design System e ainda usam `MaterialTheme.*`, `.dp` e algumas cores cruas. Elas estão listadas em `config/design-system-baseline.txt`, com a contagem máxima de violações por regra e por arquivo:
+### Baseline
 
-- a baseline é temporária: existe só para o check passar enquanto a migração não acontece;
-- qualquer uso novo em arquivo legado acima da contagem, ou em arquivo novo, falha;
-- ao migrar uma tela para o Design System, reduza ou remova a entrada correspondente (entradas desatualizadas também falham, para a allowlist não apodrecer);
-- o objetivo é esvaziar a baseline conforme as telas forem migradas.
+`config/design-system-baseline.txt` está **vazia**: todas as telas legadas (`AssistantScreen`,
+`SettingsScreen`, `AssistantRoleSection`, `BatteryOptimization`, `AssistActivity` e o antigo
+`ui/theme`, removido) foram migradas para o Design System no Lume v2. Ela continua existindo só
+como mecanismo do guardrail; não adicione entradas para código novo.
 
 ## Guardrail automatizado
 
@@ -57,12 +66,18 @@ Para atualizar a baseline depois de uma migração, rode o guardrail: a falha mo
 
 Toda PR que mexe em tela (layout, componente, tema, estado visual) precisa mostrar como ficou. O combinado é anexar prints das previews do Compose no corpo do PR.
 
-Como gerar:
+Como gerar (Android Studio):
 
 1. Adicione ou atualize `@Preview` composables da tela/componente usando os tokens do Design System e dados de exemplo representativos. Prefira manter as previews junto da tela (ou em arquivo `*Preview.kt` no mesmo pacote) e cubra estados relevantes (vazio, carregando, erro, conversa etc.) e tema claro/escuro quando a mudança afetar cores.
 2. No Android Studio, abra a preview, use o modo interativo se precisar e renderize no tamanho de dispositivo desejado.
 3. Capture a imagem da preview (botão de screenshot da preview ou captura da janela) em PNG/WebP.
 4. No PR, preencha a seção **Prints das previews** do template colando/arrastando as imagens com uma legenda curta (tela, estado, tema). Se a mudança não altera telas, marque que não se aplica.
+
+Sem Android Studio (ex.: agentes/CI local): as previews do app chamam o
+`LumePreviewCatalog`, e o build de debug traz a `DesignPreviewActivity`, que renderiza qualquer
+tela/estado do catálogo em tela cheia para `adb exec-out screencap` — ver
+[lume-v2/README.md#prints](lume-v2/README.md#prints). Use um emulador próprio (ex.: instância
+`-read-only` do AVD) para não atrapalhar outros testes.
 
 As previews fazem parte do código e passam pelo mesmo guardrail: nada de cores/dimensões hardcoded nelas.
 

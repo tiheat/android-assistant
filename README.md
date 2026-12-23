@@ -7,6 +7,11 @@ resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word (openWakeWord), V
 transcrição (sherpa-onnx) rodam no aparelho; só o texto vai ao LLM. Kotlin + Jetpack Compose (Material 3),
 módulo único `:app`, minSdk 26, targetSdk 35.
 
+Interface **Lume v2** (Design System próprio em `ui/designsystem`): 4 temas — Creme (padrão), Maré,
+Lavanda e Floresta — em claro/escuro com modo Seguir o sistema/Claro/Escuro (Configurações →
+Aparência), carinha do assistente em todos os estados e fonte Nunito. Especificação e mapa da
+implementação: [`docs/design/lume-v2/`](docs/design/lume-v2/README.md); regras: [`docs/design/README.md`](docs/design/README.md).
+
 ## Fluxo
 
 ```
@@ -42,7 +47,7 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Captura | Desiste se ninguém falar em 6 s depois da wake word; teto de 25 s por comando (o VAD já corta em 20 s de fala contínua). |
 | Reabertura | 300 ms depois do fim do TTS (cauda do alto-falante). |
 | Ciclo de vida | `start()`/`stop()` serializados por um `Mutex`: um stop no meio de um start não deixa sessão órfã com o microfone aberto. Motores criados durante um stop no "Carregando" são fechados na hora. |
-| Erros | Da interação (sem configuração, rede/HTTP, resposta vazia, TTS indisponível, transcrição vazia): aviso na tela e volta a escutar. Da sessão (download/carga dos modelos, microfone): estado **Erro** com **Tentar de novo**. |
+| Erros | Da interação (sem configuração, rede/HTTP, resposta vazia, TTS indisponível, transcrição vazia): aviso na tela e volta a escutar. Da sessão (download/carga dos modelos, microfone): estado **Erro** (“Escuta indisponível”) com **Tentar novamente**. |
 | Rede/privacidade | **Release só HTTPS:** manifest com `usesCleartextTraffic="false"`; validação, `SettingsRepository` e `OpenAiChatClient` rejeitam `http://` com aviso em pt-BR, e os endpoints LLM/TTS/STT passam pela mesma política (`OpenAiEndpoints`). **Debug** sobrescreve para `true` em `src/debug/AndroidManifest.xml` e aceita `http://` com aviso, só para LiteLLM local. Modelos baixam sempre por `https://`. Ver [ADR 0014](docs/decisions/0014-https-rede.md). |
 
 Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
@@ -181,10 +186,16 @@ notificação (ou direto, se o usuário tiver dado "Aparecer sobre outros apps",
   Sem o papel de assistente, com o aparelho em uso, o painel só abre direto se o usuário der
   "Aparecer sobre outros apps" (até o Android 14); senão fica a notificação (tocar abre).
   Teste: `VoiceServiceRebindDeviceTest` (`-e wakeSurface true`, emulador).
-- **Fechar** (voltar, Fechar, Home, toque fora) encerra a sessão da invocação; apagar a tela
-  pelo botão de energia não corta a resposta em curso. A tela fica acesa só enquanto há sessão.
+- **Painel (Lume v2)**: só **Abrir** (primário) e **Fechar**. **Fechar** e **tocar fora** param a
+  fala, cancelam o turno e fecham; **arrastar para cima** no topo da folha (≥ 96 dp ou ≥ 600 dp/s)
+  equivale a **Abrir**: encerra a invocação, para a fala e abre o app. Em erro não há retry no
+  painel (feche e chame de novo). Voltar/Home encerram a sessão da invocação como antes; apagar a
+  tela pelo botão de energia não corta a resposta em curso. A tela fica acesa só enquanto há sessão.
+- **Sem ser o assistente padrão**: Configurações → *Abrir o painel sem ser o assistente padrão*
+  mostra o estado de "Notificações em tela cheia" (Android 14+) e "Aparecer sobre outros apps" (só
+  até o Android 14) com atalhos para os ajustes; nada é pedido automaticamente.
 - **Tela bloqueada**: a resposta é falada e mostrada no painel, que só exibe a troca desta
-  invocação; histórico e Configurações (API key) ficam no app, e **Abrir app** pede o
+  invocação; histórico e Configurações (API key) ficam no app, e **Abrir** pede o
   desbloqueio (`requestDismissKeyguard`).
 - **Contexto da tela**: desligado (`setDisabledShowContext`): o assistente não recebe
   `AssistStructure` nem screenshot do app em uso.
@@ -419,10 +430,11 @@ substituir os arquivos por gravações próprias/síntese com licença explícit
    release; `http://host:4000` só em build debug, com aviso de cleartext), modelo, API key
    (opcional, fica cifrada) e system prompt. **Testar conexão** deve responder.
 3. **Iniciar escuta** → permita microfone e notificações. Na 1ª vez aparece
-   "Baixando modelos de voz N%" (Wi-Fi), depois "Carregando" e "Ouvindo “Hey Jarvis”".
+   "Preparando a voz · N%" (Wi-Fi), depois "Carregando a voz" e "Ouvindo “Hey Jarvis”".
    A notificação mostra o estado e tem **Parar**.
 4. Diga "Hey Jarvis", espere o bipe e fale o pedido; pare de falar. A tela passa por
-   "Ouvindo o comando" → "Transcrevendo" → "Pensando" → "Falando" e volta a "Ouvindo".
+   "Ouvindo você…" → "Escrevendo o que você disse…" → "Pensando na resposta…" → "Falando…" e
+   volta a "Ouvindo". A carinha muda em cada estado (com "remover animações" fica estática).
 5. Assistente padrão: Configurações → **Escolher assistente digital** → *Assistente*. Com o
    app fechado e depois com a tela bloqueada, segure o botão/gesto de assistente: o painel
    abre, bipa e ouve o pedido sem "Hey Jarvis"; ao terminar, a notificação some.

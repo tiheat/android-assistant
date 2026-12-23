@@ -1,0 +1,149 @@
+package com.tiago.androidassistant.ui.assistant
+
+import androidx.annotation.StringRes
+import com.tiago.androidassistant.R
+import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.core.isSessionActive
+import com.tiago.androidassistant.core.isTurnActive
+import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
+
+/** Texto do estado na tela principal: selo, título e subtítulo (Variante A nos erros). */
+data class HeroCopy(
+    @StringRes val chip: Int,
+    @StringRes val title: Int,
+    @StringRes val body: Int?,
+    /** Selo com mini ondas (fases ativas) em vez de ponto. */
+    val waves: Boolean = false,
+)
+
+/** Cartão de erro da sessão: título do que houve + instrução útil. */
+data class ErrorCopy(@StringRes val title: Int, @StringRes val body: Int)
+
+/** Botões da base da tela principal. */
+enum class MainAction { START, RETRY, STOP, CANCEL }
+
+/** Mapeamento puro estado → apresentação (testável na JVM). */
+object AssistantPresentation {
+
+    fun phase(status: AssistantState, micDenied: Boolean = false): LumeOrbPhase = when {
+        micDenied && !status.isSessionActive -> LumeOrbPhase.DENIED
+        status == AssistantState.Stopped -> LumeOrbPhase.IDLE
+        status is AssistantState.Preparing -> LumeOrbPhase.DOWNLOAD
+        status == AssistantState.Listening -> LumeOrbPhase.LISTEN
+        status is AssistantState.Capturing -> LumeOrbPhase.CAPTURE
+        status == AssistantState.Transcribing -> LumeOrbPhase.TRANSCRIBE
+        status == AssistantState.Thinking -> LumeOrbPhase.THINK
+        status == AssistantState.Speaking -> LumeOrbPhase.SPEAK
+        else -> LumeOrbPhase.ERROR
+    }
+
+    fun hero(status: AssistantState, micDenied: Boolean = false): HeroCopy = when (phase(status, micDenied)) {
+        LumeOrbPhase.IDLE -> HeroCopy(R.string.assistant_status_stopped, R.string.assistant_title_stopped, R.string.assistant_hint_stopped)
+        LumeOrbPhase.DOWNLOAD -> {
+            val downloading = (status as? AssistantState.Preparing)?.progress != null
+            HeroCopy(
+                if (downloading) R.string.assistant_status_downloading else R.string.assistant_status_loading,
+                R.string.assistant_title_preparing,
+                if (downloading) R.string.assistant_hint_downloading else R.string.assistant_hint_loading,
+            )
+        }
+        LumeOrbPhase.LISTEN -> HeroCopy(R.string.assistant_status_listening, R.string.assistant_title_listening, R.string.assistant_hint_listening, waves = true)
+        LumeOrbPhase.CAPTURE -> HeroCopy(
+            R.string.assistant_status_capturing,
+            R.string.assistant_title_capturing,
+            if ((status as? AssistantState.Capturing)?.speechDetected == true) R.string.assistant_hint_capturing_speech else R.string.assistant_hint_capturing,
+            waves = true,
+        )
+        LumeOrbPhase.TRANSCRIBE -> HeroCopy(R.string.assistant_status_transcribing, R.string.assistant_title_transcribing, R.string.assistant_hint_transcribing, waves = true)
+        LumeOrbPhase.THINK -> HeroCopy(R.string.assistant_status_thinking, R.string.assistant_title_thinking, R.string.assistant_hint_thinking, waves = true)
+        LumeOrbPhase.SPEAK -> HeroCopy(R.string.assistant_status_speaking, R.string.assistant_title_speaking, R.string.assistant_hint_speaking, waves = true)
+        LumeOrbPhase.ERROR -> HeroCopy(R.string.assistant_status_error, R.string.assistant_title_error, null)
+        LumeOrbPhase.DENIED -> HeroCopy(R.string.assistant_status_denied, R.string.assistant_title_denied, R.string.assistant_hint_denied)
+    }
+
+    /**
+     * Erro da sessão: falha do microfone tem instrução própria; o resto (o caso comum) é a
+     * falha ao baixar/carregar os modelos de voz.
+     */
+    fun sessionError(message: String): ErrorCopy {
+        val mic = MIC_HINTS.any { message.contains(it, ignoreCase = true) }
+        return if (mic) {
+            ErrorCopy(R.string.assistant_error_mic_title, R.string.assistant_error_mic_body)
+        } else {
+            ErrorCopy(R.string.assistant_error_models_title, R.string.assistant_error_models_body)
+        }
+    }
+
+    /** Ações da base: só uma primária fora de sessão; parar (e cancelar no turno) com sessão. */
+    fun actions(status: AssistantState): List<MainAction> = when {
+        status is AssistantState.Error -> listOf(MainAction.RETRY)
+        !status.isSessionActive -> listOf(MainAction.START)
+        status.isTurnActive -> listOf(MainAction.CANCEL, MainAction.STOP)
+        else -> listOf(MainAction.STOP)
+    }
+
+    /** Cartão "Sempre ouvindo" fica nos estados calmos (sem turno, sem erro/permissão). */
+    fun showAlwaysListening(status: AssistantState, micDenied: Boolean): Boolean =
+        !micDenied && (status == AssistantState.Stopped || status is AssistantState.Preparing || status == AssistantState.Listening)
+
+    /** Texto aceito sem sessão (só na tela) ou com a sessão esperando a wake word (com voz). */
+    fun canSend(status: AssistantState): Boolean =
+        status == AssistantState.Stopped || status == AssistantState.Listening || status is AssistantState.Error
+
+    private val MIC_HINTS = listOf("microfone", "RECORD_AUDIO", "AudioRecord", "startRecording", "microphone")
+}
+
+/** Fase do painel do assistente (spec do painel: Escutando, Transcrevendo, Pensando, Falando, Erro). */
+enum class PanelPhase { LISTENING, TRANSCRIBING, THINKING, SPEAKING, ERROR }
+
+/** Cabeçalho do painel. */
+data class PanelHeader(
+    val orb: LumeOrbPhase,
+    @StringRes val chip: Int,
+    @StringRes val hint: Int,
+    val waves: Boolean = false,
+)
+
+/** Ações do painel: sempre só Abrir (primária) e Fechar (mute), em todos os estados. */
+enum class PanelAction { OPEN, CLOSE }
+
+object AssistPanelPresentation {
+    /** Os dois únicos botões do painel, em todos os estados (sem Cancelar/Falar de novo/retry). */
+    val actions: List<PanelAction> = listOf(PanelAction.OPEN, PanelAction.CLOSE)
+
+    /**
+     * Erro quando a sessão parou ou a interação desta invocação terminou com aviso; senão segue a
+     * fase do loop. Fora de turno (preparando, esperando o comando) o painel está escutando.
+     */
+    fun phase(status: AssistantState, notice: String?, micDenied: Boolean = false): PanelPhase = when {
+        status is AssistantState.Error || micDenied -> PanelPhase.ERROR
+        status == AssistantState.Transcribing -> PanelPhase.TRANSCRIBING
+        status == AssistantState.Thinking -> PanelPhase.THINKING
+        status == AssistantState.Speaking -> PanelPhase.SPEAKING
+        status is AssistantState.Capturing -> PanelPhase.LISTENING
+        notice != null -> PanelPhase.ERROR
+        else -> PanelPhase.LISTENING
+    }
+
+    /** Cabeçalho do painel (orbe 48 dp + selo + subtítulo) para a fase e o estado do loop. */
+    fun header(phase: PanelPhase, status: AssistantState, micDenied: Boolean = false): PanelHeader = when (phase) {
+        PanelPhase.ERROR -> if (micDenied) {
+            PanelHeader(LumeOrbPhase.DENIED, R.string.assistant_status_denied, R.string.assistant_title_denied)
+        } else {
+            PanelHeader(LumeOrbPhase.ERROR, R.string.assist_status_error, R.string.assist_hint_error)
+        }
+        PanelPhase.TRANSCRIBING -> PanelHeader(LumeOrbPhase.TRANSCRIBE, R.string.assist_status_transcribing, R.string.assist_hint_transcribing, waves = true)
+        PanelPhase.THINKING -> PanelHeader(LumeOrbPhase.THINK, R.string.assist_status_thinking, R.string.assist_hint_thinking, waves = true)
+        PanelPhase.SPEAKING -> PanelHeader(LumeOrbPhase.SPEAK, R.string.assist_status_speaking, R.string.assist_hint_speaking, waves = true)
+        PanelPhase.LISTENING -> when (status) {
+            is AssistantState.Preparing -> PanelHeader(LumeOrbPhase.DOWNLOAD, R.string.assist_status_preparing, R.string.assistant_hint_loading)
+            AssistantState.Listening -> PanelHeader(LumeOrbPhase.LISTEN, R.string.assistant_status_listening, R.string.assist_hint_wake, waves = true)
+            AssistantState.Stopped -> PanelHeader(LumeOrbPhase.IDLE, R.string.assist_status_done, R.string.assist_hint_done)
+            else -> PanelHeader(LumeOrbPhase.CAPTURE, R.string.assist_status_listening, R.string.assist_hint_listening, waves = true)
+        }
+    }
+
+    /** Privacidade sobre a tela de bloqueio: só a troca desta invocação (mensagens depois de [since]). */
+    fun exchange(messages: List<ConversationMessage>, since: Long): List<ConversationMessage> = messages.filter { it.id > since }
+}

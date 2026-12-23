@@ -1,0 +1,280 @@
+package com.tiago.androidassistant.ui.preview
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.core.MessageRole
+import com.tiago.androidassistant.core.MessageStatus
+import com.tiago.androidassistant.ui.assistant.AssistantActions
+import com.tiago.androidassistant.ui.assistant.AssistantContent
+import com.tiago.androidassistant.ui.assistant.AssistantUiState
+import com.tiago.androidassistant.ui.designsystem.AppTheme
+import com.tiago.androidassistant.ui.designsystem.AppearanceMode
+import com.tiago.androidassistant.ui.designsystem.AppearanceSettings
+import com.tiago.androidassistant.ui.designsystem.LumeBackground
+import com.tiago.androidassistant.ui.designsystem.LumeButton
+import com.tiago.androidassistant.ui.designsystem.LumeButtonVariant
+import com.tiago.androidassistant.ui.designsystem.LumeIcons
+import com.tiago.androidassistant.ui.designsystem.LumeOrb
+import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
+import com.tiago.androidassistant.ui.designsystem.LumeSectionLabel
+import com.tiago.androidassistant.ui.designsystem.LumeSettingsScaffold
+import com.tiago.androidassistant.ui.designsystem.LumeSettingsSection
+import com.tiago.androidassistant.ui.designsystem.LumeStatusChip
+import com.tiago.androidassistant.ui.designsystem.LumeSystemBars
+import com.tiago.androidassistant.ui.designsystem.LumeTheme
+import com.tiago.androidassistant.ui.designsystem.LumeThemeId
+import com.tiago.androidassistant.ui.designsystem.tone
+import com.tiago.androidassistant.ui.settings.AlwaysListeningCard
+import com.tiago.androidassistant.ui.settings.AppearanceSection
+import com.tiago.androidassistant.ui.settings.AssistantRoleCard
+import com.tiago.androidassistant.ui.settings.AssistantRoleState
+import com.tiago.androidassistant.ui.settings.ConnectionCard
+import com.tiago.androidassistant.ui.settings.ConnectionForm
+import com.tiago.androidassistant.ui.settings.FallbackState
+import com.tiago.androidassistant.ui.settings.Feedback
+import com.tiago.androidassistant.ui.settings.PanelFallbackCard
+import com.tiago.androidassistant.ui.settings.PanelFallbackStatus
+import com.tiago.androidassistant.voice.AssistPanel
+
+/**
+ * Catálogo das telas/estados do Lume v2 com dados de exemplo. Alimenta as `@Preview` do Android
+ * Studio e a `DesignPreviewActivity` (só no debug), usada para gerar os prints dos PRs.
+ * Animações ficam no fallback estático para a captura ser determinística.
+ */
+object LumePreviewCatalog {
+    private val question = ConversationMessage(1, MessageRole.USER, "Que horas são em Tóquio?")
+    private val streaming = ConversationMessage(2, MessageRole.ASSISTANT, "Agora em Tóquio são 21h", MessageStatus.STREAMING)
+    private val answered = ConversationMessage(2, MessageRole.ASSISTANT, "Agora em Tóquio são 21h42.")
+
+    /** Estados da tela principal (nome → estado). */
+    val mainStates: Map<String, AssistantUiState> = linkedMapOf(
+        "idle" to AssistantUiState(configured = true),
+        "download" to AssistantUiState(status = AssistantState.Preparing(0.42f), configured = true, alwaysListening = true),
+        "listen" to AssistantUiState(status = AssistantState.Listening, configured = true, alwaysListening = true),
+        "capture" to AssistantUiState(status = AssistantState.Capturing(), configured = true),
+        "transcribe" to AssistantUiState(status = AssistantState.Transcribing, configured = true),
+        "think" to AssistantUiState(status = AssistantState.Thinking, configured = true, messages = listOf(question, streaming)),
+        "speak" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(question, answered)),
+        "error" to AssistantUiState(status = AssistantState.Error("Falha ao baixar modelo: timeout"), configured = true),
+        "denied" to AssistantUiState(configured = true, micPermissionDenied = true, notice = "Permissão de microfone negada."),
+    )
+
+    /** Estados do painel (nome → estado). */
+    val panelStates: Map<String, AssistantUiState> = linkedMapOf(
+        "panel-listening" to AssistantUiState(status = AssistantState.Capturing()),
+        "panel-transcribing" to AssistantUiState(status = AssistantState.Transcribing),
+        "panel-thinking" to AssistantUiState(status = AssistantState.Thinking, messages = listOf(question, streaming)),
+        "panel-speaking" to AssistantUiState(status = AssistantState.Speaking, messages = listOf(question, answered)),
+        "panel-error" to AssistantUiState(status = AssistantState.Listening, messages = listOf(question), notice = "Erro do LLM: HTTP 502"),
+    )
+
+    val screens: List<String> = mainStates.keys.toList() + panelStates.keys +
+        listOf("settings-appearance", "settings-system", "settings-connection", "ds-gallery")
+
+    @Composable
+    fun Render(screen: String, themeId: LumeThemeId, dark: Boolean) {
+        LumeTheme(themeId = themeId, isDarkOverride = dark, reducedMotion = true) {
+            LumeSystemBars()
+            Screen(screen, themeId, dark)
+        }
+    }
+
+    @Composable
+    private fun Screen(screen: String, themeId: LumeThemeId, dark: Boolean) {
+        mainStates[screen]?.let {
+            AssistantContent(ui = it, ignoringBattery = screen != "listen", actions = AssistantActions())
+            return
+        }
+        panelStates[screen]?.let {
+            LumeBackground { }
+            AssistPanel(ui = it, since = 0L, onDismissStart = {}, onDismissed = {}, onOpen = {})
+            return
+        }
+        when (screen) {
+            "settings-appearance" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
+                AppearanceSection(
+                    AppearanceSettings(themeId, if (dark) AppearanceMode.DARK else AppearanceMode.SYSTEM),
+                    onMode = {},
+                    onTheme = {},
+                )
+            }
+            "settings-system" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
+                LumeSettingsSection("Sistema") {
+                    AssistantRoleCard(AssistantRoleState.DEFAULT, onAction = {})
+                    PanelFallbackCard(PanelFallbackStatus(FallbackState.BLOCKED, FallbackState.ALLOWED), {}, {})
+                }
+                LumeSettingsSection("Escuta") {
+                    AlwaysListeningCard(ignoringBattery = false, onAllow = {}, onOpenBatterySettings = {})
+                }
+            }
+            "settings-connection" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
+                LumeSettingsSection("Conexão") {
+                    ConnectionCard(
+                        form = ConnectionForm(
+                            baseUrl = "http://192.168.1.10:4000/v1",
+                            model = "claude-sonnet-4",
+                            systemPrompt = "Você é um assistente prestativo e responde em português do Brasil.",
+                            hasStoredKey = true,
+                            feedback = Feedback("Tudo certo: conexão OK (“ok”)", isError = false),
+                            baseUrlWarning = "Build de debug: http:// é aceito sem criptografia só para desenvolvimento local.",
+                        ),
+                        onBaseUrl = {}, onModel = {}, onApiKey = {}, onSystemPrompt = {},
+                        onRemoveKey = {}, onSave = {}, onTest = {},
+                    )
+                }
+            }
+            else -> Gallery()
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun Gallery() {
+        LumeBackground {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(AppTheme.spacing.screenH),
+            ) {
+                LumeSectionLabel("Carinha · estados")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm)) {
+                    for (phase in LumeOrbPhase.entries) {
+                        Column {
+                            LumeOrb(phase, AppTheme.sizes.orbHeader, ringed = false, progress = if (phase == LumeOrbPhase.DOWNLOAD) 0.42f else null)
+                            LumeStatusChip(phase.name.lowercase(), phase.tone)
+                        }
+                    }
+                }
+                LumeSectionLabel("Ícones")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.md), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm)) {
+                    for (icon in LumeIcons.all) Icon(icon, contentDescription = null, tint = AppTheme.colors.onBackground, modifier = Modifier.size(AppTheme.sizes.icon))
+                }
+                LumeSectionLabel("Botões")
+                LumeButton("Primário", {}, icon = LumeIcons.Mic)
+                LumeButton("Soft", {}, variant = LumeButtonVariant.SOFT, icon = LumeIcons.Stop)
+                LumeButton("Warm", {}, variant = LumeButtonVariant.WARM, icon = LumeIcons.Close)
+                LumeButton("Mute", {}, variant = LumeButtonVariant.MUTE)
+                LumeButton("Desabilitado", {}, enabled = false)
+            }
+        }
+    }
+}
+
+// --- @Preview do Android Studio (mesmos dados do catálogo) -----------------------------------
+
+@Preview(name = "Principal · desligado · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewIdle() = LumePreviewCatalog.Render("idle", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · baixando · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewDownload() = LumePreviewCatalog.Render("download", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · ouvindo · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenCremeLight() = LumePreviewCatalog.Render("listen", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · ouvindo · Creme escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenCremeDark() = LumePreviewCatalog.Render("listen", LumeThemeId.CREME, dark = true)
+
+@Preview(name = "Principal · ouvindo · Maré claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenMareLight() = LumePreviewCatalog.Render("listen", LumeThemeId.MARE, dark = false)
+
+@Preview(name = "Principal · ouvindo · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenMareDark() = LumePreviewCatalog.Render("listen", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Principal · ouvindo · Lavanda claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenLavandaLight() = LumePreviewCatalog.Render("listen", LumeThemeId.LAVANDA, dark = false)
+
+@Preview(name = "Principal · ouvindo · Lavanda escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenLavandaDark() = LumePreviewCatalog.Render("listen", LumeThemeId.LAVANDA, dark = true)
+
+@Preview(name = "Principal · ouvindo · Floresta claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenFlorestaLight() = LumePreviewCatalog.Render("listen", LumeThemeId.FLORESTA, dark = false)
+
+@Preview(name = "Principal · ouvindo · Floresta escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenFlorestaDark() = LumePreviewCatalog.Render("listen", LumeThemeId.FLORESTA, dark = true)
+
+@Preview(name = "Principal · capturando · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewCapture() = LumePreviewCatalog.Render("capture", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · transcrevendo · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewTranscribe() = LumePreviewCatalog.Render("transcribe", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · pensando · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewThink() = LumePreviewCatalog.Render("think", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Principal · falando · Floresta escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSpeak() = LumePreviewCatalog.Render("speak", LumeThemeId.FLORESTA, dark = true)
+
+@Preview(name = "Principal · erro · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewError() = LumePreviewCatalog.Render("error", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · sem permissão · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewDenied() = LumePreviewCatalog.Render("denied", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Painel · escutando · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelListening() = LumePreviewCatalog.Render("panel-listening", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Painel · pensando · Creme escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelThinking() = LumePreviewCatalog.Render("panel-thinking", LumeThemeId.CREME, dark = true)
+
+@Preview(name = "Painel · falando · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelSpeaking() = LumePreviewCatalog.Render("panel-speaking", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Painel · erro · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelError() = LumePreviewCatalog.Render("panel-error", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · aparência · Creme claro", widthDp = 360, heightDp = 1200)
+@Composable
+private fun PreviewSettingsAppearance() = LumePreviewCatalog.Render("settings-appearance", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · aparência · Maré escuro", widthDp = 360, heightDp = 1200)
+@Composable
+private fun PreviewSettingsAppearanceDark() = LumePreviewCatalog.Render("settings-appearance", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Configurações · sistema · Creme claro", widthDp = 360, heightDp = 1200)
+@Composable
+private fun PreviewSettingsSystem() = LumePreviewCatalog.Render("settings-system", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · conexão · Lavanda claro", widthDp = 360, heightDp = 1000)
+@Composable
+private fun PreviewSettingsConnection() = LumePreviewCatalog.Render("settings-connection", LumeThemeId.LAVANDA, dark = false)
+
+@Preview(name = "Design System · galeria · Creme claro", widthDp = 360, heightDp = 1000)
+@Composable
+private fun PreviewGallery() = LumePreviewCatalog.Render("ds-gallery", LumeThemeId.CREME, dark = false)
