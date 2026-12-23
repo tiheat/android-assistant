@@ -5,6 +5,8 @@ import android.util.Log
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.audio.stt.ModelStore
 import com.tiago.androidassistant.audio.tts.AndroidPcmPlayer
+import com.tiago.androidassistant.audio.stt.OpenAiTranscriptionClient
+import com.tiago.androidassistant.audio.stt.TranscriptionClient
 import com.tiago.androidassistant.audio.tts.AndroidTtsSynthesizer
 import com.tiago.androidassistant.audio.tts.OpenAiSpeechClient
 import com.tiago.androidassistant.audio.tts.PcmPlayer
@@ -24,6 +26,7 @@ import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AudioCaptureMicrophone
 import com.tiago.androidassistant.core.KeyguardDeviceLock
 import com.tiago.androidassistant.core.SherpaVoiceEngineLoader
+import com.tiago.androidassistant.core.SttRoutingEngineLoader
 import com.tiago.androidassistant.core.WakeDiagConfig
 import com.tiago.androidassistant.core.WakeDiagRecorder
 import com.tiago.androidassistant.core.WakeEngine
@@ -87,6 +90,9 @@ class AppContainer(context: Context) {
 
     /** Rede ativa medida (4G/5G/hotspot) para adiar download automático de ~108 MB. */
     val networkStatus: NetworkStatus by lazy { AndroidNetworkStatus(appContext) }
+
+    /** STT remoto (LiteLLM `/v1/audio/transcriptions`), usado quando escolhido nas Configurações. */
+    val transcriptionClient: TranscriptionClient by lazy { OpenAiTranscriptionClient(cleartextPolicy = cleartextPolicy) }
 
     val modelStore: ModelStore by lazy { ModelStore.create(appContext) }
 
@@ -166,16 +172,22 @@ class AppContainer(context: Context) {
         AssistantController(
             // Uma thread por vez: serializa o estado e tira KWS/VAD da main thread.
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
-            engineLoader = SherpaVoiceEngineLoader(
-                sttModels = modelStore,
-                kwsModels = kwsModelStore,
-                keywordsFile = { WakeKeywords.materialize(appContext) },
-                owwModels = owwModelStore,
-                wakeEngine = WakeEngine.OPEN_WAKE_WORD,
-                owwConfig = { wakeDiagConfig().threshold?.let { OwwConfig(threshold = it) } ?: OwwConfig() },
-                onWakeScore = audioDiagnostics.takeIf { it !== AudioDiagnostics.None }?.let { d -> d::onWakeScore },
-                networkStatus = networkStatus,
-                log = { Log.i(TAG, it) },
+            engineLoader = SttRoutingEngineLoader(
+                delegate = SherpaVoiceEngineLoader(
+                    sttModels = modelStore,
+                    kwsModels = kwsModelStore,
+                    keywordsFile = { WakeKeywords.materialize(appContext) },
+                    owwModels = owwModelStore,
+                    wakeEngine = WakeEngine.OPEN_WAKE_WORD,
+                    owwConfig = { wakeDiagConfig().threshold?.let { OwwConfig(threshold = it) } ?: OwwConfig() },
+                    onWakeScore = audioDiagnostics.takeIf { it !== AudioDiagnostics.None }?.let { d -> d::onWakeScore },
+                    networkStatus = networkStatus,
+                    log = { Log.i(TAG, it) },
+                ),
+                settings = { settingsRepository.read() },
+                transcriptionClient = transcriptionClient,
+                log = { message, error -> Log.i(TAG, message, error) },
+                cleartextPolicy = cleartextPolicy,
             ),
             microphone = AudioCaptureMicrophone(AudioCapture.create(appContext)),
             chatClient = chatClient,

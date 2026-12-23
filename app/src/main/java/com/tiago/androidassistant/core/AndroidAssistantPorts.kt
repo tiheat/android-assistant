@@ -137,7 +137,12 @@ class SherpaVoiceEngineLoader(
         OpenWakeWordDetector(OnnxOwwInference(files, config.numThreads), config, onWakeScore)
     },
     private val vadFactory: (File) -> VoiceActivityDetector = {
-        VoiceActivityDetector(SherpaSileroVadEngine(it, vadConfig), vadConfig.windowSize)
+        VoiceActivityDetector(
+            SherpaSileroVadEngine(it, vadConfig),
+            vadConfig.windowSize,
+            prerollSamples = vadConfig.prerollSamples,
+            historySamples = vadConfig.historySamples,
+        )
     },
     private val recognizerFactory: (WhisperModelFiles) -> SpeechRecognizer = { SherpaWhisperRecognizer(it) },
     private val networkStatus: NetworkStatus = NetworkStatus.Unmetered,

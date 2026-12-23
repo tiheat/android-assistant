@@ -47,11 +47,10 @@ uma URL antiga tenha ficado salva.
   **STT** `/v1/audio/transcriptions` — com `HttpUrl.newBuilder().addPathSegment` e aplicando a
   política em todos; URL base com query/fragment é rejeitada para não gerar endpoint errado. Os
   testes cobrem os três em release (rejeita `http://`, aceita `https://`) e em debug (aceita
-  `http://`). Na `main` atual só o LLM remoto usa a URL base configurada. **Coordenação com
-  #10/#12:** ao rebasear, os PRs de TTS/STT via LiteLLM (fora da `main`) devem usar
-  `OpenAiEndpoints.audioSpeech`/`audioTranscriptions`, injetar `cleartextPolicy` do `AppContainer`
-  nos clientes (`RemoteSpeechClient`/`OpenAiTranscriptionClient`) e passar `cleartextPolicy` para
-  `validateBaseUrl` em `Settings`/`VoiceSettings`. Os downloads de modelos (Whisper/VAD,
+  `http://`). LLM, TTS (PR #10) e STT (PR #12) usam a URL base configurada com
+  `OpenAiEndpoints.chatCompletions`/`audioSpeech`/`audioTranscriptions`, a `cleartextPolicy` do
+  `AppContainer` nos clientes (`OpenAiChatClient`/`RemoteSpeechClient`/`OpenAiTranscriptionClient`)
+  e `validateBaseUrl` com a política em Configurações. Os downloads de modelos (Whisper/VAD,
   openWakeWord, KWS) já usam URLs `https://` fixas nos catálogos.
 - **Redirects que trocam de protocolo (PR #10):** o OkHttp segue redirects por padrão, inclusive
   https→http. No mesmo host ele reenvia o `Authorization`, então a chave iria em claro,
@@ -59,8 +58,10 @@ uma URL antiga tenha ficado salva.
   usam `followSslRedirects(false)`: um 3xx para outro protocolo não é seguido e vira erro HTTP. No
   TTS, a frase cai para a voz do aparelho. Redirects no mesmo protocolo continuam funcionando.
   Testes de redirect bloqueado estão em `OpenAiChatClientTest` e `OpenAiSpeechClientTest`. O
-  `OpenAiTranscriptionClient` do PR #12 (fora da `main`) ainda não tem isso: ele deve aplicar o
-  mesmo ajuste no rebase (`verificar`). Os downloads de modelos sem chave (`ModelHttpClient`)
+  `OpenAiTranscriptionClient` (STT, PR #12) é mais restrito: com `followRedirects(false)` e
+  `followSslRedirects(false)` não segue nenhum 3xx (o WAV também iria a outro destino); o 3xx vira
+  erro de protocolo e o comando cai no Whisper do aparelho — teste 307/308 sem segunda requisição em
+  `OpenAiTranscriptionClientTest`. Os downloads de modelos sem chave (`ModelHttpClient`)
   seguem com os redirects padrão (GitHub → CDN, sempre `https://`).
 - **Testes:** `SettingsRepositoryTest` (URL http vs https em release/debug, query/fragment e save
   bloqueado), `OpenAiChatClientTest` (release rejeita antes de qualquer requisição),

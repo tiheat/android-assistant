@@ -216,4 +216,65 @@ class VoiceActivityDetectorTest {
         assertEquals(512, c.windowSize)
         assertEquals(16_000, c.sampleRate)
     }
+
+    @Test
+    fun `pre-roll cola o audio anterior ao inicio do segmento`() {
+        val vad = VoiceActivityDetector(
+            FakeVadEngine(minSpeechWindows = 2, minSilenceWindows = 3),
+            w,
+            prerollSamples = 2 * w,
+            historySamples = 100 * w,
+        )
+        // Silêncio "marcado" (abaixo do limiar de fala) para conferir o que entrou.
+        val before = FloatArray(5 * w) { (it + 1) / 1000f }
+        assertTrue(vad.accept(before).isEmpty())
+        vad.accept(speech(4))
+        val ended = vad.accept(silence(3)).filterIsInstance<VadEvent.SpeechEnded>().single()
+
+        assertEquals((2 + 4 + 3) * w, ended.utterance.size)
+        assertEquals(3L * w, ended.startSample) // início do pre-roll
+        assertArrayEquals(before.copyOfRange(3 * w, 5 * w), ended.utterance.copyOfRange(0, 2 * w), 0f)
+        assertTrue(ended.utterance.copyOfRange(2 * w, 6 * w).all { it == 0.9f })
+    }
+
+    @Test
+    fun `pre-roll limitado ao audio desde o reset`() {
+        val vad = VoiceActivityDetector(FakeVadEngine(), w, prerollSamples = 10 * w, historySamples = 100 * w)
+        vad.accept(silence(1) + speech(3))
+        val ended = vad.accept(silence(3)).filterIsInstance<VadEvent.SpeechEnded>().single()
+        assertEquals(0L, ended.startSample)
+        assertEquals((1 + 3 + 3) * w, ended.utterance.size)
+
+        vad.reset()
+        vad.accept(speech(3))
+        val again = vad.accept(silence(3)).filterIsInstance<VadEvent.SpeechEnded>().single()
+        assertEquals(0L, again.startSample)
+        assertEquals((3 + 3) * w, again.utterance.size) // nada da sessão anterior
+    }
+
+    @Test
+    fun `pre-roll so do que ainda esta no historico circular`() {
+        // Histórico de 6 janelas: a fala de 4 + 3 de silêncio já empurrou o pre-roll para fora.
+        val vad = VoiceActivityDetector(FakeVadEngine(), w, prerollSamples = 2 * w, historySamples = 6 * w)
+        vad.accept(silence(5) + speech(4))
+        val ended = vad.accept(silence(3)).filterIsInstance<VadEvent.SpeechEnded>().single()
+        assertEquals(5L * w, ended.startSample)
+        assertEquals((4 + 3) * w, ended.utterance.size)
+    }
+
+    @Test
+    fun `sem pre-roll o segmento sai como o engine entregou`() {
+        val vad = VoiceActivityDetector(FakeVadEngine(), w)
+        vad.accept(silence(5) + speech(4))
+        val ended = vad.accept(silence(3)).filterIsInstance<VadEvent.SpeechEnded>().single()
+        assertEquals(5L * w, ended.startSample)
+        assertEquals((4 + 3) * w, ended.utterance.size)
+    }
+
+    @Test
+    fun `config padrao tem 300 ms de pre-roll e historico para a fala mais longa`() {
+        val config = VadConfig()
+        assertEquals(4_800, config.prerollSamples)
+        assertTrue(config.historySamples > ((config.maxSpeechDurationSec + config.minSilenceDurationSec) * 16_000).toInt())
+    }
 }

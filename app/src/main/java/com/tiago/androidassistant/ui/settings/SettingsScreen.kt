@@ -55,6 +55,11 @@ import com.tiago.androidassistant.data.SettingsFieldError
 import com.tiago.androidassistant.data.TtsEngine
 import com.tiago.androidassistant.data.VoiceSettings
 import com.tiago.androidassistant.data.remoteTtsConfig
+import com.tiago.androidassistant.audio.stt.DEFAULT_REMOTE_STT_MODEL
+import com.tiago.androidassistant.audio.stt.STT_SAMPLE_RATE
+import com.tiago.androidassistant.audio.stt.TranscriptionConfig
+import com.tiago.androidassistant.audio.stt.encodeWav16
+import com.tiago.androidassistant.data.SttMode
 import com.tiago.androidassistant.data.SettingsValidator
 import com.tiago.androidassistant.llm.ChatMessage
 import com.tiago.androidassistant.net.CleartextPolicy
@@ -98,6 +103,11 @@ fun SettingsScreen(
     var voiceFeedback by remember { mutableStateOf<Feedback?>(null) }
     var isSavingVoice by remember { mutableStateOf(false) }
     var previewJob by remember { mutableStateOf<Job?>(null) }
+    var sttMode by remember { mutableStateOf(SttMode.ON_DEVICE) }
+    var sttModel by remember { mutableStateOf(DEFAULT_REMOTE_STT_MODEL) }
+    var sttBusy by remember { mutableStateOf(false) }
+    var sttTesting by remember { mutableStateOf(false) }
+    var sttFeedback by remember { mutableStateOf<Feedback?>(null) }
 
     LaunchedEffect(Unit) {
         val saved = container.settingsRepository.read()
@@ -106,6 +116,8 @@ fun SettingsScreen(
         systemPrompt = saved.systemPrompt
         hasStoredKey = saved.hasApiKey
         voice = saved.voice
+        sttMode = saved.sttMode
+        sttModel = saved.sttModel
         // URL http:// salva por build debug/versão anterior: sinaliza já ao abrir em release.
         baseUrlError = SettingsValidator.validateBaseUrl(saved.baseUrl, cleartextPolicy)
             .takeUnless { it == SettingsFieldError.REQUIRED }
@@ -209,6 +221,25 @@ fun SettingsScreen(
         }
     }
 
+    fun saveTranscription() {
+        if (sttBusy) return
+        sttFeedback = null
+        scope.launch {
+            sttBusy = true
+            try {
+                container.settingsRepository.saveTranscription(sttMode, sttModel)
+                sttModel = container.settingsRepository.read().sttModel
+                sttFeedback = Feedback(context.getString(R.string.settings_stt_saved), isError = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                sttFeedback = Feedback(e.message ?: e.javaClass.simpleName, isError = true)
+            } finally {
+                sttBusy = false
+            }
+        }
+    }
+
     /** Toca a voz da tela (sem salvar) com a URL/chave atuais de Conexão; tocar de novo para. */
     fun previewVoice() {
         previewJob?.let { job ->
@@ -241,6 +272,57 @@ fun SettingsScreen(
                 )
             } finally {
                 previewJob = null
+            }
+        }
+    }
+
+    /**
+     * Meio segundo de silêncio no endpoint de áudio com a URL base e a chave da Conexão (mesmo
+     * que ainda não salvas): valida URL (HTTPS em release), chave e se o modelo aceita áudio.
+     */
+    fun testTranscription() {
+        if (sttBusy) return
+        sttFeedback = null
+        val urlError = SettingsValidator.validateBaseUrl(baseUrl, cleartextPolicy)
+        if (urlError != null) {
+            baseUrlError = urlError
+            sttFeedback = Feedback(
+                context.getString(
+                    if (urlError == SettingsFieldError.CLEARTEXT_NOT_ALLOWED) {
+                        R.string.settings_error_https_required
+                    } else {
+                        R.string.settings_error_invalid_url
+                    },
+                ),
+                isError = true,
+            )
+            return
+        }
+        scope.launch {
+            sttBusy = true
+            sttTesting = true
+            try {
+                val storedKey = container.settingsRepository.read().apiKey
+                val key = apiKeyInput.trim().ifEmpty { storedKey }
+                val audioModel = sttModel.trim().ifEmpty { DEFAULT_REMOTE_STT_MODEL }
+                val config = TranscriptionConfig(
+                    baseUrl = baseUrl.trim(),
+                    model = audioModel,
+                    apiKey = key.ifEmpty { null },
+                )
+                withTimeout(TEST_TIMEOUT_MS) {
+                    container.transcriptionClient.transcribe(config, encodeWav16(FloatArray(STT_SAMPLE_RATE / 2)))
+                }
+                sttFeedback = Feedback(context.getString(R.string.settings_stt_test_success, audioModel), isError = false)
+            } catch (e: TimeoutCancellationException) {
+                sttFeedback = Feedback(LlmException.Timeout().message.orEmpty(), isError = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                sttFeedback = Feedback(settingsErrorMessage(e), isError = true)
+            } finally {
+                sttBusy = false
+                sttTesting = false
             }
         }
     }
@@ -305,8 +387,24 @@ fun SettingsScreen(
             onPreview = ::previewVoice,
         )
 
-        // Pós-merge do PR #12 (Transcrição da fala): entra aqui como LumeSettingsSection +
-        // LumeCard, antes de Conexão (ver LumeSettings.kt).
+        LumeSettingsSection(stringResource(R.string.settings_section_transcription)) {
+            TranscriptionCard(
+                form = TranscriptionForm(
+                    mode = sttMode,
+                    model = sttModel,
+                    busy = sttBusy,
+                    testing = sttTesting,
+                    feedback = sttFeedback,
+                ),
+                onMode = {
+                    sttMode = it
+                    sttFeedback = null
+                },
+                onModel = { sttModel = it },
+                onSave = ::saveTranscription,
+                onTest = ::testTranscription,
+            )
+        }
 
         LumeSettingsSection(stringResource(R.string.settings_section_connection)) {
             ConnectionCard(

@@ -12,7 +12,21 @@ data class VadConfig(
     val windowSize: Int = 512,
     val sampleRate: Int = STT_SAMPLE_RATE,
     val numThreads: Int = 1,
-)
+    /**
+     * Áudio anterior ao início que o Silero marca, colado no comando. O segmento do Silero
+     * começa 130–260 ms depois da fala real e cortava a 1ª palavra ("Quanto é…" → "é…").
+     */
+    val prerollSec: Float = 0.3f,
+) {
+    val prerollSamples: Int get() = (prerollSec * sampleRate).toInt()
+
+    /**
+     * Histórico para recuperar o pre-roll do segmento mais longo: o segmento sai depois da
+     * fala inteira e do silêncio que a fecha (o Silero o inclui no fim do segmento).
+     */
+    val historySamples: Int
+        get() = ((maxSpeechDurationSec + minSilenceDurationSec + 1f) * sampleRate).toInt() + prerollSamples
+}
 
 /** Eventos de fala emitidos pelo [VoiceActivityDetector]. */
 sealed interface VadEvent {
@@ -60,14 +74,24 @@ class VadSegment(val startSample: Long, val samples: FloatArray)
 class VoiceActivityDetector(
     private val engine: VadEngine,
     private val windowSize: Int = VadConfig().windowSize,
+    /** Amostras antes do início do segmento coladas no [VadEvent.SpeechEnded] (0 = nenhuma). */
+    private val prerollSamples: Int = 0,
+    /** Tamanho do histórico circular de onde sai o pre-roll (> [prerollSamples]). */
+    historySamples: Int = 0,
 ) : AutoCloseable {
 
     init {
         require(windowSize > 0) { "windowSize deve ser > 0" }
+        require(prerollSamples >= 0) { "pre-roll negativo" }
+        require(prerollSamples == 0 || historySamples > prerollSamples) { "historySamples precisa caber o pre-roll" }
     }
 
     private val window = FloatArray(windowSize)
     private var filled = 0
+
+    // Tudo o que foi entregue ao engine desde o reset (posições absolutas, as do VadSegment).
+    private val history = FloatArray(if (prerollSamples == 0) 0 else historySamples)
+    private var fed = 0L
 
     /** `true` entre [VadEvent.SpeechStarted] e [VadEvent.SpeechEnded]. */
     var inSpeech: Boolean = false
@@ -83,7 +107,7 @@ class VoiceActivityDetector(
             filled += n
             offset += n
             if (filled == windowSize) {
-                engine.acceptWaveform(window.copyOf())
+                feed(window.copyOf())
                 filled = 0
                 collect(events)
             }
@@ -95,7 +119,7 @@ class VoiceActivityDetector(
     fun flush(): List<VadEvent> {
         val events = ArrayList<VadEvent>(0)
         if (filled > 0) {
-            engine.acceptWaveform(window.copyOf(filled))
+            feed(window.copyOf(filled))
             filled = 0
             collect(events)
         }
@@ -111,17 +135,42 @@ class VoiceActivityDetector(
     /** Descarta o áudio pendente e volta ao estado inicial (ex.: ao pausar a escuta). */
     fun reset() {
         filled = 0
+        fed = 0
         inSpeech = false
         engine.reset()
     }
 
     override fun close() = engine.close()
 
+    private fun feed(samples: FloatArray) {
+        if (history.isNotEmpty()) {
+            for (i in samples.indices) history[((fed + i) % history.size).toInt()] = samples[i]
+        }
+        fed += samples.size
+        engine.acceptWaveform(samples)
+    }
+
+    /**
+     * O segmento com até [prerollSamples] de áudio anterior, do que ainda está no histórico.
+     * [VadEvent.SpeechEnded.startSample] passa a apontar para o início do pre-roll.
+     */
+    private fun padded(segment: VadSegment): VadEvent.SpeechEnded {
+        val start = segment.startSample
+        val oldest = maxOf(0L, fed - history.size)
+        if (history.isEmpty() || start <= oldest) return VadEvent.SpeechEnded(segment.samples, start)
+        val pre = minOf(prerollSamples.toLong(), start - oldest).toInt()
+        val out = FloatArray(pre + segment.samples.size)
+        val from = start - pre
+        for (i in 0 until pre) out[i] = history[((from + i) % history.size).toInt()]
+        System.arraycopy(segment.samples, 0, out, pre, segment.samples.size)
+        return VadEvent.SpeechEnded(out, from)
+    }
+
     private fun collect(events: MutableList<VadEvent>) {
         while (true) {
             val segment = engine.pollSegment() ?: break
             if (!inSpeech) events += VadEvent.SpeechStarted
-            events += VadEvent.SpeechEnded(segment.samples, segment.startSample)
+            events += padded(segment)
             inSpeech = false
         }
         // Depois de um corte por maxSpeechDuration a fala continua: novo início.

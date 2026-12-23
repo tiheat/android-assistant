@@ -14,4 +14,10 @@ interface SpeechRecognizer : AutoCloseable {
      * Retorna o texto sem espaços nas pontas; string vazia se não houver fala.
      */
     suspend fun transcribe(samples: FloatArray, sampleRate: Int = STT_SAMPLE_RATE): String
+
+    /**
+     * Aviso sobre a última [transcribe] que deu certo por um caminho degradado (ex.: o
+     * servidor falhou e a transcrição foi a do aparelho); `null` = nada a avisar.
+     */
+    val notice: String? get() = null
 }

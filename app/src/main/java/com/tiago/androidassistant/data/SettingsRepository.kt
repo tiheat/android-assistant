@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import com.tiago.androidassistant.ui.designsystem.AppearanceMode
 import com.tiago.androidassistant.ui.designsystem.AppearanceSettings
 import com.tiago.androidassistant.ui.designsystem.LumeThemeId
+import com.tiago.androidassistant.audio.stt.DEFAULT_REMOTE_STT_MODEL
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Preferência do modo "escuta sempre ligada" (separada para a UI testar sem DataStore). */
@@ -35,6 +36,20 @@ interface AppearancePreference {
     suspend fun setAppearanceMode(mode: AppearanceMode)
 }
 
+/** Onde o comando falado é transcrito. */
+enum class SttMode(val key: String) {
+    /** Whisper tiny no aparelho (padrão: o áudio não sai do celular). */
+    ON_DEVICE("on_device"),
+
+    /** LiteLLM (`/v1/audio/transcriptions`, mesma URL/chave do LLM), com o aparelho de reserva. */
+    LITELLM("litellm"),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): SttMode = entries.firstOrNull { it.key == key } ?: ON_DEVICE
+    }
+}
+
 /** Configurações do app, incluindo a API key já decifrada em memória. */
 data class AppSettings(
     val baseUrl: String = "",
@@ -42,9 +57,20 @@ data class AppSettings(
     val systemPrompt: String = "",
     val apiKey: String = "",
     val voice: VoiceSettings = VoiceSettings(),
+    val sttMode: SttMode = SttMode.ON_DEVICE,
+    val sttModel: String = DEFAULT_REMOTE_STT_MODEL,
 ) {
     val hasApiKey: Boolean get() = apiKey.isNotEmpty()
     val isConfigured: Boolean get() = baseUrl.isNotBlank() && model.isNotBlank()
+
+    /**
+     * Transcrição pelo servidor escolhida e utilizável: URL válida sob [policy] (release só
+     * HTTPS) e modelo de áudio preenchido.
+     */
+    fun usesRemoteStt(policy: CleartextPolicy = CleartextPolicy.HttpsOnly): Boolean =
+        sttMode == SttMode.LITELLM &&
+            SettingsValidator.validateBaseUrl(baseUrl, policy) == null &&
+            sttModel.isNotBlank()
 }
 
 enum class SettingsFieldError {
@@ -164,6 +190,18 @@ class SettingsRepository(
         }
     }
 
+    /**
+     * Salva onde a fala é transcrita (seção *Transcrição da fala*, separada da Conexão).
+     * [model] vazio volta ao padrão ([DEFAULT_REMOTE_STT_MODEL]). Não mexe no LLM.
+     */
+    suspend fun saveTranscription(mode: SttMode, model: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.STT_MODE] = mode.key
+            val trimmed = model.trim()
+            if (trimmed.isEmpty()) prefs.remove(Keys.STT_MODEL) else prefs[Keys.STT_MODEL] = trimmed
+        }
+    }
+
     suspend fun clearApiKey() {
         dataStore.edit { prefs -> prefs.remove(Keys.API_KEY_ENCRYPTED) }
     }
@@ -181,6 +219,8 @@ class SettingsRepository(
             voice = this[Keys.TTS_VOICE]?.takeIf { it.isNotBlank() } ?: VoicePresets.DEFAULT.voice,
             instructions = this[Keys.TTS_INSTRUCTIONS] ?: VoicePresets.DEFAULT.instructions,
         ),
+        sttMode = SttMode.fromKey(this[Keys.STT_MODE]),
+        sttModel = this[Keys.STT_MODEL]?.takeIf { it.isNotBlank() } ?: DEFAULT_REMOTE_STT_MODEL,
     )
 
     private object Keys {
@@ -195,6 +235,8 @@ class SettingsRepository(
         val TTS_MODEL = stringPreferencesKey("tts_model")
         val TTS_VOICE = stringPreferencesKey("tts_voice")
         val TTS_INSTRUCTIONS = stringPreferencesKey("tts_instructions")
+        val STT_MODE = stringPreferencesKey("stt_mode")
+        val STT_MODEL = stringPreferencesKey("stt_model")
     }
 }
 
