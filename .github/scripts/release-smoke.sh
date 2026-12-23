@@ -22,6 +22,17 @@ report="$ARTIFACTS_DIR/release-smoke.txt"
 : > "$report"
 failures=0
 adb_sh() { "$ADB" shell "$@" < /dev/null; }
+DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
+# No fim: assistente padrão de antes e, se houver APK debug, o debug de volta por cima do release
+# (mesma assinatura: dados e modelos ficam). RESTORE_DEBUG=false mantém o release instalado.
+save_assistant_role
+cleanup() {
+  if [ "${RESTORE_DEBUG:-true}" = "true" ] && [ -f "$DEBUG_APK" ]; then
+    "$ADB" install -r -t "$DEBUG_APK" >/dev/null 2>&1 && echo "APK debug reinstalado (RESTORE_DEBUG=false mantém o release)"
+  fi
+  restore_assistant_role
+}
+trap cleanup EXIT
 result() {
   printf '%-5s %-5s %s\n' "$1" "$2" "$3" | tee -a "$report"
   [ "$2" = "FAIL" ] && failures=$((failures + 1))
@@ -86,7 +97,9 @@ if tap_text "$(app_string assistant_start_listening)" 30; then
   if [ "$text" = "$listening" ]; then
     result R-03 PASS "serviço em '$text'"
   elif [[ "$text" == *Microfone* ]]; then
-    result R-03 PASS "motores carregados; microfone do emulador indisponível ('$text')"
+    # Passe FRACO: os modelos e o openWakeWord (ORT) carregaram, mas o microfone do emulador não
+    # abriu; o sherpa-onnx só é exercido no R-04. No aparelho o esperado é o texto de escuta.
+    result R-03 WEAK "motores carregados; microfone indisponível ('$text') — passe fraco, ver R-04"
   else
     result R-03 FAIL "notificação ficou em '${text:-<nenhuma>}' em ${LISTEN_TIMEOUT}s"
   fi

@@ -30,13 +30,6 @@ result() { # id status detalhe
   [ "$2" = "FAIL" ] && failures=$((failures + 1))
   return 0
 }
-always() {
-  local out
-  out="$(adb_sh am instrument -w -e alwaysListening "$1" \
-    -e class com.tiago.androidassistant.service.AlwaysListeningControlDeviceTest#aplicarModoSempreOuvindo \
-    "$PKG.test/$RUNNER_CLASS" | tr -d '\r')"
-  grep -q '^OK (1 test)' <<<"$out"
-}
 wait_log() { # regex timeout_s -> 0 se apareceu no logcat
   local end=$((SECONDS + $2))
   while [ "$SECONDS" -lt "$end" ]; do
@@ -64,12 +57,18 @@ echo "==> Ciclo de vida (API $SDK)" | tee -a "$report"
 wake_unlock
 adb_sh pm grant "$PKG" android.permission.RECORD_AUDIO
 [ "$SDK" -ge 33 ] && adb_sh pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-# Guarda o modo do usuário (aparelho real) para restaurar no fim.
-previous="$(adb_sh am instrument -w -r -e readAlwaysListening true \
-  -e class com.tiago.androidassistant.service.AlwaysListeningControlDeviceTest#informarModoSempreOuvindo \
-  "$PKG.test/$RUNNER_CLASS" | tr -d '\r' | sed -n 's/^INSTRUMENTATION_STATUS: alwaysListening=//p' | head -1)"
-echo "Sempre ouvindo antes: ${previous:-desconhecido}" | tee -a "$report"
-always true || { result SETUP FAIL "não liguei o sempre ouvindo"; exit 1; }
+# Modo do usuário (aparelho real) e adb root voltam ao que eram no fim, inclusive se algo falhar
+# no meio (trap EXIT).
+save_always_listening
+echo "Sempre ouvindo antes: ${E2E_PREVIOUS_ALWAYS:-desconhecido}" >> "$report"
+rooted=false
+cleanup() {
+  [ "$rooted" = "true" ] && { "$ADB" unroot >/dev/null 2>&1; sleep 3; "$ADB" wait-for-device; }
+  set_always_listening false >/dev/null 2>&1 || true # para o serviço que o script ligou
+  restore_always_listening
+}
+trap cleanup EXIT
+set_always_listening true || { result SETUP FAIL "não liguei o sempre ouvindo"; exit 1; }
 adb_sh logcat -c
 
 # C-01: atualização do app
@@ -119,6 +118,7 @@ fi
 
 # C-04: boot simulado (precisa de adb root: emulador google_apis/userdebug)
 if grep -qiE "restarting|already running as root" <<<"$("$ADB" root 2>&1)"; then
+  rooted=true
   sleep 3
   "$ADB" wait-for-device
   adb_sh am force-stop "$PKG"
@@ -130,6 +130,7 @@ if grep -qiE "restarting|already running as root" <<<"$("$ADB" root 2>&1)"; then
     result C-04 FAIL "receiver não reagiu ao BOOT_COMPLETED"
   fi
   "$ADB" unroot >/dev/null 2>&1 || true
+  rooted=false
   sleep 3
   "$ADB" wait-for-device
 else
@@ -155,8 +156,5 @@ if no_crash; then result CRASH PASS "nenhum crash do app no buffer de crash"; el
 adb_sh logcat -d -b crash > "$ARTIFACTS_DIR/lifecycle-crash.txt" 2>/dev/null || true
 adb_sh logcat -d -v threadtime > "$ARTIFACTS_DIR/lifecycle-logcat.txt" 2>/dev/null || true
 
-# Desliga o modo e o serviço; volta ao valor do usuário se ele estava ligado.
-always false || true
-if [ "$previous" = "true" ]; then always true || true; fi
 echo "Ciclo de vida: $failures falha(s). Relatório: $report"
 exit $((failures > 0))

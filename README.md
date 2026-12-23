@@ -358,7 +358,11 @@ Não precisa de secrets. Os workflows ficam em `.github/workflows/`:
   Artefatos `e2e-smoke-api35`/`e2e-full-api<N>`: relatórios, XMLs, logcat, métricas
   (`E2E_METRIC`), sondagem do TTS e, por teste que falhou, screenshot/pilha/logcat/dumpsys; o
   resumo aparece na página do job. Inputs do dispatch: `suite`, `test_class` (validado por
-  regex) e `wake_surface`.
+  regex) e `wake_surface`. O `workflow_dispatch` (inclusive `suite=full`) só aparece depois que
+  o workflow estiver na `main`. Os scripts e2e trocam o **assistente padrão** do aparelho e
+  restauram o anterior no fim; se algo ficar trocado num aparelho real, volte em Configurações →
+  Apps → Apps padrão → App assistente digital (detalhes em
+  [docs/e2e-roteiro-device.md](docs/e2e-roteiro-device.md#o-que-os-scripts-mudam-no-aparelho-e-como-volta)).
 
 Validação local do YAML e como disparar:
 

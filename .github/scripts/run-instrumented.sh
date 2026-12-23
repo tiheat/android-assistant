@@ -40,13 +40,31 @@ if [ -n "$EXTRA_ARGS" ] && [[ ! "$EXTRA_ARGS" =~ ^(-e\ [A-Za-z0-9_]+\ [A-Za-z0-9
 fi
 
 adb_sh() { "$ADB" shell "$@" < /dev/null; }
+# shellcheck source=e2e-ui.sh
+source "$(dirname "$0")/e2e-ui.sh"
 
 "$ADB" wait-for-device < /dev/null
+boot_end=$((SECONDS + 300))
+until [ "$(adb_sh getprop sys.boot_completed | tr -d '\r')" = "1" ]; do
+  [ "$SECONDS" -lt "$boot_end" ] || die "aparelho não terminou o boot em 300 s"
+  sleep 2
+done
 SDK="$(adb_sh getprop ro.build.version.sdk | tr -d '\r')"
 echo "==> Aparelho: API $SDK ($(adb_sh getprop ro.product.model | tr -d '\r')), suíte $SUITE"
 
-echo "==> Instalando o APK debug"
-"$GRADLEW" installDebug --console=plain || die "installDebug falhou"
+echo "==> Instalando os APKs debug e de teste"
+"$GRADLEW" installDebug installDebugAndroidTest "-PandroidTestInstrumentationRunner=$RUNNER_CLASS" --console=plain \
+  || die "installDebug/installDebugAndroidTest falhou"
+
+# Aparelho do usuário: o assistente padrão e o "sempre ouvindo" voltam ao que eram no fim, mesmo
+# se a instrumentação morrer no meio (os testes também restauram no @After).
+save_assistant_role
+save_always_listening
+cleanup() {
+  restore_always_listening
+  restore_assistant_role
+}
+trap cleanup EXIT
 
 if [ "$SEED_MODELS" = "true" ]; then
   if [ ! -d "$MODELS_DIR" ] || [ -z "$(find "$MODELS_DIR" -type f -print -quit)" ]; then
