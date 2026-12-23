@@ -123,7 +123,7 @@ ficam desligados no manifest por `@bool/voice_assistant_supported` (`values` = f
 `values-v31` = true); o app nem aparece em *Assistente digital* até o 11 e a seção das
 Configurações só explica isso. Wake word, escuta em primeiro plano, restauração e o painel pela
 notificação continuam em todas as versões (minSdk 26). Ver
-[ADR 0014](docs/decisions/0014-assistente-android-12-e-religamento.md).
+[ADR 0016](docs/decisions/0016-assistente-android-12-voice-service.md).
 
 - **Escolher**: Configurações do app → *Assistente padrão do Android* → **Escolher assistente
   digital**. O pedido pelo RoleManager não mostra diálogo para este papel (o sistema recusa na

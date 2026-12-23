@@ -1,4 +1,4 @@
-# ADR 0014 — Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência
+# ADR 0016 — Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência
 
 - **Status:** em andamento (PR `fix/p2-voice-service`); validação no A32 e em Android 8–11 `pendente`
 - **Registrado em:** 22/12/2026
