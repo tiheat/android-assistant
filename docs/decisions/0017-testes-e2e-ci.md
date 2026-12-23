@@ -114,7 +114,12 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
       `am broadcast`. C-05 (reboot real) segue só no A32 (`REAL_REBOOT=true`).
     - **C-02 (API 30, falso positivo):** `run-as … kill -9` respondeu `kill: unknown pid` e não
       matou nada (pid 8923 -> 8923), mas o C-02 passou. Agora o `adb root` (quando há) vale para
-      C-02 e C-04, o kill vai como root, e o C-02 exige pid novo.
+      C-02 e C-04, o kill vai como root, e o C-02 espera o pid antigo sumir e exige pid novo. Sem
+      root (A32), se o `run-as` não matar o processo, o C-02 sai **SKIP** com o motivo, não PASS
+      nem FAIL: não há outro jeito sem root de matar só o processo mantendo o serviço sticky (`am
+      kill` não mata FGS; `am force-stop` para o serviço e o sticky não volta). No CI o C-02 roda
+      com root. `USE_ROOT=false` simula o aparelho no emulador. Se o `run-as kill` funciona no
+      A32 (Android 13): `verificar` no próximo `mise run e2e-device`.
     - **`VoicePipelineDeviceTest` (API 30):** não era latência: o `AppsFilter` bloqueava o app de
       ver `com.google.android.tts` (visibilidade de pacotes do Android 11 com targetSdk 35), o
       `TextToSpeech` não iniciava (`TTS_PROBE … init=false engine=null`), o controlador ia de
@@ -123,7 +128,10 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
       `android.intent.action.TTS_SERVICE`. No API 35 o bind passou pelo `system_server` e
       funcionou sem isso; no 26 não há filtro. O teste agora falha na hora se voltar a ouvir sem
       falar (com o aviso do controlador), e o T-01 falha se o sistema tem motor TTS que o app não
-      enxerga (antes o T-02 só pulava e escondia o problema).
+      enxerga (antes o T-02 só pulava e escondia o problema). No API 26 o
+      `pm query-services --brief` não lista o motor (run 51404979413: `motores(sistema)=[]`,
+      `init=true`), então essa checagem fica inerte lá, sem falso positivo; o API 26 não tem
+      visibilidade de pacotes.
     - **Evidência local** (emulador API 30 `google_apis` arm64, 23/12/2026): ciclo de vida C-01..C-04
       PASS; A/B do boot: sem a flag `stopped=true` e o receiver não recebe, com a flag recebe e o
       pacote sai de *stopped*; `run-as kill -9` responde `unknown pid` e o processo segue vivo. A/B

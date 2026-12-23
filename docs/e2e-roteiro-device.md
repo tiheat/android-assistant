@@ -30,6 +30,8 @@ Variáveis úteis (todas opcionais):
 - `EXTRA_ARGS="-e metricsTolerance 1.5 -e speakWithinSeconds 90 -e quietSeconds 120"` passa
   argumentos ao runner.
 - `PERMISSION_DENIED_PASS=false` pula o passe de permissão negada (ele revoga e reconcede o microfone).
+- `USE_ROOT=false` faz o ciclo de vida não usar `adb root` mesmo no emulador (simula o aparelho:
+  C-02 por `run-as`, C-04 SKIP).
 
 Saída: relatório HTML em `app/build/reports/androidTests/connected/`, XML em
 `app/build/outputs/androidTest-results/` e artefatos em `app/build/e2e-artifacts/`:
@@ -132,7 +134,7 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 | S-11 | Full | papel de assistente | processo do serviço de voz recriado | VoiceInteractionService religa sozinho | `VoiceServiceRebindDeviceTest` |
 | S-12 | Full | app em 2º plano/tela bloqueada | wake word | painel abre sobre o app/keyguard e reabre a cada wake | `WakeSurfaceDeviceTest`, `WakeFollowUpDeviceTest#painelReabreNoProximoHeyJarvisDepoisDeFechado` |
 | C-01 | Host | sempre ouvindo ligado | `adb install -r` (atualização) | `MY_PACKAGE_REPLACED` restaura: serviço de pé ou notificação "toque para reativar" (Android 14+ restringe) | `.github/scripts/e2e-lifecycle.sh` |
-| C-02 | Host | serviço de pé | `kill -9` no processo (como root no emulador; `run-as` no aparelho) | pid novo; serviço sticky volta e restaura | `.github/scripts/e2e-lifecycle.sh` |
+| C-02 | Host | serviço de pé | `kill -9` no processo (como root no emulador; `run-as` no aparelho) | pid novo; serviço sticky volta e restaura. Sem root, se o `run-as` não matar o processo (`unknown pid`, API 30), sai SKIP com o motivo | `.github/scripts/e2e-lifecycle.sh` |
 | C-03 | Host | serviço de pé | tela apagada por 30 s | serviço e processo seguem vivos | `.github/scripts/e2e-lifecycle.sh` |
 | C-04 | Host | emulador (`adb root`) | `force-stop` + `BOOT_COMPLETED` simulado com `--include-stopped-packages` (pacote parado não recebe broadcast) | restaura ou avisa (Android 15 não deixa FGS de mic no boot) | `.github/scripts/e2e-lifecycle.sh` |
 | C-05 | Host | A32, `REAL_REBOOT=true` (desbloquear quando ligar) | reboot real + 1º desbloqueio | restaura ou mostra "toque para reativar" | `.github/scripts/e2e-lifecycle.sh` com `REAL_REBOOT=true` |
@@ -151,7 +153,7 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 
 | ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
 | --- | --- | --- | --- | --- | --- |
-| T-01 | Full | — | sondar `TextToSpeech` e `isLanguageAvailable(pt-BR)` | registra motor e pt-BR (`TTS_PROBE`); nunca falha por falta de voz, mas falha se o sistema tem motor que o app não enxerga (`<queries>` TTS_SERVICE, Android 11) | `E2eTtsProbeDeviceTest#t01_sondaMotorEVozPtBr` |
+| T-01 | Full | — | sondar `TextToSpeech` e `isLanguageAvailable(pt-BR)` | registra motor e pt-BR (`TTS_PROBE`); nunca falha por falta de voz, mas falha se o sistema tem motor que o app não enxerga (`<queries>` TTS_SERVICE, Android 11; no API 26 o `pm query-services` não lista motores e a checagem fica inerte) | `E2eTtsProbeDeviceTest#t01_sondaMotorEVozPtBr` |
 | T-02 | Full | imagem com pt-BR | falar uma frase com o motor real | `Completed` em até 30 s | `E2eTtsProbeDeviceTest#t02_falaRealEmPtBrQuandoDisponivel` |
 | T-03 | Full | — | voz remota (LiteLLM) ligada no AppContainer | fala pelo remoto com reserva do Android | `RemoteTtsWiringDeviceTest`, `PcmPlayerDeviceTest` |
 
@@ -234,7 +236,8 @@ mise run e2e-device
   **"que horas são?"**. Você deve ouvir "Teste do assistente concluído. A voz funcionou.".
 - Em D-02 (`>>> NÃO diga a wake word`), converse normalmente ou deixe a TV ligada por 60 s.
 - No fim, o ciclo de vida (C-01..C-04) roda pelo host; C-04 aparece como SKIP (sem `adb root` no
-  aparelho de produção). O modo "sempre ouvindo" volta ao valor que você tinha.
+  aparelho de produção) e C-02 depende do `run-as` conseguir matar o processo do app: se não
+  conseguir, sai SKIP com o motivo (com root, no emulador do CI, ele sempre roda). O modo "sempre ouvindo" volta ao valor que você tinha.
 - Resultado: `BUILD SUCCESSFUL`, `Ciclo de vida: 0 falha(s)` e o HTML em
   `app/build/reports/androidTests/connected/index.html`. Métricas do A32 em
   `app/build/e2e-artifacts/metrics.txt` (perfil `device`).

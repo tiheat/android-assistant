@@ -52,6 +52,9 @@ O manual não substitui o automatizado. Rode antes (detalhes no
 | `mise run release-smoke` | R-01..R-04 com o APK release assinado com a chave de debug; depois `mise run install` volta ao debug |
 
 Anote o resultado (`BUILD SUCCESSFUL`, `Ciclo de vida: 0 falha(s)`, `R-0x PASS`) no registro.
+No aparelho sem root, C-04 sai `SKIP` (o boot simulado precisa de root; o reboot real é o C-05) e
+C-02 pode sair `SKIP` se o `run-as` não conseguir matar o processo nessa versão do Android
+(`kill: unknown pid`, visto no emulador API 30); os dois rodam com root no emulador do CI.
 
 ## 3. Configurar o app
 
@@ -76,7 +79,9 @@ https://.".
 ## 4. Checklist com o LiteLLM real
 
 Marque PASS, FAIL ou N/A em cada item e anote o que viu (texto do aviso, horário, print). A coluna
-"e2e" aponta o cenário automatizado que cobre o mesmo comportamento com fakes.
+"e2e" aponta o cenário automatizado que cobre o mesmo comportamento com fakes. Atualização do app
+e processo morto (C-01, C-02) não entram aqui: o `mise run e2e-device` da seção 2 já roda os dois
+no aparelho; confira só o resultado deles em `app/build/e2e-artifacts/lifecycle.txt`.
 
 | Item | Como | Esperado | e2e |
 | --- | --- | --- | --- |
@@ -95,10 +100,8 @@ Marque PASS, FAIL ou N/A em cada item e anote o que viu (texto do aviso, horári
 | MA-13 | Várias perguntas rápidas com `rpm_limit` baixo na chave | "Limite de uso do servidor atingido…" | L-06 |
 | MA-14 | Desligue o Wi-Fi no meio de uma resposta / com o servidor fora | "Erro do LLM: Falha de rede…" e volta a escutar; ao religar, o próximo turno funciona | L-03, L-12 |
 | MA-15 | Escutando, troque o modelo nas Configurações e pergunte de novo | a próxima resposta já vem do novo modelo, sem reiniciar a escuta | V-10 |
-| MA-16 | `mise run install` com o sempre ouvindo ligado | depois da instalação a escuta volta sozinha | C-01 |
-| MA-17 | `adb shell run-as com.tiago.androidassistant kill -9 $(adb shell pidof com.tiago.androidassistant)` (o `am kill` não mata serviço em foreground) | a escuta volta em até 1 min | C-02 |
-| MA-18 | **Parar** na notificação | serviço encerra, notificação some, microfone solto (indicador verde apaga) | S-01 |
-| MA-19 | Ouça 3 respostas com cada estilo de voz configurado | voz natural em pt-BR, sem ler markdown/emoji/links, pausas aceitáveis entre trechos | T-02, T-03 |
+| MA-16 | **Parar** na notificação | serviço encerra, notificação some, microfone solto (indicador verde apaga) | S-01 |
+| MA-17 | Ouça 3 respostas com cada estilo de voz configurado | voz natural em pt-BR, sem ler markdown/emoji/links, pausas aceitáveis entre trechos | T-02, T-03 |
 
 ## 5. Memória e bateria
 
@@ -137,7 +140,7 @@ Quando MA-01/MA-02 falham (não detecta ou dispara à toa): `files/diag/wake.con
    - Aparelho: Galaxy A32, Android <versão>; app <versionName> (`<git sha>`), build debug|release
    - LLM: <modelo>; STT: aparelho|LiteLLM; voz: Android|LiteLLM <estilo>
    - Automatizados: e2e-device <resultado>; C-05 <resultado>; release-smoke <resultado>
-   - Checklist: MA-01 PASS · MA-02 PASS (0 falsos positivos em 5 min) · MA-03 … · MA-19 …
+   - Checklist: MA-01 PASS · MA-02 PASS (0 falsos positivos em 5 min) · MA-03 … · MA-17 …
    - Memória: PSS escutando <KB>, depois do turno <KB> (teto device <KB>)
    - Bateria: <mAh>/h com a tela apagada (anterior: <mAh>/h em <data>)
    - Falhas e observações: <item, o que aconteceu, horário, anexo>
