@@ -36,11 +36,6 @@ android {
 
     buildTypes {
         release {
-            // Smoke de release (CI/local): -PreleaseSmoke=true assina com a chave de debug só para
-            // o APK ser instalável no emulador. Nunca distribuir esse APK.
-            if (providers.gradleProperty("releaseSmoke").orNull == "true") {
-                signingConfig = signingConfigs.getByName("debug")
-            }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -77,11 +72,12 @@ android {
 }
 
 // Assinatura do release (ADR 0019). Keystore e senhas só por variável de ambiente (secrets do CI
-// ou shell local), nunca no git. Sem keystore: -PreleaseDebugSigning=true assina com a chave de
-// debug (artefato manual, só para instalar/testar; não serve para a Play); sem nada, o release
-// segue sem assinatura, como antes.
-val releaseKeystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
+// ou shell local), nunca no git. -PreleaseDebugSigning=true assina com a chave de debug e vence o
+// keystore (artefato manual do job sem keystore e release-smoke do e2e, que instala por cima do
+// debug; só para instalar/testar, não serve para a Play); sem nada, o release sai sem assinatura.
 val releaseDebugSigning = providers.gradleProperty("releaseDebugSigning").orNull == "true"
+val releaseKeystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+    ?.takeIf { it.isNotBlank() && !releaseDebugSigning }
 
 android {
     signingConfigs {
@@ -99,8 +95,8 @@ android {
     }
     buildTypes.named("release") {
         when {
-            releaseKeystorePath != null -> signingConfig = signingConfigs.getByName("release")
             releaseDebugSigning -> signingConfig = signingConfigs.getByName("debug")
+            releaseKeystorePath != null -> signingConfig = signingConfigs.getByName("release")
         }
     }
 }

@@ -5,7 +5,8 @@
 #   R-03 "Iniciar escuta" sobe o serviço e chega a "ouvindo" (motores nativos carregados)
 #   R-04 invocação do assistente (KEYCODE_ASSIST) abre a captura (sherpa-onnx: Silero) sem crash
 #
-# O APK é assinado com a chave de DEBUG (-PreleaseSmoke=true) só para instalar; nunca distribuir.
+# O APK é assinado com a chave de DEBUG (-PreleaseDebugSigning=true, ADR 0019) só para instalar;
+# nunca distribuir.
 # Mesma assinatura do debug: instalado por cima do debug, reaproveita os modelos já semeados
 # (sem baixar ~114 MB). Sem modelos, o app baixa (rede) e o R-03 demora mais.
 set -uo pipefail
@@ -40,7 +41,7 @@ result() {
 }
 
 if [ "${SKIP_BUILD:-false}" != "true" ]; then
-  ./gradlew assembleRelease -PreleaseSmoke=true --console=plain || { result BUILD FAIL "assembleRelease"; exit 1; }
+  ./gradlew assembleRelease -PreleaseDebugSigning=true --console=plain || { result BUILD FAIL "assembleRelease"; exit 1; }
 fi
 
 # R-01: conteúdo nativo do APK

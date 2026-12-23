@@ -51,7 +51,8 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
   JAR descartável com `jarsigner` (em PKCS12 o `keytool` ignora a senha da chave; o `jarsigner`
   não), com erro claro em cada caso, passa
   `ANDROID_KEYSTORE_PATH` + senhas ao Gradle e apaga o arquivo no fim. Sem eles, `signing=auto`
-  cai na **chave de debug gerada no runner** (`-PreleaseDebugSigning=true`) com aviso no run;
+  cai na **chave de debug gerada no runner** (`-PreleaseDebugSigning=true`, que também vence um
+  `ANDROID_KEYSTORE_PATH` presente) com aviso no run;
   `signing=release` falha se faltar algum secret; keystore incompleto (1–3 dos 4) sempre falha.
   Localmente, sem variável nem propriedade, o `assembleRelease` continua sem assinatura.
 - **Sentry:** `SENTRY_DSN` vai ao build quando existe (vazio = app sem Sentry; `require_sentry`
@@ -122,12 +123,14 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
 
 - **Numeração:** 0017 = testes e2e ([PR #33](https://github.com/tiheat/android-assistant/pull/33)),
   0018 = Sentry, 0019 = este build de release, 0020 = política de retry.
-- **Assinatura debug do release:** o PR #33 assina o release-smoke com `-PreleaseSmoke=true` num
-  `if` dentro de `buildTypes.release`; este ADR usa `-PreleaseDebugSigning=true` num bloco
-  `android {}` separado. Combinado: depois do merge do #33, o release-smoke passa a usar
-  `-PreleaseDebugSigning=true` (frente e2e) e o `if` do `releaseSmoke` sai, deixando uma só flag.
-- **Conflitos esperados no rebase sobre o #33:** `docs/decisions/README.md` (linha da tabela e item
-  de "Em andamento", manter os dois) e possivelmente `mise.toml` (tasks novas dos dois lados).
+- **Uma só flag de assinatura debug:** o PR #33 (merge `5410817`) assinava o release-smoke com
+  `-PreleaseSmoke=true`; no rebase deste PR, conforme combinado com a frente e2e, o `if` do
+  `releaseSmoke` saiu do `build.gradle.kts` e `.github/scripts/release-smoke.sh`, o
+  [ADR 0017](0017-testes-e2e-ci.md) e o [roteiro e2e](../e2e-roteiro-device.md) passaram a usar
+  `-PreleaseDebugSigning=true`. A flag vence o keystore (`ANDROID_KEYSTORE_PATH`), para o smoke
+  continuar instalando por cima do debug mesmo com keystore no ambiente.
+- **Rebase sobre o #33:** só `docs/decisions/README.md` conflitou (linha da tabela e item de "Em
+  andamento"); os dois lados foram mantidos. `mise.toml` mesclou sem conflito.
 
 ## Links
 

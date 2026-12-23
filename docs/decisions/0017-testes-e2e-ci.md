@@ -78,8 +78,9 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
 12. **Métricas:** latência por etapa e PSS (`E2E_METRIC`) com tetos folgados por perfil
     (`emulator`/`device`) em `assets/e2e/metrics-baseline.json` e tolerância por argumento; bateria
     só no A32 (`batterystats`, roteiro). Os tetos pegam regressão grosseira, não ruído.
-13. **Release:** `-PreleaseSmoke=true` assina o release com a chave de debug **só para instalar**
-    (nunca distribuir); o smoke confere libs nativas das duas ABIs, instala por cima do debug (mesma
+13. **Release:** `-PreleaseDebugSigning=true` (flag do [ADR 0019](0019-build-de-release.md), que
+    substituiu o `-PreleaseSmoke=true` original) assina o release com a chave de debug **só para
+    instalar** (nunca distribuir); o smoke confere libs nativas das duas ABIs, instala por cima do debug (mesma
     assinatura, reaproveita os modelos), abre, escuta e invoca sem `UnsatisfiedLinkError`/crash.
 14. **minSdk 26 mantido:** nada nesta frente exigiu subir.
 15. **Foco de áudio no Android 15+:** o sistema só concede foco a app em primeiro plano ou com
