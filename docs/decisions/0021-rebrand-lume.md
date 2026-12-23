@@ -1,7 +1,7 @@
 # ADR 0021 — Rebrand para Lume (nome, applicationId, ícone e splash)
 
 - **Status:** em andamento (implementado na branch `chore/rebrand-lume`; renames do GitHub e do
-  slug do Sentry feitos; nome de exibição no Sentry e reinstalação no A32 `verificar`)
+  projeto no Sentry feitos; reinstalação no A32 `verificar`)
 - **Registrado em:** 23/12/2026
 - **Evidências:** [app/build.gradle.kts](../../app/build.gradle.kts),
   [strings.xml](../../app/src/main/res/values/strings.xml),
@@ -11,13 +11,13 @@
   [MainActivity.kt](../../app/src/main/java/com/tiago/androidassistant/MainActivity.kt),
   [ícone e splash no design](../design/README.md#ícone-e-splash-do-lume),
   prints em [`docs/design/lume-v2/previews/rebrand-lume/`](../design/lume-v2/previews/rebrand-lume/),
-  [issue #29](https://github.com/tiheat/android-assistant/issues/29) (publicação na Play Store)
+  [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29) (publicação na Play Store)
 
 ## Contexto
 
 O app se chamava "Assistente" (projeto "Android Assistant"), mas a direção visual já é o Lume
 ([ADR 0009](0009-design-lume-v2.md)): a carinha, a cor única, o painel. Antes de publicar na Play
-Store ([issue #29](https://github.com/tiheat/android-assistant/issues/29)) é a hora de alinhar
+Store ([issue #29](https://github.com/tiheat/lume-android-assistant/issues/29)) é a hora de alinhar
 nome, identificador e ícone, porque o `applicationId` é **imutável depois de publicado**.
 
 ## Decisão
@@ -29,8 +29,8 @@ nome, identificador e ícone, porque o `applicationId` é **imutável depois de 
      (`settings_samsung_steps`, `settings_assistant_role_off`, `settings_preview_title`) e
      `rootProject.name`.
    - Projeto: **Lume - Android Assistant**. Repositório GitHub `tiheat/lume-android-assistant`;
-     Sentry: org `tiheat`, slug `lume-android-assistant`, nome "Lume - Android Assistant" (slug já
-     trocado; nome de exibição `verificar`).
+     Sentry: org `tiheat`, slug `lume-android-assistant`, nome "Lume - Android Assistant" (já
+     renomeados).
    - A wake word **"Hey Jarvis" não muda** ([ADR 0004](0004-wake-word.md)).
 2. **`applicationId` = `com.tiago.lume` (opção B).** O `namespace` e o package Kotlin continuam
    `com.tiago.androidassistant`: nenhum `.kt` ou diretório foi movido.
@@ -89,13 +89,14 @@ Já feitos pelo usuário em 23/12/2026, antes do merge:
   local já aponta para `https://github.com/tiheat/lume-android-assistant.git` e o redirect do nome
   antigo funciona (por isso os links históricos dos ADRs anteriores seguem válidos). O guard do
   `release.yml` e do [ADR 0019](0019-build-de-release.md) já usa o nome novo.
-- **Sentry, slug:** renomeado para `lume-android-assistant`. Evidência:
-  `sentry project view tiheat/lume-android-assistant` responde. O DSN e os secrets não mudam.
+- **Sentry:** slug `lume-android-assistant` e nome "Lume - Android Assistant". Evidência:
+  `sentry project view tiheat/lume-android-assistant` mostra os dois. O DSN e os secrets não
+  mudam (o DSN usa o ID do projeto, não o slug).
+- **Links:** os links para PRs e issues nos ADRs e docs passaram a usar
+  `github.com/tiheat/lume-android-assistant` (mesmos recursos; o nome antigo redireciona).
 
 Pendentes (`verificar`):
 
-1. **Sentry, nome de exibição:** ainda aparece como "android-assistant" na mesma consulta; ajustar
-   para "Lume - Android Assistant" (o slug já foi trocado).
-2. **A32:** reinstalar como `com.tiago.lume`, refazer permissões, configuração e assistente padrão
+1. **A32:** reinstalar como `com.tiago.lume`, refazer permissões, configuração e assistente padrão
    e desinstalar `com.tiago.androidassistant`. As validações de UI do PR rodaram no emulador (o
    A32 estava com a tela bloqueada por PIN, o que impede os testes de UI e os prints).

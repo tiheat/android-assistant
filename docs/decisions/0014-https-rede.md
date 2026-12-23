@@ -87,6 +87,6 @@ uma URL antiga tenha ficado salva.
 ## Links
 
 - [ADR 0003 — LLM via LiteLLM](0003-llm-litellm.md)
-- [PR #17 — HTTPS obrigatório em release e cleartext só em debug](https://github.com/tiheat/android-assistant/pull/17)
+- [PR #17 — HTTPS obrigatório em release e cleartext só em debug](https://github.com/tiheat/lume-android-assistant/pull/17)
 - [README — Decisões](../../README.md#decisões)
 - [Validação manual no aparelho](../validacao-manual-aparelho.md) (configurações e checklist com o LiteLLM real)

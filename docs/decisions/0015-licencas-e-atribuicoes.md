@@ -92,7 +92,7 @@ nos ADRs do `main` e dos PRs abertos.
   terceiros/modelos.
 - **Links do ADR:** referências a "ADR 0015" em `THIRD_PARTY_NOTICES.md` (e cópia no APK) apontam
   para a URL canônica do ADR no `main`
-  (`https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md`),
+  (`https://github.com/tiheat/lume-android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md`),
   não para o PR #18.
 - **Seção no README:** **Licenças e atribuições** aponta para `LICENSE` e `THIRD_PARTY_NOTICES.md`
   e para os assets em `app/src/main/assets/licenses/` (`licenses/INDEX.md`), declara o código
@@ -183,5 +183,5 @@ nos ADRs do `main` e dos PRs abertos.
 - [ADR 0004 — Wake word: openWakeWord hey_jarvis](0004-wake-word.md)
 - [ADR 0012 — Modelos e binários fora do git](0012-modelos-e-binarios.md)
 - [ADR 0010 — Design System: guardrails](0010-design-system-guardrails.md)
-- [PR #18 — docs(licenças): avisos de terceiros, atribuição e pendências](https://github.com/tiheat/android-assistant/pull/18)
-- [PR #24 — docs(licenças): licencia código próprio em Apache-2.0](https://github.com/tiheat/android-assistant/pull/24)
+- [PR #18 — docs(licenças): avisos de terceiros, atribuição e pendências](https://github.com/tiheat/lume-android-assistant/pull/18)
+- [PR #24 — docs(licenças): licencia código próprio em Apache-2.0](https://github.com/tiheat/lume-android-assistant/pull/24)

@@ -102,7 +102,7 @@ no **tema Creme** (o launcher não conhece o tema escolhido no app).
 | Monocromático (Android 13+) | `res/drawable/ic_launcher_monochrome.xml` | carinha com olhos e sorriso vazados + anel a 60% |
 | Adaptativo | `res/mipmap-anydpi-v26/ic_launcher.xml` | `background` + `foreground` + `monochrome` |
 | Notificação | `res/drawable/ic_stat_assistant.xml` | branco com alpha (carinha vazada) |
-| Splash | `res/drawable/ic_splash_lume.xml` (claro) e `res/drawable-night/ic_splash_lume.xml` (escuro: `#FFE5D8` → `#FFD0B8` → `#D97855`, traços `#26160E` a 70%) | fundo `#FBF3EA` / `#1B1411` (`lume_window_background`) |
+| Splash | claro: o próprio `res/drawable/ic_launcher_foreground.xml` (sem cópia); escuro: `res/drawable/ic_splash_lume_night.xml` (`#FFE5D8` → `#FFD0B8` → `#D97855`, traços `#26160E` a 70%). O ícone da splash não leva anel de máscara nem fundo próprio (sem `windowSplashScreenIconBackgroundColor`): a carinha e o anel desenhados ficam direto sobre o fundo da janela | fundo `#FBF3EA` / `#1B1411` (`lume_window_background`) |
 | Play Store 512 | [`brand/lume-playstore-512.png`](brand/lume-playstore-512.png) | fora do APK |
 
 - Splash: `androidx.core:core-splashscreen`; `Theme.Lume.Splash` só na `MainActivity`

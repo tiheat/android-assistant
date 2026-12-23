@@ -12,8 +12,8 @@
   (`DeviceLock`/`KeyguardDeviceLock` em [AssistantPorts.kt](../../app/src/main/java/com/tiago/androidassistant/core/AssistantPorts.kt)
   e [LumePorts.kt](../../app/src/main/java/com/tiago/androidassistant/core/LumePorts.kt)),
   [README — Assistente padrão do Android](../../README.md#assistente-padrão-do-android),
-  [PR #3](https://github.com/tiheat/android-assistant/pull/3),
-  [PR #15](https://github.com/tiheat/android-assistant/pull/15)
+  [PR #3](https://github.com/tiheat/lume-android-assistant/pull/3),
+  [PR #15](https://github.com/tiheat/lume-android-assistant/pull/15)
 
 ## Contexto
 
@@ -88,7 +88,7 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
   zera; resposta cancelada não entra no contexto) sustenta o contexto — com o aparelho
   bloqueado, só o contexto desde o bloqueio (ver abaixo). Validado no A32 em
   21:17–21:18 (nota de estado de 22/12/2026).
-- **Histórico com o aparelho bloqueado (privacidade, [PR #15](https://github.com/tiheat/android-assistant/pull/15)):** antes, as
+- **Histórico com o aparelho bloqueado (privacidade, [PR #15](https://github.com/tiheat/lume-android-assistant/pull/15)):** antes, as
   últimas 10 trocas iam ao LLM também nas interações sobre a tela bloqueada — qualquer pessoa
   diante do aparelho podia perguntar em voz alta "o que eu falei antes?" e ouvir a resposta. Agora
   o `AssistantController` consulta `DeviceLock` **a cada interação** (wake word, invocação do
@@ -147,5 +147,5 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
 ## Links
 
 - [README — Assistente padrão do Android](../../README.md#assistente-padrão-do-android)
-- [PR #3 — abre painel do assistente ao detectar wake word fora da tela](https://github.com/tiheat/android-assistant/pull/3)
+- [PR #3 — abre painel do assistente ao detectar wake word fora da tela](https://github.com/tiheat/lume-android-assistant/pull/3)
 - [README — Testes](../../README.md#testes)

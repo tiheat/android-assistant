@@ -8,7 +8,7 @@
 
     <style name="Theme.Lume.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/lume_window_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_lume</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_lume_night</item>
         <item name="postSplashScreenTheme">@style/Theme.Lume</item>
     </style>
 

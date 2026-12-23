@@ -1,7 +1,7 @@
 # ADR 0010 — Design System: tokens, guardrails e previews
 
 - **Status:** aprovada (guardrails mergeados no PR #7); implementação do DS e migração de todas as
-  telas mergeadas no [PR #23](https://github.com/tiheat/android-assistant/pull/23) (`b902890`), com
+  telas mergeadas no [PR #23](https://github.com/tiheat/lume-android-assistant/pull/23) (`b902890`), com
   a baseline legada **vazia**
 - **Registrado em:** 22/12/2026
 - **Evidências:** [AGENTS.md](../../AGENTS.md), [docs/design/README.md](../design/README.md),
@@ -10,7 +10,7 @@
   [config/design-system-baseline.txt](../../config/design-system-baseline.txt),
   [.github/pull_request_template.md](../../.github/pull_request_template.md),
   [.github/workflows/design-guardrails.yml](../../.github/workflows/design-guardrails.yml),
-  [PR #7](https://github.com/tiheat/android-assistant/pull/7)
+  [PR #7](https://github.com/tiheat/lume-android-assistant/pull/7)
 
 ## Contexto
 
@@ -79,5 +79,5 @@ resultado visual para revisão.
 
 - [AGENTS.md — Design System](../../AGENTS.md)
 - [docs/design/README.md](../design/README.md)
-- [PR #7 — guardrails de tokens, previews e documentação](https://github.com/tiheat/android-assistant/pull/7)
+- [PR #7 — guardrails de tokens, previews e documentação](https://github.com/tiheat/lume-android-assistant/pull/7)
 - [ADR 0009 — Design: direção Lume e Lume v2](0009-design-lume-v2.md)
