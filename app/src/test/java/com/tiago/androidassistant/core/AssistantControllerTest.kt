@@ -261,6 +261,7 @@ class AssistantControllerTest {
         var sessionEnds = 0
         val cues = FakeCues()
         val wakeLock = FakeWakeLock()
+        var surfaceShows = 0
 
         val controller = AssistantController(
             scope = scope.backgroundScope,
@@ -299,6 +300,7 @@ class AssistantControllerTest {
             cues = cues,
             wakeLock = wakeLock,
             config = config,
+            surface = { surfaceShows++ },
         )
 
         fun start() = controller.start(onSessionEnd = { sessionEnds++ })
@@ -1270,6 +1272,63 @@ class AssistantControllerTest {
         advanceTimeBy(AssistantConfig().wakeLockRefreshMs * 2)
         runCurrent()
         assertEquals("parou de renovar", afterStop, h.wakeLock.acquires)
+    }
+
+    // ------------------------------------------------------------ painel da wake word
+
+    @Test
+    fun `wake word abre o painel uma vez por interacao`() = runTest {
+        val h = Harness(this)
+        h.synth.autoFinish = true
+        h.start()
+        runCurrent()
+        assertEquals(0, h.surfaceShows)
+        h.speakCommand()
+        runCurrent()
+        assertEquals(1, h.surfaceShows)
+        backToListening(h)
+        h.speakCommand()
+        runCurrent()
+        assertEquals(2, h.surfaceShows)
+    }
+
+    @Test
+    fun `invocacao do sistema e texto nao abrem o painel da wake word`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.synth.autoFinish = true
+        h.start()
+        runCurrent()
+        h.invoke() // o sistema já abriu a superfície dele
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        backToListening(h)
+        h.controller.submitText("oi")
+        runCurrent()
+        backToListening(h)
+        assertEquals(0, h.surfaceShows)
+    }
+
+    @Test
+    fun `falha ao abrir o painel nao derruba a interacao`() = runTest {
+        val h = Harness(this)
+        val c = AssistantController(
+            scope = backgroundScope,
+            engineLoader = object : VoiceEngineLoader {
+                override suspend fun ensureModels(onProgress: (Float?) -> Unit) = Unit
+                override suspend fun loadWake(): WakeWordDetector = h.wake
+                override suspend fun loadVad() = VoiceActivityDetector(h.vadEngine)
+                override suspend fun loadRecognizer(): SpeechRecognizer = h.recognizer
+            },
+            microphone = h.mic, chatClient = h.chat, synthesizer = h.synth, settings = { h.settings },
+            surface = { throw IllegalStateException("sem janela") },
+        )
+        c.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Speaking, c.state.value)
     }
 
     private companion object {

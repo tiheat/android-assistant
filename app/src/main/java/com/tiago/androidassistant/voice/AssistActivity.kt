@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,6 +50,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.tiago.androidassistant.MainActivity
 import com.tiago.androidassistant.R
 import com.tiago.androidassistant.audio.AudioCapture
+import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.isSessionActive
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.ui.assistant.AssistantUiState
@@ -56,12 +58,15 @@ import com.tiago.androidassistant.ui.assistant.AssistantViewModel
 import com.tiago.androidassistant.ui.assistant.MessageBubble
 import com.tiago.androidassistant.ui.assistant.StatusPanel
 import com.tiago.androidassistant.ui.theme.AndroidAssistantTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
  * Superfície da invocação do assistente (botão/gesto do sistema, atalho da tela de
- * bloqueio). Painel inferior translúcido que aparece também sobre a tela de bloqueio e
- * acende a tela; ao abrir já captura o comando (sem "Hey Jarvis").
+ * bloqueio) e das interações da wake word com o app fora da tela. Painel inferior
+ * translúcido que aparece também sobre a tela de bloqueio e acende a tela. Invocado pelo
+ * sistema, já captura o comando (sem "Hey Jarvis"); aberto pela wake word
+ * ([SOURCE_WAKE]), só acompanha a interação que o "Hey Jarvis" iniciou.
  *
  * - Microfone: a sessão da invocação termina sozinha depois de uma interação; fechar o
  *   painel (voltar, Fechar, Home) também a encerra. A escuta contínua ligada pelo usuário
@@ -74,6 +79,9 @@ class AssistActivity : ComponentActivity() {
     private val viewModel: AssistantViewModel by viewModels { AssistantViewModel.Factory }
     private lateinit var permissions: ActivityResultLauncher<Array<String>>
     private var openingApp = false
+
+    /** O painel chegou a aparecer com a tela ligada (o usuário viu). */
+    private var seenByUser = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,27 +105,69 @@ class AssistActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                // Tela acesa só enquanto há sessão (ouvindo/pensando/falando); depois o
-                // timeout normal da tela volta a valer.
-                viewModel.uiState.collect { keepScreenOn(it.status.isSessionActive) }
+                // Tela acesa só durante uma interação (e o preparo de uma invocação). Com a
+                // escuta sempre ligada a sessão nunca acaba: isSessionActive manteria a tela
+                // acesa para sempre.
+                viewModel.uiState.collect { keepScreenOn(it.status.isTurnActive || it.status is AssistantState.Preparing) }
             }
         }
-        if (savedInstanceState == null) invoke()
+        if (savedInstanceState == null) handle(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        invoke() // nova invocação com o painel aberto
+        handle(intent) // nova invocação/wake com o painel aberto
+    }
+
+    private fun handle(intent: Intent) {
+        WakePanelNotification.cancel(this)
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        val power = getSystemService(PowerManager::class.java)
+        Log.i(
+            "AssistantVoice",
+            "Painel: origem=${intent.getStringExtra(EXTRA_SOURCE)} tela ligada=${power?.isInteractive} " +
+                "bloqueado=${keyguard?.isKeyguardLocked}",
+        )
+        if (intent.getStringExtra(EXTRA_SOURCE) == SOURCE_WAKE) viewModel.attachToWakeTurn() else invoke()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.onStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val interactive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        if (interactive) seenByUser = true
+        Log.i("AssistantVoice", "Painel visível (resumed, tela ligada=$interactive)")
+        ScreenWaker.release() // ON_AFTER_RELEASE: a tela segue no timeout normal
     }
 
     override fun onStop() {
         super.onStop()
+        AppVisibility.onStop()
         if (isChangingConfigurations || openingApp) return
-        // Saiu do painel (voltar/Home/outro app): solta a sessão da invocação. Tela apagada
-        // pelo usuário não conta — a resposta em curso termina e a sessão se encerra sozinha.
+        // Saiu do painel (voltar/Home/outro app): solta a sessão da invocação.
         val interactive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
-        if (interactive) close()
+        if (interactive) {
+            close()
+            return
+        }
+        // Aberto com a tela apagada (wake word com o aparelho bloqueado): o sistema cria,
+        // para e só depois retoma a atividade quando a tela acende. Esse stop não é o
+        // usuário apagando a tela; fechar aqui sumia com o painel logo depois de aparecer.
+        if (!seenByUser) {
+            Log.i("AssistantVoice", "Painel parado antes de aparecer (tela apagada): mantém")
+            return
+        }
+        // O usuário apagou a tela: a resposta em curso termina; depois o painel sai, para não
+        // reaparecer sobre a tela de bloqueio quando ele ligar a tela de novo.
+        lifecycleScope.launch {
+            viewModel.turnActive.first { !it }
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) close()
+        }
     }
 
     private fun invoke() {
@@ -184,6 +234,9 @@ class AssistActivity : ComponentActivity() {
         const val SOURCE_SYSTEM = "system"
         const val SOURCE_KEYGUARD = "keyguard"
 
+        /** Aberto pela detecção de "Hey Jarvis" (a interação já começou no controlador). */
+        const val SOURCE_WAKE = "wake"
+
         fun intent(context: Context, source: String): Intent =
             Intent(context, AssistActivity::class.java).putExtra(EXTRA_SOURCE, source)
     }
@@ -240,8 +293,8 @@ private fun AssistPanel(
                         ui.status.isTurnActive -> Button(onClick = onCancel, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.assistant_cancel))
                         }
-                        // Sem sessão (ou depois de erro): nova invocação.
-                        !ui.status.isSessionActive -> Button(onClick = onTalkAgain, modifier = Modifier.weight(1f)) {
+                        // Fora de uma interação (sem sessão, erro ou escuta contínua): nova invocação.
+                        ui.status !is AssistantState.Preparing -> Button(onClick = onTalkAgain, modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.assist_talk_again))
                         }
                         else -> Unit

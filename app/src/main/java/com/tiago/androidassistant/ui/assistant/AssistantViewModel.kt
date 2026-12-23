@@ -10,6 +10,7 @@ import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.data.ListeningPreference
 import com.tiago.androidassistant.service.AssistantService
@@ -80,6 +81,12 @@ class AssistantViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState())
 
+    /**
+     * Turno em curso, direto do controlador. O [uiState] começa em [AssistantUiState] padrão
+     * (fora de turno) até o primeiro collect: não serve para decidir se a resposta já acabou.
+     */
+    val turnActive: Flow<Boolean> = controller.state.map { it.isTurnActive }
+
     private val _invocationStart = MutableStateFlow<Long?>(null)
 
     /**
@@ -92,6 +99,14 @@ class AssistantViewModel(
     fun invokeAssistant() {
         _invocationStart.value = controller.messages.value.lastOrNull()?.id ?: 0L
         local.value = LocalUi(startError = service.invoke())
+    }
+
+    /**
+     * Painel aberto pela wake word: a interação já está em curso no controlador; só marca a
+     * partir de onde mostrar a conversa (não invoca de novo).
+     */
+    fun attachToWakeTurn() {
+        _invocationStart.value = controller.messages.value.lastOrNull()?.id ?: 0L
     }
 
     /** A superfície de assistência fechou: solta a sessão se era só da invocação. */

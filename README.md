@@ -115,6 +115,24 @@ continua sendo a do próprio app (openWakeWord), com a escuta ligada.
   microfone, motores, wake lock e serviço são soltos. Com a escuta contínua ligada, a invocação
   só antecipa a próxima interação e a escuta continua depois. Invocar durante uma resposta
   interrompe e escuta de novo.
+- **"Hey Jarvis" com o app fora da tela** (outra tela, home, tela bloqueada ou apagada): a
+  detecção abre o mesmo painel via `VoiceInteractionService.showSession()` (o sistema mantém o
+  serviço do assistente vinculado com permissão de abrir atividades em segundo plano). O painel
+  só acompanha a interação já iniciada, sem invocar de novo. Com a tela principal visível, nada
+  abre por cima. Sem o papel de assistente, cai numa notificação com full-screen intent: abre
+  o painel com a tela bloqueada ou apagada e vira heads-up com o aparelho em uso (no Android
+  14+ o full-screen intent pode estar negado e fica só o heads-up). A tela fica acesa só durante
+  a interação; com a tela apagada, o painel sai ao fim da resposta para não reaparecer sobre o
+  bloqueio. Teste: `WakeSurfaceDeviceTest` (`-e wakeSurface true`, emulador).
+- **Serviço de voz desvinculado**: depois de uma parada forçada (Forçar parada, `am instrument`,
+  algumas atualizações) o sistema mantém o app como assistente, mas não religa o serviço de voz
+  (`dumpsys voiceinteraction`: `mBound=true mService=null`); sem ele nem a sessão nem o botão de
+  assistente abrem. O app se recupera sozinho: na wake word (e 5 s depois de abrir o app ou a
+  escuta subir) alterna o estado declarado do próprio componente do serviço entre DEFAULT e
+  ENABLED (continua habilitado), o que faz o sistema religar o serviço; a sessão abre em ~1 s.
+  Sem o papel de assistente, com o aparelho em uso, o painel só abre direto se o usuário der
+  "Aparecer sobre outros apps" (até o Android 14); senão fica a notificação (tocar abre).
+  Teste: `VoiceServiceRebindDeviceTest` (`-e wakeSurface true`, emulador).
 - **Fechar** (voltar, Fechar, Home, toque fora) encerra a sessão da invocação; apagar a tela
   pelo botão de energia não corta a resposta em curso. A tela fica acesa só enquanto há sessão.
 - **Tela bloqueada**: a resposta é falada e mostrada no painel, que só exibe a troca desta
