@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.audio
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tiago.androidassistant.audio.tts.AndroidPcmPlayer
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /** AudioTrack real: tocar espera o áudio sair; stop() corta na hora. */
+@Full
 @RunWith(AndroidJUnit4::class)
 class PcmPlayerDeviceTest {
 

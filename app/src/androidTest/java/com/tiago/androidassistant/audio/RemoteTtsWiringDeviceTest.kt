@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.audio
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tiago.androidassistant.AppContainer
@@ -13,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Ligação real no AppContainer: o assistente fala pelo RemoteTtsSynthesizer e a amostra mapeia erros. */
+@Full
 @RunWith(AndroidJUnit4::class)
 class RemoteTtsWiringDeviceTest {
     private val container get() = AppContainer.get(InstrumentationRegistry.getInstrumentation().targetContext)

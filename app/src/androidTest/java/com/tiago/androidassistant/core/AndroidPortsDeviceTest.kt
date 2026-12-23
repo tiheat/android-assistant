@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.core
 
+import com.tiago.androidassistant.e2e.Full
 import android.content.Intent
 import android.media.AudioManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +17,7 @@ import org.junit.runner.RunWith
  * Conferir o som: `adb shell dumpsys audio | grep -i "new player"` mostra o AudioTrack do
  * ToneGenerator; o wake lock aparece em `adb shell dumpsys power` como AndroidAssistant:listening.
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class AndroidPortsDeviceTest {
 

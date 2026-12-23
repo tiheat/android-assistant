@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.audio
 
+import com.tiago.androidassistant.e2e.Full
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
@@ -22,6 +23,7 @@ import org.junit.runner.RunWith
  * sintetizado e frases pt-BR, mais o custo de CPU em escuta contínua. Também prova que o ORT
  * Java convive com o sherpa-onnx (ORT estático) no mesmo processo. `adb logcat -s SttDevice`.
  */
+@Full
 @RunWith(AndroidJUnit4::class)
 class OpenWakeWordDeviceTest {
 

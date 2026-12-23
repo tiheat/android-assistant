@@ -1,0 +1,23 @@
+{
+  "_doc": "Tetos (não médias) das métricas e2e por perfil; ms ou KB. Ver docs/e2e-roteiro-device.md (seção Métricas) e E2eMetrics.kt. Ajuste com dados do CI/A32 no PR que mudar o desempenho, nunca para esconder regressão.",
+  "emulator": {
+    "listening_ready_ms": 60000,
+    "capture_ms": 20000,
+    "transcribe_ms": 20000,
+    "think_to_speech_ms": 5000,
+    "speech_to_listening_ms": 8000,
+    "turn_total_ms": 60000,
+    "pss_after_turn_kb": 900000,
+    "pss_listening_kb": 600000
+  },
+  "device": {
+    "listening_ready_ms": 20000,
+    "capture_ms": 15000,
+    "transcribe_ms": 8000,
+    "think_to_speech_ms": 3000,
+    "speech_to_listening_ms": 5000,
+    "turn_total_ms": 30000,
+    "pss_after_turn_kb": 700000,
+    "pss_listening_kb": 450000
+  }
+}

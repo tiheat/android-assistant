@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.ui
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Cartão *Transcrição da fala* no padrão Lume: troca de motor, aviso de privacidade e ações. */
+@Full
 @RunWith(AndroidJUnit4::class)
 class TranscriptionCardDeviceTest {
 

@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.service
 
+import com.tiago.androidassistant.e2e.DeviceOnly
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tiago.androidassistant.AppContainer
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith
  * Ligar só grava a preferência (a restauração vem por `install -r` → MY_PACKAGE_REPLACED,
  * boot ou reinício sticky); desligar também para o serviço.
  */
+@DeviceOnly
 @RunWith(AndroidJUnit4::class)
 class AlwaysListeningControlDeviceTest {
 
@@ -38,6 +40,19 @@ class AlwaysListeningControlDeviceTest {
         if (!enabled) AssistantService.stop(targetContext)
         assertEquals(enabled, repo.isAlwaysListening())
         log("sempre ouvindo = $enabled")
+    }
+
+    /**
+     * Informa o valor atual (`-e readAlwaysListening true`) como status da instrumentação
+     * (`am instrument -r` → `INSTRUMENTATION_STATUS: alwaysListening=…`): o
+     * `.github/scripts/e2e-lifecycle.sh` guarda e restaura o modo do usuário no fim.
+     */
+    @Test
+    fun informarModoSempreOuvindo() = runBlocking {
+        assumeTrue("só com -e readAlwaysListening true", args.getString("readAlwaysListening") == "true")
+        val value = AppContainer.get(targetContext).settingsRepository.isAlwaysListening()
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("alwaysListening", value.toString()) })
+        log("sempre ouvindo atual = $value")
     }
 
     /** Configurações do LLM do usuário continuam lá (sem imprimir valores). */

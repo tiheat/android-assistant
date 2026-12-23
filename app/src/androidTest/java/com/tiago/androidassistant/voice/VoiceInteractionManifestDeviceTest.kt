@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.voice
 
+import com.tiago.androidassistant.e2e.Smoke
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
@@ -25,6 +26,7 @@ import org.xmlpull.v1.XmlPullParser
  * Só no Android 12+: até o 11 os componentes ficam desligados (ver
  * [VoiceAssistantEligibilityDeviceTest]).
  */
+@Smoke
 @RunWith(AndroidJUnit4::class)
 class VoiceInteractionManifestDeviceTest {
 

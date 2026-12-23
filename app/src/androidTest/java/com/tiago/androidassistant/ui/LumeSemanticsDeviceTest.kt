@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.ui
 
+import com.tiago.androidassistant.e2e.Full
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -32,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Semântica/acessibilidade do Lume v2 (P2-10): região viva do estado, scrim e folha do painel. */
+@Full
 @RunWith(AndroidJUnit4::class)
 class LumeSemanticsDeviceTest {
 
