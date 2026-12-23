@@ -10,6 +10,11 @@ import com.tiago.androidassistant.audio.vad.VadSegment
 import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
 import com.tiago.androidassistant.audio.wake.KwsModelCatalog
 import com.tiago.androidassistant.audio.wake.KwsModelStore
+import com.tiago.androidassistant.audio.wake.OwwModelCatalog
+import com.tiago.androidassistant.audio.wake.OwwModelStore
+import com.tiago.androidassistant.audio.stt.DownloadBody
+import java.io.ByteArrayInputStream
+import java.security.MessageDigest
 import com.tiago.androidassistant.audio.wake.WakeWordDetection
 import com.tiago.androidassistant.audio.wake.WakeWordDetector
 import kotlinx.coroutines.CancellationException
@@ -138,5 +143,44 @@ class SherpaVoiceEngineLoaderTest {
         } catch (_: CancellationException) {
         }
         assertTrue("Whisper vazou", recognizer.closed)
+    }
+
+    @Test
+    fun `openWakeWord baixa so os modelos dele e o KWS fica de fora`() = runBlocking {
+        val dir = tmp.newFolder("oww")
+        val payload = ByteArray(3) { 7 }
+        val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        fun real(path: String) = ModelFile(path, "http://x/$path", 3, sha)
+        val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
+        val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
+        val oww = OwwModelCatalog(real("o/mel"), real("o/emb"), real("o/jarvis"))
+        stt.all.forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(3)) }
+        val requested = mutableListOf<String>()
+        val http = ModelHttpClient { url ->
+            requested += url
+            DownloadBody(ByteArrayInputStream(payload), payload.size.toLong())
+        }
+        val owwWake = ClosableWake()
+        val l = SherpaVoiceEngineLoader(
+            sttModels = ModelStore(dir, http, stt),
+            kwsModels = KwsModelStore(dir, http, kws),
+            keywordsFile = { File(dir, "keywords.txt") },
+            owwModels = OwwModelStore(dir, http, oww, Dispatchers.Unconfined),
+            kwsBytes = kws.totalBytes,
+            owwBytes = oww.totalBytes,
+            sttBytes = stt.totalBytes,
+            wakeFactory = { fail("KWS não deveria carregar"); wake },
+            owwFactory = { files, _ ->
+                assertTrue(files.wakeWord.path.endsWith("o/jarvis"))
+                owwWake
+            },
+            vadFactory = { VoiceActivityDetector(vad) },
+            recognizerFactory = { recognizer },
+        )
+        val progress = mutableListOf<Float?>()
+        l.ensureModels { progress += it }
+        assertTrue("só os 3 do openWakeWord: $requested", requested.size == 3 && requested.all { "/o/" in it })
+        assertNull(progress.last())
+        assertSame(owwWake, l.loadWake())
     }
 }

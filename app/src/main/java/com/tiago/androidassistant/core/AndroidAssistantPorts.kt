@@ -20,6 +20,13 @@ import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
 import com.tiago.androidassistant.audio.stt.WhisperModelFiles
 import com.tiago.androidassistant.audio.wake.KwsModelCatalog
 import com.tiago.androidassistant.audio.wake.KwsModelFiles
+import com.tiago.androidassistant.audio.wake.OnnxOwwInference
+import com.tiago.androidassistant.audio.wake.OpenWakeWordDetector
+import com.tiago.androidassistant.audio.wake.OwwConfig
+import com.tiago.androidassistant.audio.wake.OwwModelCatalog
+import com.tiago.androidassistant.audio.wake.OwwModelFiles
+import com.tiago.androidassistant.audio.wake.OwwModelState
+import com.tiago.androidassistant.audio.wake.OwwModelStore
 import com.tiago.androidassistant.audio.wake.KwsModelState
 import com.tiago.androidassistant.audio.wake.KwsModelStore
 import com.tiago.androidassistant.audio.wake.SherpaKwsWakeWordDetector
@@ -78,9 +85,19 @@ class AudioCaptureMicrophone(private val capture: AudioCapture) : Microphone {
 /** Falha ao baixar ou carregar os modelos on-device. */
 class ModelLoadException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/** Motor da wake word "Hey Jarvis". */
+enum class WakeEngine {
+    /** openWakeWord hey_jarvis (ONNX; padrão do app: reconhece a voz real do usuário). */
+    OPEN_WAKE_WORD,
+
+    /** KWS open-vocabulary do sherpa-onnx (gigaspeech 3.3M); alternativa, só dispara bem com TTS/inglês nativo. */
+    SHERPA_KWS,
+}
+
 /**
- * Modelos e motores sherpa-onnx por etapa ([VoiceEngineLoader]): baixa KWS (~6 MB) e
- * Whisper + Silero (~104 MB) com progresso conjunto; cria cada motor fora da main thread.
+ * Modelos e motores on-device por etapa ([VoiceEngineLoader]): baixa os modelos da wake word
+ * ([WakeEngine]: openWakeWord ~3,7 MB, padrão; ou KWS sherpa ~6 MB) e Whisper + Silero
+ * (~104 MB) com progresso conjunto; cria cada motor fora da main thread.
  *
  * A1 (vazamento): a criação nativa não é interrompível. O resultado fica fora do
  * withContext(NonCancellable): se o chamador foi cancelado, a volta para o dispatcher dele
@@ -91,12 +108,22 @@ class SherpaVoiceEngineLoader(
     private val sttModels: ModelStore,
     private val kwsModels: KwsModelStore,
     private val keywordsFile: () -> File,
+    private val owwModels: OwwModelStore? = null,
+    private val wakeEngine: WakeEngine = if (owwModels != null) WakeEngine.OPEN_WAKE_WORD else WakeEngine.SHERPA_KWS,
+    /** Lido a cada carga do detector (permite calibrar o limiar sem recompilar). */
+    private val owwConfig: () -> OwwConfig = { OwwConfig() },
+    /** Cada score do openWakeWord (diagnóstico). */
+    private val onWakeScore: ((Float) -> Unit)? = null,
     private val vadConfig: VadConfig = VadConfig(),
     private val kwsBytes: Long = KwsModelCatalog.DEFAULT.totalBytes,
+    private val owwBytes: Long = OwwModelCatalog.DEFAULT.totalBytes,
     private val sttBytes: Long = SttModelCatalog.DEFAULT.totalBytes,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Criação dos motores (bloqueante, nativo). Trocáveis nos testes JVM. */
     private val wakeFactory: (KwsModelFiles) -> WakeWordDetector = { SherpaKwsWakeWordDetector(it, keywordsFile()) },
+    private val owwFactory: (OwwModelFiles, OwwConfig) -> WakeWordDetector = { files, config ->
+        OpenWakeWordDetector(OnnxOwwInference(files, config.numThreads), config, onWakeScore)
+    },
     private val vadFactory: (File) -> VoiceActivityDetector = {
         VoiceActivityDetector(SherpaSileroVadEngine(it, vadConfig), vadConfig.windowSize)
     },
@@ -104,18 +131,54 @@ class SherpaVoiceEngineLoader(
     private val log: (String) -> Unit = {},
 ) : VoiceEngineLoader {
 
+    init {
+        require(wakeEngine != WakeEngine.OPEN_WAKE_WORD || owwModels != null) { "openWakeWord sem OwwModelStore" }
+    }
+
+    private val wakeBytes: Long get() = if (wakeEngine == WakeEngine.OPEN_WAKE_WORD) owwBytes else kwsBytes
+
+    /** Estado do download dos modelos da wake word escolhida: (baixando?, bytes prontos). */
+    private fun wakeProgress(): Flow<Pair<Boolean, Long>> = when (wakeEngine) {
+        WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).state.map {
+            when (it) {
+                is OwwModelState.Downloading -> true to it.downloadedBytes
+                is OwwModelState.Ready -> false to owwBytes
+                else -> false to 0L
+            }
+        }
+        WakeEngine.SHERPA_KWS -> kwsModels.state.map {
+            when (it) {
+                is KwsModelState.Downloading -> true to it.downloadedBytes
+                is KwsModelState.Ready -> false to kwsBytes
+                else -> false to 0L
+            }
+        }
+    }
+
+    private fun wakeReady(): Boolean = when (wakeEngine) {
+        WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).refresh() is OwwModelState.Ready
+        WakeEngine.SHERPA_KWS -> kwsModels.refresh() is KwsModelState.Ready
+    }
+
+    private suspend fun ensureWakeModels() {
+        when (wakeEngine) {
+            WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).ensureReady()
+            WakeEngine.SHERPA_KWS -> kwsModels.ensureReady()
+        }
+    }
+
     override suspend fun ensureModels(onProgress: (Float?) -> Unit) {
         // O progresso mede só o que falta: conjuntos já no disco não contam.
-        val alreadyPresent = (if (kwsModels.refresh() is KwsModelState.Ready) kwsBytes else 0L) +
+        val alreadyPresent = (if (wakeReady()) wakeBytes else 0L) +
             (if (sttModels.refresh() is ModelState.Ready) sttBytes else 0L)
         coroutineScope {
             val progress = launch {
-                combine(kwsModels.state, sttModels.state) { k, s -> downloadProgress(k, s, alreadyPresent) }.collect { p ->
+                combine(wakeProgress(), sttModels.state) { w, s -> downloadProgress(w, s, alreadyPresent) }.collect { p ->
                     if (p != null) onProgress(p)
                 }
             }
             try {
-                kwsModels.ensureReady()
+                ensureWakeModels()
                 sttModels.ensureReady()
             } catch (e: CancellationException) {
                 throw e
@@ -128,9 +191,17 @@ class SherpaVoiceEngineLoader(
         onProgress(null)
     }
 
-    override suspend fun loadWake(): WakeWordDetector {
-        val files = models { kwsModels.ensureReady() }
-        return create("palavra de ativação") { wakeFactory(files) }
+    override suspend fun loadWake(): WakeWordDetector = when (wakeEngine) {
+        WakeEngine.OPEN_WAKE_WORD -> {
+            val files = models { checkNotNull(owwModels).ensureReady() }
+            val config = owwConfig()
+            log("openWakeWord: limiar ${config.threshold}")
+            create("palavra de ativação (openWakeWord)") { owwFactory(files, config) }
+        }
+        WakeEngine.SHERPA_KWS -> {
+            val files = models { kwsModels.ensureReady() }
+            create("palavra de ativação (KWS)") { wakeFactory(files) }
+        }
     }
 
     override suspend fun loadVad(): VoiceActivityDetector {
@@ -172,20 +243,16 @@ class SherpaVoiceEngineLoader(
     }
 
     /** Fração baixada do que faltava, ou `null` se nada está baixando agora. */
-    private fun downloadProgress(kws: KwsModelState, stt: ModelState, alreadyPresent: Long): Float? {
-        if (kws !is KwsModelState.Downloading && stt !is ModelState.Downloading) return null
-        val kwsDone = when (kws) {
-            is KwsModelState.Downloading -> kws.downloadedBytes
-            is KwsModelState.Ready -> kwsBytes
-            else -> 0L
-        }
+    private fun downloadProgress(wake: Pair<Boolean, Long>, stt: ModelState, alreadyPresent: Long): Float? {
+        val (wakeDownloading, wakeDone) = wake
+        if (!wakeDownloading && stt !is ModelState.Downloading) return null
         val sttDone = when (stt) {
             is ModelState.Downloading -> stt.downloadedBytes
             is ModelState.Ready -> sttBytes
             else -> 0L
         }
-        val toDownload = kwsBytes + sttBytes - alreadyPresent
-        val done = kwsDone + sttDone - alreadyPresent
+        val toDownload = wakeBytes + sttBytes - alreadyPresent
+        val done = wakeDone + sttDone - alreadyPresent
         return if (toDownload <= 0) 0f else (done.toFloat() / toDownload).coerceIn(0f, 1f)
     }
 }
