@@ -32,11 +32,27 @@ pull_request).
   README: ~3–6 min com cache frio, ~2–4 min com cache.
 - **`design-guardrails.yml`:** mesmos gatilhos; roda `mise run design-check` (guardrail do Design
   System, ver [ADR 0010](0010-design-system-guardrails.md)).
-- **`android-instrumented.yml`:** apenas manual (`workflow_dispatch`), separado do CI principal
-  para não deixá-lo lento/instável. Sobe emulador API 35 (`google_apis`, `x86_64`, perfil
-  `pixel_6`) com KVM e roda `./gradlew connectedDebugAndroidTest`, ou só uma classe com o input
-  `test_class`. Os testes de device baixam os modelos de voz (~110 MB) em runtime; o run depende
-  de rede e é mais demorado.
+- **`android-instrumented.yml`:** roda em **`pull_request` para `main`** e **`push` na `main`**
+  (filtro `paths`: `app/**`, `gradle/**`, workflow/scripts, `mise.toml` e build raiz), **semanalmente**
+  (segunda, 06:23 UTC) e manualmente (**`workflow_dispatch`**), com input `test_class` (validado
+  por regex) e input `wake_surface` (padrão `true`); concorrência só cancela PR. Sobe emulador
+  API 35 (`google_apis`, `x86_64`, perfil `pixel_6`) com KVM, cache do AVD (`~/.android/avd`) e
+  cache dos modelos de voz (~114 MB: Whisper/VAD, openWakeWord e KWS em
+  `app/build/device-models`, baixados por `mise run device-models` com tamanho + SHA-256). O
+  script `.github/scripts/run-instrumented.sh` instala o APK debug, semeia `filesDir/models` via
+  `adb shell run-as` (verifica tamanhos e falha explicitamente se não aplicar) e roda
+  `connectedDebugAndroidTest` com `-Pandroid.experimental.testOptions.uninstallIncompatibleApks=true`
+  para preservar os dados no reinstall; o runner `DeviceModelsAndroidJUnitRunner` confere o seed
+  antes dos testes. Passa `-Pandroid.testInstrumentationRunnerArguments.wakeSurface=true` quando
+  `wake_surface` está ligado e, ao final, `.github/scripts/check-instrumented-results.py` lê os
+  XMLs e falha se uma classe inteira foi pulada; exige as quatro classes críticas quando não há
+  `test_class` (ou a classe escolhida quando há). Só `AlwaysListeningControlDeviceTest` (manual,
+  com argumentos próprios) é liberada como pulada. Os testes de device ainda dependem de rede
+  para o que não estiver em cache e o run é mais demorado; o A32 segue como alvo de validação
+  real. Primeiro run do workflow (PR #22, run 51221949430) verde: seed OK com 11 arquivos,
+  34 testes executados, 3 pulados permitidos e 0 falhas; para o suite completo no emulador,
+  `WakeFollowUpDeviceTest` restaura o controlador do `AppContainer` e `AndroidPortsDeviceTest`
+  abre `MainActivity` para o foco de áudio no Android 15+.
 - **Fluxo de PR adotado:** trabalho em branch temática a partir da `main` atual → commits focados
   com o e-mail pessoal → PR para `main` (histórico PRs #1–#17) com descrição de resumo, validação
   e observações. PR de tela inclui prints das previews do Compose e checklist do Design System
@@ -85,8 +101,10 @@ pull_request).
 
 - **Sem secrets:** simplifica o CI e evita exposição; os modelos/openWakeWord são baixados de URLs
   públicas com SHA-256 e cacheados.
-- **Instrumentados fora do CI principal:** mantém o check rápido/estável; a validação em
-  emulador/device é manual sob demanda (e o A32 segue sendo o alvo de validação real).
+- **Instrumentados no CI:** rodam em PR/push da `main` (com filtro de `paths`), semanalmente e
+  sob demanda, com cache de AVD e dos modelos (~114 MB) para reduzir o custo; a suíte completa
+  continua mais demorada e dependente de rede para o que não estiver em cache, e a validação no
+  A32 segue sendo a real.
 - **`push` na `main`:** garante validação pós-merge, com o custo de um run adicional na `main`.
 
 ## Links

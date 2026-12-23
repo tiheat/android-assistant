@@ -337,11 +337,29 @@ Não precisa de secrets. Os workflows ficam em `.github/workflows/`:
   run (cache frio) e ~2–4 min com cache.
 - **`design-guardrails.yml`** — mesmos gatilhos do CI principal: **pull_request** para `main`,
   **push** só na `main` e `workflow_dispatch`; roda `mise run design-check`.
-- **`android-instrumented.yml`** — só manual (`workflow_dispatch`), separado do CI principal
-  para não deixá-lo lento ou instável. Sobe um emulador API 35 (`google_apis`, `x86_64`, perfil
-  `pixel_6`) com KVM e roda `./gradlew connectedDebugAndroidTest`, ou só uma classe com o input
-  `test_class`. Os testes de device baixam os modelos de voz (~110 MB) em runtime, então o run
-  depende de rede e é mais demorado.
+- **`android-instrumented.yml`** — roda em **pull_request** para `main` e **push** na `main`
+  (com filtro `paths` para `app/**`, `gradle/**`, workflow/scripts, `mise.toml` e build raiz),
+  **semanalmente** (segunda, 06:23 UTC) e manualmente (`workflow_dispatch`); a concorrência só
+  cancela runs de PR. Sobe um emulador API 35 (`google_apis`, `x86_64`, perfil `pixel_6`) com KVM,
+  com cache do AVD (`~/.android/avd`) e dos modelos de voz (~114 MB: Whisper/VAD, openWakeWord e
+  KWS em `app/build/device-models`, baixados por `mise run device-models`). O script
+  `.github/scripts/run-instrumented.sh` (chamado em uma linha pelo runner) instala o APK debug,
+  semeia os modelos em `filesDir/models` via `adb shell run-as` (confere os tamanhos e falha
+  explicitamente se o seed não aplicar), usa
+  `-Pandroid.experimental.testOptions.uninstallIncompatibleApks=true` para o reinstall do
+  connected test preservar os dados e roda `connectedDebugAndroidTest`; o runner
+  `DeviceModelsAndroidJUnitRunner` confere o seed (STT/VAD + openWakeWord + KWS) antes dos testes.
+  O input `wake_surface` (padrão `true`) repassa
+  `-Pandroid.testInstrumentationRunnerArguments.wakeSurface=true`; o input `test_class` (validado
+  por regex) filtra classes. Depois do Gradle, `.github/scripts/check-instrumented-results.py` lê
+  os XMLs e **falha se uma classe inteira tiver sido pulada** (não só em “0 failures”); com
+  `wake_surface` ligado e sem `test_class`, exige as quatro classes críticas
+  (`WakeSurfaceDeviceTest`, `VoiceServiceRebindDeviceTest`, `WakeFollowUpDeviceTest`,
+  `WakeMicPolicyDeviceTest`); com `test_class`, exige a classe escolhida. A única classe manual
+  liberada explicitamente é `AlwaysListeningControlDeviceTest`, que só roda com argumentos
+  próprios. Ainda depende de rede para o que não estiver em cache e é mais demorado. Primeiro
+  run no PR #22 (run 51221949430) verde: seed OK com 11 arquivos, 34 testes executados, 3 pulados
+  permitidos e 0 falhas.
 
 Validação local do YAML e como disparar:
 
@@ -350,6 +368,7 @@ actionlint .github/workflows/*.yml
 # Depois de publicar o workflow (na main ou abrindo PR de uma branch para main):
 gh workflow run ci.yml
 gh workflow run android-instrumented.yml \
+  -f wake_surface=true \
   -f test_class=com.tiago.androidassistant.voice.VoiceInteractionManifestDeviceTest
 gh run watch
 ```
@@ -366,7 +385,8 @@ mise run test         # testes JVM
 mise run lint         # Android lint
 mise run check        # testDebugUnitTest + assembleDebug + lintDebug (antes de commitar)
 mise run install      # instala no device (ANDROID_SERIAL=<serial> escolhe o device)
-mise run device-test  # testes instrumentados sem desinstalar o app (mantém os modelos)
+mise run device-test  # testes instrumentados sem desinstalar o app (mantém os ~110 MB de modelos)
+mise run device-models  # baixa os modelos de voz (~114 MB, inclui KWS) para os testes instrumentados (cache do CI)
 mise run wake-diag-pull  # puxa files/diag (WAVs de diagnóstico) do app debug
 mise run wake-score      # picos de score do openWakeWord nos WAVs puxados (WAV=… escolhe)
 TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run device-test

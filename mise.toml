@@ -38,6 +38,42 @@ for spec in \
 done
 """
 
+[tasks.device-models]
+description = "Baixa os modelos de voz (~114 MB: Whisper, VAD, openWakeWord e KWS) em app/build/device-models (tamanho + SHA-256 conferidos) para os testes instrumentados; o CI cacheia esse diretório"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+d=app/build/device-models
+mkdir -p "$d"
+stt=https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/65176e2deb88badc814a94058666cadccc29b61c
+oww=https://github.com/dscripka/openWakeWord/releases/download/v0.5.1
+kws=https://www.modelscope.cn/models/pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/resolve/1fbfe6c5d370fa6c8d3b85b227133c1e16b19ff9
+while IFS='|' read -r rel url size sha; do
+  [ -n "$rel" ] || continue
+  f="$d/$rel"
+  mkdir -p "$(dirname "$f")"
+  if [ -f "$f" ] && [ "$(wc -c < "$f" | tr -d ' ')" = "$size" ] && [ "$(shasum -a 256 "$f" | awk '{print $1}')" = "$sha" ]; then
+    continue
+  fi
+  curl -fsSL --retry 3 -o "$f.part" "$url"
+  [ "$(wc -c < "$f.part" | tr -d ' ')" = "$size" ] || { echo "tamanho inesperado: $f" >&2; exit 1; }
+  echo "$sha  $f.part" | shasum -a 256 -c - >/dev/null
+  mv "$f.part" "$f"
+done <<EOF
+whisper-tiny/tiny-encoder.int8.onnx|$stt/tiny-encoder.int8.onnx|12937772|d24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434
+whisper-tiny/tiny-decoder.int8.onnx|$stt/tiny-decoder.int8.onnx|89855401|d2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925
+whisper-tiny/tiny-tokens.txt|$stt/tiny-tokens.txt|816730|b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126
+silero-vad/silero_vad.onnx|https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx|643854|9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
+oww-0.5.1/melspectrogram.onnx|$oww/melspectrogram.onnx|1087958|ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f
+oww-0.5.1/embedding_model.onnx|$oww/embedding_model.onnx|1326578|70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f
+oww-0.5.1/hey_jarvis_v0.1.onnx|$oww/hey_jarvis_v0.1.onnx|1271370|94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb
+kws-gigaspeech-3.3M/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx|$kws/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx|4807159|1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678
+kws-gigaspeech-3.3M/decoder-epoch-12-avg-2-chunk-16-left-64.onnx|$kws/decoder-epoch-12-avg-2-chunk-16-left-64.onnx|1063189|f61ebd3eed3773a44d088d53dfae92dbb6aec4839f4dcaee2d402414741663a3
+kws-gigaspeech-3.3M/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx|$kws/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx|163380|eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c
+kws-gigaspeech-3.3M/tokens.txt|$kws/tokens.txt|5006|fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53
+EOF
+"""
+
 [tasks.wake-diag-pull]
 description = "Puxa files/diag do app debug (wake.conf e, se o opt-in dump=1/collect=1 estiver ligado, kws_last.wav e collect/*.wav) para app/build/wake-diag. ANDROID_SERIAL escolhe o device"
 run = """

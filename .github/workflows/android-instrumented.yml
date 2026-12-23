@@ -1,6 +1,35 @@
 name: Instrumented (emulador API 35)
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "gradle.properties"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "mise.toml"
+      - ".github/workflows/android-instrumented.yml"
+      - ".github/scripts/**"
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "gradle.properties"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "mise.toml"
+      - ".github/workflows/android-instrumented.yml"
+      - ".github/scripts/**"
+  schedule:
+    # Semanal: segunda-feira 06:23 UTC (03:23 em Brasília), suíte completa do emulador.
+    - cron: "23 6 * * 1"
   workflow_dispatch:
     inputs:
       test_class:
@@ -8,33 +37,66 @@ on:
         required: false
         type: string
         default: ""
+      wake_surface:
+        description: "Passa -Pandroid.testInstrumentationRunnerArguments.wakeSurface=true (testes críticos de wake surface; padrão ligado)."
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
   group: instrumented-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   instrumented:
     name: connectedDebugAndroidTest (emulador API 35)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-35 build-tools;36.0.0
+
+      - name: Habilita KVM para o emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache do AVD
+        id: avd-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.android/avd
+            ~/.android/adb*
+          key: avd-${{ runner.os }}-api35-google_apis-x86_64-pixel_6-v1
+
+      - name: Cria AVD e snapshot para cache
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "AVD criado para cache."
 
       - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
         uses: jdx/mise-action@v5
 
       - name: Cache do Gradle
         uses: gradle/actions/setup-gradle@v6
-
-      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
-        uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools platforms;android-35 build-tools;36.0.0
 
       - name: Cache do AAR do sherpa-onnx
         uses: actions/cache@v6
@@ -43,31 +105,86 @@ jobs:
           key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
           restore-keys: android-deps-${{ runner.os }}-
 
-      - name: Baixa dependências nativas
-        run: mise run deps
+      - name: Cache dos modelos de voz (~114 MB)
+        uses: actions/cache@v6
+        with:
+          path: app/build/device-models
+          key: device-models-${{ runner.os }}-${{ hashFiles('mise.toml', 'app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/KwsModelStore.kt') }}
+          restore-keys: device-models-${{ runner.os }}-
 
-      - name: Habilita KVM para o emulador
+      - name: Baixa dependências nativas e modelos de voz
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          mise run deps
+          mise run device-models
+
+      - name: Define argumentos dos testes instrumentados
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TEST_CLASS: ${{ inputs.test_class }}
+          INPUT_WAKE_SURFACE: ${{ inputs.wake_surface }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            test_class="${INPUT_TEST_CLASS:-}"
+            wake_surface="${INPUT_WAKE_SURFACE:-true}"
+          else
+            test_class=""
+            wake_surface="true"
+          fi
+          if [ -z "$wake_surface" ]; then
+            wake_surface="true"
+          fi
+          if [[ ! "$test_class" =~ ^[A-Za-z0-9_.,#$]*$ ]]; then
+            echo "ERRO: test_class inválido: use apenas letras, números, _, ., ,, # e \$" >&2
+            exit 1
+          fi
+          if [ "$wake_surface" != "true" ] && [ "$wake_surface" != "false" ]; then
+            echo "ERRO: wake_surface deve ser true ou false" >&2
+            exit 1
+          fi
+          {
+            echo "TEST_CLASS=$test_class"
+            echo "WAKE_SURFACE=$wake_surface"
+          } >> "$GITHUB_ENV"
 
       - name: Roda testes instrumentados
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          TEST_CLASS: ${{ inputs.test_class }}
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
-          script: |
-            if [ -n "$TEST_CLASS" ]; then
-              ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASS"
+          script: bash .github/scripts/run-instrumented.sh
+
+      - name: Verifica se alguma classe foi pulada
+        if: always()
+        run: |
+          set -euo pipefail
+          args=(--allow-skipped-class com.tiago.androidassistant.service.AlwaysListeningControlDeviceTest)
+          if [ -z "${TEST_CLASS:-}" ]; then
+            if [ "${WAKE_SURFACE:-true}" = "true" ]; then
+              args+=(
+                --require-class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest
+                --require-class com.tiago.androidassistant.voice.VoiceServiceRebindDeviceTest
+                --require-class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest
+                --require-class com.tiago.androidassistant.voice.WakeMicPolicyDeviceTest
+              )
             else
-              ./gradlew connectedDebugAndroidTest
+              args+=(
+                --allow-skipped-class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest
+                --allow-skipped-class com.tiago.androidassistant.voice.VoiceServiceRebindDeviceTest
+                --allow-skipped-class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest
+                --allow-skipped-class com.tiago.androidassistant.voice.WakeMicPolicyDeviceTest
+              )
             fi
+          fi
+          if [ -n "${TEST_CLASS:-}" ]; then
+            args+=(--require-class "$TEST_CLASS")
+          fi
+          python3 .github/scripts/check-instrumented-results.py "${args[@]}"
 
       - name: Publica resultados dos testes instrumentados
         if: always()
