@@ -14,8 +14,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * KWS real (sherpa-onnx, modelo gigaspeech 3.3M) com "Hey Jarvis" sintetizado no macOS
- * (`say -v Samantha|Daniel|Eddy "Hey Jarvis"` → afconvert LEI16@16000 mono), já que não
+ * KWS real (sherpa-onnx, modelo gigaspeech 3.3M) com "Hey Jarvis" sintetizado pelo TTS
+ * `gpt-4o-mini-tts` da OpenAI (vozes alloy/echo/onyx; ver THIRD_PARTY_NOTICES.md), já que não
  * há alguém falando no device. Áudio entregue em blocos de 100 ms, como o AudioCapture.
  * Resultados: `adb logcat -s SttDevice`.
  */
@@ -39,7 +39,7 @@ class WakeWordDeviceTest {
             if (::detector.isInitialized) detector.close()
         }
 
-        private val VOICES = listOf("samantha", "daniel", "eddy")
+        private val VOICES = listOf("alloy", "echo", "onyx")
     }
 
     private fun feed(audio: FloatArray, chunk: Int = AudioCapture.DEFAULT_CHUNK_SAMPLES): List<WakeWordDetection> {
@@ -91,7 +91,7 @@ class WakeWordDeviceTest {
 
     @Test
     fun detectaDuasVezesSeparadasPeloRefratario() {
-        val wav = readWavAsset("wake/hey_jarvis_samantha.wav")
+        val wav = readWavAsset("wake/hey_jarvis_alloy.wav")
         val detections = feed(concat(lowNoise(1f), wav, lowNoise(2f, seed = 2), wav, lowNoise(1f, seed = 4)))
         assertEquals("esperava 2 detecções: $detections", 2, detections.size)
     }

@@ -98,7 +98,7 @@ set -euo pipefail
 target="${WAV:-app/build/wake-diag/files/diag/collect}"
 case "$target" in /*) ;; *) target="$PWD/$target" ;; esac
 OWW_USER_WAV="$target" ./gradlew testDebugUnitTest --tests '*OpenWakeWordOnnxTest*' --rerun -q
-sed 's/.*CDATA\\[//' app/build/test-results/testDebugUnitTest/TEST-*OpenWakeWordOnnxTest.xml | grep '^oww ' | grep -v '^oww \\(samantha\\|daniel\\|eddy\\|negativos\\)'
+sed 's/.*CDATA\\[//' app/build/test-results/testDebugUnitTest/TEST-*OpenWakeWordOnnxTest.xml | grep '^oww ' | grep -v '^oww \\(alloy\\|echo\\|onyx\\|negativos\\)'
 """
 
 [tasks.build]

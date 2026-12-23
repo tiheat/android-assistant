@@ -21,7 +21,7 @@ import java.text.Normalizer
 
 /**
  * Inferência nativa real: carga das libs do AAR, Whisper tiny pt-BR e Silero VAD.
- * Áudio: WAVs gerados no macOS (`say -v Luciana/Eddy` → afconvert LEI16@16000 mono).
+ * Áudio: WAVs sintetizados pelo `gpt-4o-mini-tts` da OpenAI (PCM16 mono 16 kHz; ver THIRD_PARTY_NOTICES.md).
  * Resultados no logcat: `adb logcat -s SttDevice`.
  */
 @RunWith(AndroidJUnit4::class)
@@ -58,8 +58,8 @@ class SttInferenceDeviceTest {
 
         private val FRASES = mapOf(
             "stt/frase1.wav" to "Qual vai ser a previsão do tempo amanhã em São Paulo?",
-            "stt/frase2.wav" to "Liga a luz da sala e coloca uma música tranquila.", // voz Eddy
-            "stt/frase3.wav" to "Liga a luz da sala e coloca uma música tranquila.", // voz Luciana
+            "stt/frase2.wav" to "Liga a luz da sala e coloca uma música tranquila.", // voz echo
+            "stt/frase3.wav" to "Liga a luz da sala e coloca uma música tranquila.", // voz shimmer
         )
     }
 

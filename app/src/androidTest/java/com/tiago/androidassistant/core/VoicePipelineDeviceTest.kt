@@ -98,7 +98,7 @@ class VoicePipelineDeviceTest {
     fun heyJarvisMaisComandoPassaPorTodosOsEstados() = runBlocking {
         val audio = concat(
             lowNoise(1f),
-            readWavAsset("wake/hey_jarvis_samantha.wav"),
+            readWavAsset("wake/hey_jarvis_alloy.wav"),
             lowNoise(0.4f, seed = 5),
             readWavAsset("stt/frase1.wav"),
             lowNoise(2f, seed = 6),

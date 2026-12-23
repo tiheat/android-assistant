@@ -1,7 +1,7 @@
 # ADR 0015 — Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0)
 
-- **Status:** em andamento — licença do código próprio decidida em Apache-2.0 (PR #24); contrato
-  das vozes macOS dos WAVs de teste e tela in-app de licenças pendentes
+- **Status:** em andamento — licença do código próprio decidida em Apache-2.0 (PR #24); WAVs de
+  teste regenerados com TTS da OpenAI (pendência do macOS resolvida); tela in-app de licenças pendente
 - **Registrado em:** 22/12/2026
 - **Evidências:** [LICENSE](../../LICENSE), [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md),
   [cópia no APK](../../app/src/main/assets/third_party_notices.md),
@@ -120,11 +120,14 @@ nos ADRs do `main` e dos PRs abertos.
   já entra como assets no APK (`third_party_notices.md` + `licenses/`); a tela deve ser
   implementada depois na camada do Design System, exibindo o aviso e todos os textos do índice,
   com `@Preview` e prints no PR.
-- **WAVs de teste — pendência do contrato das vozes macOS:** `wake/hey_jarvis_{samantha,daniel,eddy}.wav`
-  e `stt/frase{1,2,3}.wav` foram gerados com `say -v Samantha|Daniel|Eddy|Luciana` + `afconvert`.
-  O repositório não tem licença/autorização registrada para redistribuir o áudio das vozes do
-  macOS; fica pendente confirmar o contrato das vozes macOS ou substituir os WAVs por gravações
-  próprias/síntese com licença explícita. Os arquivos só entram no APK de teste, não no de produção.
+- **WAVs de teste — resolvido (TTS da OpenAI):** `wake/hey_jarvis_{alloy,echo,onyx}.wav` e
+  `stt/frase{1,2,3}.wav` agora são áudio sintetizado pelo modelo `gpt-4o-mini-tts` da OpenAI
+  (`/v1/audio/speech`, via LiteLLM), gerado em 23/12/2026, mp3 convertido com
+  `afconvert -f WAVE -d LEI16@16000 -c 1` para PCM16 mono 16 kHz. Vozes: wake `alloy`/`echo`/`onyx`
+  ("Hey Jarvis."); frase1 `nova`, frase2 `echo`, frase3 `shimmer`; textos exatos e procedimento em
+  [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). Substituem os WAVs gerados com `say` (vozes do
+  macOS; licença da Apple sem redistribuição pública), removidos da árvore de trabalho; o histórico
+  do git não foi reescrito. Os arquivos só entram no APK de teste, não no de produção.
 - **KWS sherpa alternativo:** modelo do ModelScope (`pkufool/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`)
   com licença **declarada** como Apache License 2.0 no metadata do ModelScope; autoria do upload e
   licença não foram verificadas independentemente — `verificar` antes de redistribuir/uso
@@ -148,19 +151,22 @@ nos ADRs do `main` e dos PRs abertos.
   depender de rede.
 - **Tela adiada, assets já no APK:** evita conflito e mudanças de UI/prints no PR atual; a tela de
   licenças ainda falta exibir tudo e fica mapeada para a frente do Design System.
-- **WAVs mantidos com pendência:** os testes continuam funcionando sem download adicional; o risco
-  de redistribuição das vozes macOS segue até a confirmação/substituição.
+- **WAVs sintetizados por TTS da OpenAI, versionados:** os testes continuam funcionando sem
+  download adicional e sem o risco de redistribuição das vozes macOS. Risco residual: voz sintética
+  pode degradar a detecção de wake/STT; os testes de dispositivo e do CI a validam.
 - **Avisos duplicados (raiz + asset):** o teste de consistência evita divergência; toda mudança de
   dependência/modelo deve atualizar raiz, cópia no APK, textos em `licenses/` e `INDEX.md`.
 
 ## Atualizações
 
+- **WAVs de teste sem vozes do macOS (23/12/2026):** os 6 WAVs foram substituídos por áudio do
+  `gpt-4o-mini-tts` da OpenAI (vozes alloy/echo/onyx para "Hey Jarvis." e nova/echo/shimmer para as
+  frases pt-BR); a pendência do contrato das vozes macOS está resolvida.
 - **Licença própria Apache-2.0 (PR #24):** `LICENSE` na raiz com o texto oficial completo e o
   apêndice `Copyright 2026 Tiago Almeida`; README, `THIRD_PARTY_NOTICES.md` + cópia no APK, este
   ADR, `docs/decisions/README.md` e `ThirdPartyNoticesTest` atualizados para declarar Apache-2.0 e
   a ressalva de que ela não altera nem concede direitos sobre terceiros/modelos. A pendência de
-  licença do código próprio foi resolvida; permanecem pendentes o contrato das vozes macOS dos WAVs
-  de teste e a tela in-app de licenças.
+  licença do código próprio foi resolvida; permanece pendente a tela in-app de licenças.
 - **PR #23 (Lume v2):** a fonte **Nunito** (SIL OFL 1.1) entra no runtime do APK com o texto
   completo em `assets/licenses/OFL-1.1-Nunito.txt`; `ui-test-manifest` (debug) e
   `ui-test-junit4`/`espresso-core` 3.7.0 (androidTest) entram no inventário de debug/teste de

@@ -434,8 +434,8 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   - `OpenWakeWordDeviceTest`: openWakeWord real (modelos baixados dos URLs públicos) com
     "Hey Jarvis" sintetizado, frases pt-BR sem disparo, refratário e custo de CPU/memória em
     escuta contínua (60 s de áudio).
-  - `WakeWordDeviceTest`: KWS sherpa real (motor alternativo) com "Hey Jarvis" sintetizado (`say -v Samantha|Daniel|Eddy`
-    → `afconvert -f WAVE -d LEI16@16000 -c 1`), sem falso positivo em frases pt-BR.
+  - `WakeWordDeviceTest`: KWS sherpa real (motor alternativo) com "Hey Jarvis" sintetizado (vozes OpenAI `alloy`/`echo`/`onyx`, ver
+    "WAVs de teste"), sem falso positivo em frases pt-BR.
   - `VoicePipelineDeviceTest`: controlador real com openWakeWord + Silero + Whisper + TTS do device
     (ORT Java e sherpa-onnx no mesmo processo);
     só o microfone (WAV "Hey Jarvis" + frase) e o LLM (resposta fixa) são fakes.
@@ -445,12 +445,13 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
     reconhecedor; no 12+ continua elegível; a escuta (FGS) em todas as versões.
   - `SttInferenceDeviceTest`, `ModelDownloadDeviceTest`: Whisper/VAD e download dos modelos.
 
-**WAVs de teste (vozes do macOS):** os WAVs em `app/src/androidTest/assets/`
-(`wake/hey_jarvis_*.wav` e `stt/frase*.wav`) foram sintetizados com vozes do macOS
-(`say -v Samantha|Daniel|Eddy|Luciana` → `afconvert`). A licença/contrato de redistribuição das
-vozes do macOS não está registrado nem confirmado no repositório; a pendência está no
-[ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md) (confirmar o contrato das vozes macOS ou
-substituir os arquivos por gravações próprias/síntese com licença explícita).
+**WAVs de teste (TTS da OpenAI):** os WAVs em `app/src/androidTest/assets/`
+(`wake/hey_jarvis_{alloy,echo,onyx}.wav` e `stt/frase{1,2,3}.wav`) são áudio sintetizado pelo modelo
+`gpt-4o-mini-tts` da OpenAI (gerado em 23/12/2026; PCM16 mono 16 kHz via
+`afconvert -f WAVE -d LEI16@16000 -c 1`). Substituem os WAVs gerados com vozes do macOS, cuja licença
+não permite redistribuição. Vozes, textos exatos e procedimento reprodutível:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e
+[ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md).
 
 ## Teste manual (Galaxy A32, Android 13)
 
@@ -509,6 +510,6 @@ As bibliotecas AndroidX estão fixadas em versões compatíveis com `compileSdk 
 - **Tela in-app de licenças:** pendente; será implementada na camada do Design System depois da
   migração das telas ([ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)), exibindo
   `third_party_notices.md` e todos os textos listados em `licenses/INDEX.md`.
-- **WAVs de teste:** os arquivos em `app/src/androidTest/assets/` foram sintetizados com vozes do
-  macOS (`say`); a licença/contrato de redistribuição das vozes macOS não está confirmado
-  (pendência registrada em **Testes** e no [ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)).
+- **WAVs de teste:** os arquivos em `app/src/androidTest/assets/` são áudio sintetizado pelo
+  `gpt-4o-mini-tts` da OpenAI (sem vozes do macOS); detalhes em **Testes** e no
+  [ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md).

@@ -198,7 +198,7 @@ class ThirdPartyNoticesTest {
             "melspectrogram.onnx",
             "embedding_model.onnx",
             "CC BY-NC-SA 4.0",
-            "contrato das vozes",
+            "gpt-4o-mini-tts",
             "Tela in-app",
             "licenses/INDEX.md",
             "app/src/main/assets/licenses",
@@ -345,6 +345,50 @@ class ThirdPartyNoticesTest {
         val decisionsIndex = repoRoot.resolve("docs/decisions/README.md").readText().flat()
         assertFalse("índice ainda aponta licença própria como pendente", decisionsIndex.contains("O repositório segue **sem `LICENSE`**"))
         assertFalse("índice ainda afirma 'sem LICENSE' no ADR 0015", decisionsIndex.contains("código sem LICENSE"))
+    }
+
+    @Test
+    fun `WAVs de teste sao TTS da OpenAI documentado e sem vozes do macOS`() {
+        fun String.flat() = replace(Regex("""\s+"""), " ")
+        val assets = repoRoot.resolve("app/src/androidTest/assets")
+        val expected = mapOf(
+            "wake/hey_jarvis_alloy.wav" to "alloy",
+            "wake/hey_jarvis_echo.wav" to "echo",
+            "wake/hey_jarvis_onyx.wav" to "onyx",
+            "stt/frase1.wav" to "nova",
+            "stt/frase2.wav" to "echo",
+            "stt/frase3.wav" to "shimmer",
+        )
+        expected.keys.forEach { rel ->
+            val f = assets.resolve(rel)
+            assertTrue("WAV de teste ausente: $rel", f.isFile)
+            val b = f.readBytes()
+            fun u16(o: Int) = (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8)
+            fun u32(o: Int) = u16(o).toLong() or (u16(o + 2).toLong() shl 16)
+            assertEquals("$rel: não é RIFF/WAVE", "RIFFWAVE", String(b, 0, 4) + String(b, 8, 4))
+            assertEquals("$rel: formato fmt (PCM16 mono 16 kHz)", listOf(1L, 1L, 16000L, 16L), listOf(u16(20).toLong(), u16(22).toLong(), u32(24), u16(34).toLong()))
+        }
+        listOf("samantha", "daniel", "eddy").forEach { old ->
+            assertFalse("WAV antigo do macOS ainda presente: $old", assets.resolve("wake/hey_jarvis_$old.wav").exists())
+        }
+
+        val notices = noticesText.flat()
+        listOf("gpt-4o-mini-tts", "/v1/audio/speech", "23/12/2026", "afconvert -f WAVE -d LEI16@16000 -c 1",
+            "Hey Jarvis.", "Qual vai ser a previsão do tempo amanhã em São Paulo?",
+            "Liga a luz da sala e coloca uma música tranquila.").forEach {
+            assertTrue("aviso deve documentar a geração dos WAVs: $it", notices.contains(it))
+        }
+        expected.forEach { (rel, voice) ->
+            assertTrue("aviso deve listar $rel com a voz $voice", notices.contains("`$rel` | `$voice`"))
+        }
+        assertFalse("pendência das vozes macOS ainda no aviso", notices.contains("Pendência de licença — contrato das vozes do macOS"))
+        listOf("README.md", "docs/decisions/0015-licencas-e-atribuicoes.md").forEach { rel ->
+            val t = repoRoot.resolve(rel).readText().flat()
+            assertTrue("$rel deve citar gpt-4o-mini-tts", t.contains("gpt-4o-mini-tts"))
+            assertFalse("$rel ainda cita pendência do macOS", t.contains("confirmar o contrato das vozes macOS"))
+        }
+        val index = repoRoot.resolve("docs/decisions/README.md").readText().flat()
+        assertFalse("índice ainda lista a pendência do macOS", index.contains("Contrato das vozes do macOS"))
     }
 
     private fun parseVersions(file: File): Map<String, String> =

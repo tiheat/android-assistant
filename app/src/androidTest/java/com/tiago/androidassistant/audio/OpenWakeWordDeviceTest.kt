@@ -60,7 +60,7 @@ class OpenWakeWordDeviceTest {
 
     @Test
     fun detectaHeyJarvisSintetizado() {
-        for (voice in listOf("samantha", "daniel", "eddy")) {
+        for (voice in listOf("alloy", "echo", "onyx")) {
             val wav = readWavAsset("wake/hey_jarvis_$voice.wav")
             val detections = feed(concat(lowNoise(2f), wav, lowNoise(1.5f, seed = 7)))
             log("OWW $voice: máx ${scores.maxOrNull()} $detections")
@@ -87,7 +87,7 @@ class OpenWakeWordDeviceTest {
 
     @Test
     fun detectaDuasVezesSeparadasPeloRefratario() {
-        val wav = readWavAsset("wake/hey_jarvis_samantha.wav")
+        val wav = readWavAsset("wake/hey_jarvis_alloy.wav")
         val detections = feed(concat(lowNoise(2f), wav, lowNoise(2f, seed = 2), wav, lowNoise(1f, seed = 4)))
         assertEquals("esperava 2 detecções: $detections", 2, detections.size)
     }

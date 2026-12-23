@@ -54,7 +54,7 @@ versionado junto do código.
 | [0012](0012-modelos-e-binarios.md) | Modelos e binários fora do git | aprovada |
 | [0013](0013-serena-e-registro.md) | Serena e registro de decisões | aprovada |
 | [0014](0014-https-rede.md) | Rede: HTTPS obrigatório em release, cleartext só em debug | aprovada (PR #17 mergeado em `0ce39c6`) |
-| [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0) | em andamento — licença própria Apache-2.0 com `LICENSE` (PR #24 mergeado em `e00cfa9`); avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); WAVs macOS e tela in-app pendentes |
+| [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0) | em andamento — licença própria Apache-2.0 com `LICENSE` (PR #24 mergeado em `e00cfa9`); avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); WAVs de teste agora sintetizados por TTS da OpenAI (pendência do macOS resolvida); tela in-app pendente |
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
@@ -187,9 +187,6 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   se recupere na próxima wake word fora da tela? Manter o assistente digital desligado até o
   Android 11 ou, no futuro, subir `minSdk`/implementar reconhecedor real? Calibrar a carência de
   30 s com os logs do A32 — [ADR 0016](0016-assistente-android-12-voice-service.md).
-- **Contrato das vozes do macOS (WAVs de teste):** confirmar se a redistribuição dos WAVs
-  sintetizados com `say` (Samantha, Daniel, Eddy, Luciana) é permitida ou substituí-los por
-  gravações próprias/síntese com licença explícita — [ADR 0015](0015-licencas-e-atribuicoes.md).
 
 ### Validações pendentes (não são decisões de produto)
 
