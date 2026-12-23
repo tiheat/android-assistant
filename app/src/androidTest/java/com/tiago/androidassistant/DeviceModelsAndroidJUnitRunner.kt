@@ -4,34 +4,32 @@ import android.os.Bundle
 import android.util.Log
 import androidx.test.runner.AndroidJUnitRunner
 import com.tiago.androidassistant.audio.stt.ModelStore
+import com.tiago.androidassistant.audio.stt.SttModelCatalog
+import com.tiago.androidassistant.audio.wake.KwsModelCatalog
+import com.tiago.androidassistant.audio.wake.OwwModelCatalog
 import java.io.File
 
 /**
- * Runner dos testes instrumentados: se o CI semeou os modelos em
- * `Android/data/<pkg>/files/device-models` (cache de ~108 MB), copia os arquivos que faltam
- * para `filesDir/models` antes dos testes. Sem a pasta, o comportamento é o do runner padrão
- * e os testes baixam os modelos sob demanda.
+ * Runner dos testes instrumentados no CI: confere que o seed dos modelos (STT/VAD,
+ * openWakeWord e KWS) foi aplicado em `filesDir/models` antes dos testes. Se faltar ou
+ * divergir algum arquivo, falha explicitamente em vez de deixar os testes baixarem os
+ * ~114 MB silenciosamente.
  */
 class DeviceModelsAndroidJUnitRunner : AndroidJUnitRunner() {
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
-        val context = targetContext
-        val source = context.getExternalFilesDir(SEED_DIR) ?: return
-        if (!source.isDirectory) return
-        val dest = ModelStore.modelsDir(context)
-        var copied = 0
-        source.walkTopDown().filter { it.isFile }.forEach { file ->
-            val target = File(dest, file.relativeTo(source).path)
-            if (!target.isFile || target.length() != file.length()) {
-                target.parentFile?.mkdirs()
-                file.copyTo(target, overwrite = true)
-                copied++
-            }
+        val modelsDir = ModelStore.modelsDir(targetContext)
+        val expected = SttModelCatalog.DEFAULT.all +
+            OwwModelCatalog.DEFAULT.all +
+            KwsModelCatalog.DEFAULT.all
+        val missing = expected.filter { model ->
+            val file = File(modelsDir, model.relativePath)
+            !file.isFile || file.length() != model.sizeBytes
         }
-        if (copied > 0) Log.i("SttDevice", "Modelos semeados do cache: $copied arquivo(s)")
-    }
-
-    private companion object {
-        const val SEED_DIR = "device-models"
+        check(missing.isEmpty()) {
+            "Seed dos modelos não aplicado em ${modelsDir.absolutePath}; " +
+                "faltando/divergente: ${missing.joinToString { it.relativePath }}"
+        }
+        Log.i("SttDevice", "Seed dos modelos OK: ${expected.size} arquivo(s) em ${modelsDir.absolutePath}")
     }
 }

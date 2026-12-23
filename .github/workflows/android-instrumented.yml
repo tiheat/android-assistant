@@ -3,8 +3,30 @@ name: Instrumented (emulador API 35)
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "gradle.properties"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "mise.toml"
+      - ".github/workflows/android-instrumented.yml"
+      - ".github/scripts/**"
   push:
     branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "gradle.properties"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "mise.toml"
+      - ".github/workflows/android-instrumented.yml"
+      - ".github/scripts/**"
   schedule:
     # Semanal: segunda-feira 06:23 UTC (03:23 em Brasília), suíte completa do emulador.
     - cron: "23 6 * * 1"
@@ -26,7 +48,7 @@ permissions:
 
 concurrency:
   group: instrumented-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   instrumented:
@@ -83,11 +105,11 @@ jobs:
           key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
           restore-keys: android-deps-${{ runner.os }}-
 
-      - name: Cache dos modelos de voz (~108 MB)
+      - name: Cache dos modelos de voz (~114 MB)
         uses: actions/cache@v6
         with:
           path: app/build/device-models
-          key: device-models-${{ runner.os }}-${{ hashFiles('mise.toml', 'app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt') }}
+          key: device-models-${{ runner.os }}-${{ hashFiles('mise.toml', 'app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/KwsModelStore.kt') }}
           restore-keys: device-models-${{ runner.os }}-
 
       - name: Baixa dependências nativas e modelos de voz
@@ -112,6 +134,14 @@ jobs:
           if [ -z "$wake_surface" ]; then
             wake_surface="true"
           fi
+          if [[ ! "$test_class" =~ ^[A-Za-z0-9_.,#$]*$ ]]; then
+            echo "ERRO: test_class inválido: use apenas letras, números, _, ., ,, # e \$" >&2
+            exit 1
+          fi
+          if [ "$wake_surface" != "true" ] && [ "$wake_surface" != "false" ]; then
+            echo "ERRO: wake_surface deve ser true ou false" >&2
+            exit 1
+          fi
           {
             echo "TEST_CLASS=$test_class"
             echo "WAKE_SURFACE=$wake_surface"
@@ -127,41 +157,29 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           disable-animations: true
-          script: |
-            set -euo pipefail
-            args=("-PandroidTestInstrumentationRunner=com.tiago.androidassistant.DeviceModelsAndroidJUnitRunner")
-            if [ -n "${TEST_CLASS:-}" ]; then
-              args+=("-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS")
-            fi
-            if [ "${WAKE_SURFACE:-true}" = "true" ]; then
-              args+=("-Pandroid.testInstrumentationRunnerArguments.wakeSurface=true")
-            fi
-            if [ -d app/build/device-models ] && [ -n "$(ls -A app/build/device-models)" ]; then
-              adb shell "mkdir -p /sdcard/Android/data/com.tiago.androidassistant/files/device-models"
-              adb push app/build/device-models/. /sdcard/Android/data/com.tiago.androidassistant/files/device-models/
-              adb shell "chmod -R a+rX /sdcard/Android/data/com.tiago.androidassistant/files/device-models"
-            fi
-            ./gradlew connectedDebugAndroidTest "${args[@]}"
+          script: bash .github/scripts/run-instrumented.sh
 
       - name: Verifica se alguma classe foi pulada
         if: always()
         run: |
           set -euo pipefail
           args=(--allow-skipped-class com.tiago.androidassistant.service.AlwaysListeningControlDeviceTest)
-          if [ "${WAKE_SURFACE:-true}" = "true" ]; then
-            args+=(
-              --require-class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest
-              --require-class com.tiago.androidassistant.voice.VoiceServiceRebindDeviceTest
-              --require-class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest
-              --require-class com.tiago.androidassistant.voice.WakeMicPolicyDeviceTest
-            )
-          else
-            args+=(
-              --allow-skipped-class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest
-              --allow-skipped-class com.tiago.androidassistant.voice.VoiceServiceRebindDeviceTest
-              --allow-skipped-class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest
-              --allow-skipped-class com.tiago.androidassistant.voice.WakeMicPolicyDeviceTest
-            )
+          if [ -z "${TEST_CLASS:-}" ]; then
+            if [ "${WAKE_SURFACE:-true}" = "true" ]; then
+              args+=(
+                --require-class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest
+                --require-class com.tiago.androidassistant.voice.VoiceServiceRebindDeviceTest
+                --require-class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest
+                --require-class com.tiago.androidassistant.voice.WakeMicPolicyDeviceTest
+              )
+            else
+              args+=(
+                --allow-skipped-class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest
+                --allow-skipped-class com.tiago.androidassistant.voice.VoiceServiceRebindDeviceTest
+                --allow-skipped-class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest
+                --allow-skipped-class com.tiago.androidassistant.voice.WakeMicPolicyDeviceTest
+              )
+            fi
           fi
           if [ -n "${TEST_CLASS:-}" ]; then
             args+=(--require-class "$TEST_CLASS")
