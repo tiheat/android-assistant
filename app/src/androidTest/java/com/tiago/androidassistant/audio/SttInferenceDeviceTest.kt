@@ -150,12 +150,21 @@ class SttInferenceDeviceTest {
         val audio = concat(lowNoise(1f), f1, lowNoise(1.5f, seed = 1), f2, lowNoise(1f, seed = 2))
         val events = runVad(audio)
 
+        // O TTS sintético pode ter pausas internas que o VAD corta em mais de um segmento; o que
+        // importa é separar as duas frases (1,5 s de ruído entre elas) e transcrever cada uma.
         val starts = events.count { it.second == VadEvent.SpeechStarted }
         val ends = events.map { it.second }.filterIsInstance<VadEvent.SpeechEnded>()
-        assertEquals("esperava 2 inícios: $events", 2, starts)
-        assertEquals("esperava 2 fins", 2, ends.size)
-        FRASES.values.zip(ends).forEachIndexed { i, (ref, seg) ->
-            val text = transcribeTimed("utterance VAD ${i + 1}", seg.utterance)
+        assertEquals("inícios e fins devem casar: $events", starts, ends.size)
+        val startOffsets = events.filter { it.second == VadEvent.SpeechStarted }.map { it.first }
+        val endOffsets = events.filter { it.second is VadEvent.SpeechEnded }.map { it.first }
+        val groups = mutableListOf<MutableList<VadEvent.SpeechEnded>>()
+        ends.forEachIndexed { i, seg ->
+            if (i == 0 || startOffsets[i] - endOffsets[i - 1] > 16_000) groups += mutableListOf(seg) else groups.last() += seg
+        }
+        assertEquals("esperava 2 frases separadas: $events", 2, groups.size)
+        for ((i, pair) in FRASES.values.zip(groups).withIndex()) {
+            val (ref, segs) = pair
+            val text = segs.map { transcribeTimed("utterance VAD ${i + 1}", it.utterance) }.joinToString(" ")
             log("recall utterance ${i + 1}: ${"%.0f".format(wordRecall(ref, text) * 100)}%")
         }
     }
