@@ -1,66 +1,152 @@
 #!/usr/bin/env bash
-set -euo pipefail
+# Roda os testes instrumentados/e2e num emulador ou aparelho (ANDROID_SERIAL escolhe).
+#
+#   SUITE=smoke|full|device|all  (padrão full)
+#     smoke  -> só @Smoke (PR/push no CI)
+#     full   -> tudo menos @DeviceOnly (nightly no CI, matriz de API)
+#     device -> tudo, inclusive @DeviceOnly com -e deviceOnly true (Galaxy A32, áudio real)
+#     all    -> sem filtro de categoria (os @DeviceOnly se pulam sem -e deviceOnly true)
+#   TEST_CLASS=...       filtro de classe/método do runner (opcional)
+#   WAKE_SURFACE=true    testes que mexem no papel de assistente/Home (padrão true)
+#   SEED_MODELS=true     semeia app/build/device-models em files/models (só o que falta)
+#   PERMISSION_DENIED_PASS=auto|true|false  passe extra com RECORD_AUDIO revogada (U-04)
+#   ARTIFACTS_DIR=app/build/e2e-artifacts   logcat, screenshots/pilhas de falha, métricas
+#   EXTRA_ARGS="-e metricsTolerance 1.5"    argumentos extras do runner (-e chave valor ...)
+set -uo pipefail
 
 PKG="com.tiago.androidassistant"
+TEST_PKG="$PKG.test"
+RUNNER_CLASS="${RUNNER_CLASS:-com.tiago.androidassistant.DeviceModelsAndroidJUnitRunner}"
 MODELS_DIR="app/build/device-models"
+SUITE="${SUITE:-full}"
 TEST_CLASS="${TEST_CLASS:-}"
 WAKE_SURFACE="${WAKE_SURFACE:-true}"
+SEED_MODELS="${SEED_MODELS:-true}"
+PERMISSION_DENIED_PASS="${PERMISSION_DENIED_PASS:-auto}"
+ARTIFACTS_DIR="${ARTIFACTS_DIR:-app/build/e2e-artifacts}"
+EXTRA_ARGS="${EXTRA_ARGS:-}"
 ADB="${ADB:-adb}"
 GRADLEW="${GRADLEW:-./gradlew}"
+ANNOTATION_PKG="com.tiago.androidassistant.e2e"
 
-if [ -n "$TEST_CLASS" ] && [[ ! "$TEST_CLASS" =~ ^[A-Za-z0-9_.,#$]+$ ]]; then
-  echo "ERRO: TEST_CLASS inválido: '$TEST_CLASS'" >&2
-  exit 1
-fi
-if [ "$WAKE_SURFACE" != "true" ] && [ "$WAKE_SURFACE" != "false" ]; then
-  echo "ERRO: WAKE_SURFACE deve ser true ou false: '$WAKE_SURFACE'" >&2
-  exit 1
-fi
+die() { echo "ERRO: $*" >&2; exit 1; }
 
-if [ ! -d "$MODELS_DIR" ] || [ -z "$(find "$MODELS_DIR" -type f -print -quit)" ]; then
-  echo "ERRO: $MODELS_DIR vazio; rode mise run device-models antes." >&2
-  exit 1
+[[ "$SUITE" =~ ^(smoke|full|device|all)$ ]] || die "SUITE inválida: '$SUITE' (smoke|full|device|all)"
+if [ -n "$TEST_CLASS" ] && [[ ! "$TEST_CLASS" =~ ^[A-Za-z0-9_.,#$]+$ ]]; then die "TEST_CLASS inválido: '$TEST_CLASS'"; fi
+[[ "$WAKE_SURFACE" =~ ^(true|false)$ ]] || die "WAKE_SURFACE deve ser true ou false: '$WAKE_SURFACE'"
+[[ "$PERMISSION_DENIED_PASS" =~ ^(auto|true|false)$ ]] || die "PERMISSION_DENIED_PASS deve ser auto|true|false"
+if [ -n "$EXTRA_ARGS" ] && [[ ! "$EXTRA_ARGS" =~ ^(-e\ [A-Za-z0-9_]+\ [A-Za-z0-9_.,:-]+\ ?)+$ ]]; then
+  die "EXTRA_ARGS inválido: use pares '-e chave valor'"
 fi
 
-echo "==> Instalando o APK debug para semear os modelos em filesDir"
-"$GRADLEW" installDebug --console=plain
+adb_sh() { "$ADB" shell "$@" < /dev/null; }
 
-echo "==> Semeando modelos em files/models via run-as"
 "$ADB" wait-for-device < /dev/null
-"$ADB" shell "run-as $PKG mkdir -p files/models" < /dev/null
-tar -C "$MODELS_DIR" -cf - . | "$ADB" shell "run-as $PKG tar -C files/models -xf -"
+SDK="$(adb_sh getprop ro.build.version.sdk | tr -d '\r')"
+echo "==> Aparelho: API $SDK ($(adb_sh getprop ro.product.model | tr -d '\r')), suíte $SUITE"
 
-seeded=0
-while IFS= read -r file; do
-  rel="${file#"$MODELS_DIR"/}"
-  expected="$(wc -c < "$file" | tr -d ' ')"
-  if ! actual="$("$ADB" shell "run-as $PKG stat -c %s files/models/$rel" < /dev/null 2>/dev/null | tr -d '\r')" || [ "$actual" != "$expected" ]; then
-    echo "ERRO: seed não aplicou $rel (esperado $expected bytes, no device '${actual:-}')" >&2
-    exit 1
+echo "==> Instalando o APK debug"
+"$GRADLEW" installDebug --console=plain || die "installDebug falhou"
+
+if [ "$SEED_MODELS" = "true" ]; then
+  if [ ! -d "$MODELS_DIR" ] || [ -z "$(find "$MODELS_DIR" -type f -print -quit)" ]; then
+    die "$MODELS_DIR vazio; rode mise run device-models antes"
   fi
-  seeded=$((seeded + 1))
-done < <(find "$MODELS_DIR" -type f | sort)
-if [ "$seeded" -eq 0 ]; then
-  echo "ERRO: nenhum arquivo de modelo encontrado em $MODELS_DIR" >&2
-  exit 1
+  missing=0
+  while IFS= read -r file; do
+    rel="${file#"$MODELS_DIR"/}"
+    expected="$(wc -c < "$file" | tr -d ' ')"
+    actual="$(adb_sh "run-as $PKG stat -c %s files/models/$rel" 2>/dev/null | tr -d '\r')"
+    [ "$actual" = "$expected" ] || missing=$((missing + 1))
+  done < <(find "$MODELS_DIR" -type f | sort)
+  if [ "$missing" -gt 0 ]; then
+    echo "==> Semeando modelos em files/models via run-as ($missing arquivo(s) faltando/divergentes)"
+    adb_sh "run-as $PKG mkdir -p files/models"
+    tar -C "$MODELS_DIR" -cf - . | "$ADB" shell "run-as $PKG tar -C files/models -xf -"
+  fi
+  seeded=0
+  while IFS= read -r file; do
+    rel="${file#"$MODELS_DIR"/}"
+    expected="$(wc -c < "$file" | tr -d ' ')"
+    actual="$(adb_sh "run-as $PKG stat -c %s files/models/$rel" 2>/dev/null | tr -d '\r')"
+    [ "$actual" = "$expected" ] || die "seed não aplicou $rel (esperado $expected bytes, no device '${actual:-}')"
+    seeded=$((seeded + 1))
+  done < <(find "$MODELS_DIR" -type f | sort)
+  echo "Seed OK: $seeded arquivo(s) em files/models"
 fi
-echo "Seed OK: $seeded arquivo(s) em files/models"
 
-echo "==> Preparando permissões e papel de assistente para os testes"
-"$ADB" shell pm grant "$PKG" android.permission.RECORD_AUDIO < /dev/null
-"$ADB" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS < /dev/null
-"$ADB" shell cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 < /dev/null
+grant_permissions() {
+  adb_sh pm grant "$PKG" android.permission.RECORD_AUDIO
+  if [ "$SDK" -ge 33 ]; then adb_sh pm grant "$PKG" android.permission.POST_NOTIFICATIONS; fi
+}
+
+echo "==> Permissões e papel de assistente"
+grant_permissions || die "pm grant falhou"
+if [ "$SDK" -ge 31 ]; then
+  adb_sh cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 || echo "AVISO: não deu para tornar o app o assistente"
+fi
+adb_sh "run-as $PKG rm -rf files/e2e-artifacts" || true
+adb_sh logcat -c || true
 
 args=(
   "-Pandroid.experimental.testOptions.uninstallIncompatibleApks=true"
-  "-PandroidTestInstrumentationRunner=com.tiago.androidassistant.DeviceModelsAndroidJUnitRunner"
+  "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"
+  "-PandroidTestInstrumentationRunner=$RUNNER_CLASS"
 )
-if [ -n "$TEST_CLASS" ]; then
-  args+=("-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS")
-fi
-if [ "$WAKE_SURFACE" = "true" ]; then
-  args+=("-Pandroid.testInstrumentationRunnerArguments.wakeSurface=true")
+# Com TEST_CLASS a classe escolhida roda inteira (o filtro de categoria não se soma a ela).
+case "$SUITE" in
+  smoke) [ -n "$TEST_CLASS" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.annotation=$ANNOTATION_PKG.Smoke") ;;
+  full) [ -n "$TEST_CLASS" ] || args+=("-Pandroid.testInstrumentationRunnerArguments.notAnnotation=$ANNOTATION_PKG.DeviceOnly") ;;
+  device) args+=("-Pandroid.testInstrumentationRunnerArguments.deviceOnly=true") ;;
+  all) ;;
+esac
+if [ -n "$TEST_CLASS" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.class=$TEST_CLASS"); fi
+if [ "$WAKE_SURFACE" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.wakeSurface=true"); fi
+if [ -n "$EXTRA_ARGS" ]; then
+  read -r -a extra <<<"$EXTRA_ARGS"
+  for ((i = 0; i + 2 < ${#extra[@]}; i += 3)); do
+    args+=("-Pandroid.testInstrumentationRunnerArguments.${extra[i + 1]}=${extra[i + 2]}")
+  done
 fi
 
-echo "==> Rodando connectedDebugAndroidTest"
-"$GRADLEW" connectedDebugAndroidTest "${args[@]}"
+echo "==> connectedDebugAndroidTest ${args[*]}"
+"$GRADLEW" connectedDebugAndroidTest "${args[@]}" --console=plain
+status=$?
+
+# U-04 (permissão negada): revogar mata o processo, então roda num passe próprio, com a
+# permissão revogada antes de o processo subir.
+run_denied=false
+if [ "$PERMISSION_DENIED_PASS" = "true" ]; then run_denied=true; fi
+if [ "$PERMISSION_DENIED_PASS" = "auto" ] && [ -z "$TEST_CLASS" ] && [ "$SUITE" != "device" ]; then run_denied=true; fi
+if [ "$run_denied" = "true" ]; then
+  echo "==> Passe com RECORD_AUDIO revogada (E2ePermissionDeniedDeviceTest)"
+  adb_sh am force-stop "$PKG" || true
+  # Zera "negado antes"/"não perguntar de novo" (Android 11+ não mostra o diálogo depois de 2 negações).
+  adb_sh pm clear-permission-flags "$PKG" android.permission.RECORD_AUDIO user-set user-fixed >/dev/null 2>&1 || true
+  adb_sh pm revoke "$PKG" android.permission.RECORD_AUDIO || true
+  out="$(adb_sh am instrument -w -r -e permissionDenied true -e class "$ANNOTATION_PKG.E2ePermissionDeniedDeviceTest" "$TEST_PKG/$RUNNER_CLASS" | tr -d '\r')"
+  echo "$out" | grep -E 'INSTRUMENTATION_(STATUS_CODE|CODE)|^OK|FAILURES|Tests run|stack=' | head -40
+  mkdir -p "$ARTIFACTS_DIR"
+  echo "$out" > "$ARTIFACTS_DIR/permission-denied-pass.txt"
+  if ! grep -q '^OK (1 test)' <<<"$out" || grep -qE 'INSTRUMENTATION_STATUS_CODE: -(1|2|4)$' <<<"$out"; then
+    echo "ERRO: passe de permissão negada falhou ou foi pulado (ver $ARTIFACTS_DIR/permission-denied-pass.txt)" >&2
+    status=1
+  fi
+  grant_permissions || true
+fi
+
+echo "==> Coletando artefatos em $ARTIFACTS_DIR"
+mkdir -p "$ARTIFACTS_DIR"
+"$ADB" exec-out run-as "$PKG" sh -c 'test -d files/e2e-artifacts && tar cf - files/e2e-artifacts' 2>/dev/null \
+  | tar xf - -C "$ARTIFACTS_DIR" 2>/dev/null || true
+adb_sh logcat -d -v threadtime > "$ARTIFACTS_DIR/logcat.txt" 2>/dev/null || true
+grep -h 'E2E_METRIC' "$ARTIFACTS_DIR/logcat.txt" | sed 's/.*E2E_METRIC/E2E_METRIC/' > "$ARTIFACTS_DIR/metrics.txt" || true
+grep -h 'TTS_PROBE' "$ARTIFACTS_DIR/logcat.txt" | sed 's/.*TTS_PROBE/TTS_PROBE/' > "$ARTIFACTS_DIR/tts-probe.txt" || true
+if [ -s "$ARTIFACTS_DIR/metrics.txt" ]; then
+  echo "Métricas:"
+  cat "$ARTIFACTS_DIR/metrics.txt"
+fi
+if [ "$status" -ne 0 ] && command -v adb >/dev/null; then
+  adb_sh screencap -p /sdcard/e2e-final.png && "$ADB" pull /sdcard/e2e-final.png "$ARTIFACTS_DIR/final-screen.png" >/dev/null 2>&1 || true
+fi
+exit "$status"
