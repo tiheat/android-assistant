@@ -50,7 +50,7 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
   pelo botão de energia não corta a resposta em curso; a tela fica acesa só enquanto há sessão.
   Na tela bloqueada a resposta é falada e mostrada no painel, que só exibe a troca desta invocação;
   histórico e Configurações (API key) ficam no app, e **Abrir** pede o desbloqueio
-  (`requestDismissKeyguard`). Não há entrada de texto no painel. No Lume v2 (PR #__PR__) o painel
+  (`requestDismissKeyguard`). Não há entrada de texto no painel. No Lume v2 (PR #23) o painel
   tem só **Abrir** e **Fechar**; Fechar/toque fora também param a fala e cancelam o turno, e o
   swipe up equivale a Abrir ([ADR 0009](0009-design-lume-v2.md)).
 - **Privacidade da tela:** `setDisabledShowContext` desliga o contexto da tela; o assistente não
@@ -135,13 +135,13 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
 - **Recuperação do `VoiceServiceBinding`:** contorna um estado do sistema sem API privilegiada;
   alternar o estado do componente é um workaround a monitorar em novas versões do Android.
 - **"Aparecer sobre outros apps" (`SYSTEM_ALERT_WINDOW`):** a permissão já está declarada para o
-  fallback; o app **não pede automaticamente** (recomendação da nota de estado). No PR #__PR__,
+  fallback; o app **não pede automaticamente** (recomendação da nota de estado). No PR #23,
   Configurações → *Abrir o painel sem ser o assistente padrão* mostra o estado de "Notificações em
   tela cheia" (`USE_FULL_SCREEN_INTENT`, Android 14+) e "Aparecer sobre outros apps" (só até o
   Android 14) com atalhos para os ajustes, deixando claro que o caminho recomendado é o assistente
   padrão (achado P2-9 da revisão). Pedir automaticamente continua não adotado — `verificar`
   decisão final do usuário.
-- **Painel Lume v2:** 2 botões/gestos implementados no PR #__PR__ (`em andamento` até o merge;
+- **Painel Lume v2:** 2 botões/gestos implementados no PR #23 (`em andamento` até o merge;
   validação no A32 `pendente`). Ver [ADR 0009](0009-design-lume-v2.md).
 
 ## Links

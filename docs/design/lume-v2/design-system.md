@@ -2,7 +2,7 @@
 
 Sistema visual da direção **Lume** para o app Assistente (Kotlin + Jetpack Compose, módulo `:app`). Este documento formaliza tokens e componentes para virarem código; os mockups de referência estão nesta pasta ([`lume-v2.html`](lume-v2.html), [`design-system.html`](design-system.html) e [`mockups/`](mockups/)); a implementação está em `app/src/main/java/com/tiago/androidassistant/ui/designsystem/` (ver [README](README.md)).
 
-> **Status:** aprovada pelo usuário em 22/12/2026 e implementada no app (PR “feat(ui): Lume v2 + Design System”). Decisões abertas da seção 13 foram resolvidas — ver [README](README.md#decisões-aprovadas) e [ADR 0009](../../decisions/0009-design-lume-v2.md).
+> **Status:** aprovada pelo usuário em 22/12/2026 e implementada no app ([PR #23](https://github.com/tiheat/android-assistant/pull/23)). Decisões abertas da seção 13 foram resolvidas — ver [README](README.md#decisões-aprovadas) e [ADR 0009](../../decisions/0009-design-lume-v2.md).
 
 ## 1. Princípios
 

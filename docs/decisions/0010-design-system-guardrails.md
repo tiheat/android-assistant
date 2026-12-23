@@ -1,7 +1,7 @@
 # ADR 0010 — Design System: tokens, guardrails e previews
 
 - **Status:** aprovada (guardrails mergeados no PR #7); implementação do DS e migração de todas as
-  telas no [PR #__PR__](https://github.com/tiheat/android-assistant/pull/__PR__) (`em andamento` até o
+  telas no [PR #23](https://github.com/tiheat/android-assistant/pull/23) (`em andamento` até o
   merge), com a baseline legada **vazia**
 - **Registrado em:** 22/12/2026
 - **Evidências:** [AGENTS.md](../../AGENTS.md), [docs/design/README.md](../design/README.md),
@@ -64,7 +64,7 @@ resultado visual para revisão.
   telas; o custo é uma allowlist temporária que deve ser reduzida/zerada conforme a migração para o
   Lume v2 (o CI falha se a baseline ficar desatualizada).
 - **Sem `material-icons-extended`:** o Lume v2 usa 19 ícones vetoriais locais (`LumeIcons`).
-- **Estado no PR #__PR__:** a camada `ui/designsystem` existe (tokens, `LumeTheme`/`AppTheme`,
+- **Estado no PR #23:** a camada `ui/designsystem` existe (tokens, `LumeTheme`/`AppTheme`,
   componentes, orbe, painel); `AssistantScreen`, `SettingsScreen`, `AssistantRoleSection`,
   `BatteryOptimization` e `AssistActivity` foram migrados, o `ui/theme` legado foi removido e
   `config/design-system-baseline.txt` ficou sem entradas (`mise run design-check` verde). As

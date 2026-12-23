@@ -1,7 +1,7 @@
 # ADR 0009 — Design: direção Lume e Lume v2
 
 - **Status:** aprovada (decisões do usuário em 22/12/2026) e implementada em
-  [PR #__PR__](https://github.com/tiheat/android-assistant/pull/__PR__) (`feat/lume-v2-design-system`,
+  [PR #23](https://github.com/tiheat/android-assistant/pull/23) (`feat/lume-v2-design-system`,
   `em andamento` até o merge); validação no Galaxy A32 `pendente`.
 - **Registrado em:** 22/12/2026; atualizado em 22/12/2026 com a aprovação e a implementação.
 - **Evidências:** especificação versionada em [docs/design/lume-v2/](../design/lume-v2/README.md)
@@ -88,7 +88,7 @@ mensagens de erro. Em 22/12/2026 o usuário aprovou a especificação (snapshot 
 
 ## Pendências
 
-- Merge do PR #__PR__ e validação no Galaxy A32 (roteiro no PR): temas/modo, carinha e animações,
+- Merge do PR #23 e validação no Galaxy A32 (roteiro no PR): temas/modo, carinha e animações,
   painel (Abrir/Fechar/toque fora/swipe) inclusive com a tela bloqueada.
 - Rebase/porte dos PRs #10 e #12 para o DS.
 - Wake word “Hey Jarvis” vs nova (ex.: “Hey Lume”) segue em aberto ([ADR 0004](0004-wake-word.md)).
@@ -101,4 +101,4 @@ mensagens de erro. Em 22/12/2026 o usuário aprovou a especificação (snapshot 
 - [ADR 0008 — assistente, painel e continuidade](0008-assistente-painel-continuidade.md)
 - [ADR 0010 — guardrails do Design System](0010-design-system-guardrails.md)
 - [PR #7 — guardrails de Design System e documentação de design](https://github.com/tiheat/android-assistant/pull/7)
-- [PR #__PR__ — Lume v2 + Design System](https://github.com/tiheat/android-assistant/pull/__PR__)
+- [PR #23 — Lume v2 + Design System](https://github.com/tiheat/android-assistant/pull/23)
