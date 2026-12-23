@@ -4,9 +4,10 @@ Registro versionado das decisões, planos, validações e pendências do projeto
 o que antes ficava espalhado entre README, `docs/design/`, `AGENTS.md`, descrições de PRs e notas
 de sessão.
 
-**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `0dc0c0e` (merge do PR #15,
-após #13 em `2cafbee`, #20 em `bcbd069`, #21 em `840fb38`, #19 em `ba73065`, #18 em `a35f3f2` e #17
-em `0ce39c6`), com os PRs #10 e #12 (draft) e #22 e #23 abertos (`gh`, ver abaixo); CI da `main` pós-#16 verde.
+**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `b902890` (merge do PR #23,
+após #15 em `0dc0c0e`, #13 em `2cafbee`, #20 em `bcbd069`, #21 em `840fb38`, #19 em `ba73065`, #18
+em `a35f3f2` e #17 em `0ce39c6`), com os PRs #10 e #12 (draft) e #22 e #24 abertos (`gh`, ver
+abaixo); CI da `main` pós-#16 verde.
 **Fontes:** código e docs da `main`, PRs e runs (`gh`), notas de estado do projeto (Project
 knowledge, 22/12/2026) e a especificação aprovada do Lume v2, versionada em
 [`docs/design/lume-v2/`](../design/lume-v2/README.md) pelo PR #23 (as propostas locais
@@ -46,13 +47,13 @@ versionado junto do código.
 | [0006](0006-tts.md) | TTS Android + sanitização e frente via LiteLLM | Android/sanitização validada (A32); LiteLLM em andamento (PR #10) |
 | [0007](0007-sempre-ouvindo.md) | Modo Sempre ouvindo (FGS, wake lock, restauração) | validada (A32) |
 | [0008](0008-assistente-painel-continuidade.md) | Assistente padrão, painel, wake surface e continuidade | validada (A32)¹; confirmação da tela bloqueada no A32 pendente; sem histórico anterior com o aparelho bloqueado mergeado ([PR #15](https://github.com/tiheat/android-assistant/pull/15), `0dc0c0e`; A32 pendente) |
-| [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | aprovada; implementação em andamento (PR #23); A32 pendente; contraste de `outlineStrong`/`onPrimary` sobre `tertiary` aceito pelo usuário |
-| [0010](0010-design-system-guardrails.md) | Design System: tokens, guardrails e previews | aprovada (guardrails); DS + migração com baseline vazia em andamento (PR #23) |
+| [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | aprovada; implementada no PR #23 (merge `b902890`); A32 pendente; contraste de `outlineStrong`/`onPrimary` sobre `tertiary` aceito pelo usuário |
+| [0010](0010-design-system-guardrails.md) | Design System: tokens, guardrails e previews | aprovada; DS + migração com baseline vazia no PR #23 (merge `b902890`) |
 | [0011](0011-ci-e-fluxo-pr.md) | CI GitHub Actions e fluxo de PR | aprovada; falha intermitente corrigida no PR #16 (`1ba0f8a`); CI da `main` pós-#16 verde |
 | [0012](0012-modelos-e-binarios.md) | Modelos e binários fora do git | aprovada |
 | [0013](0013-serena-e-registro.md) | Serena e registro de decisões | aprovada |
 | [0014](0014-https-rede.md) | Rede: HTTPS obrigatório em release, cleartext só em debug | aprovada (PR #17 mergeado em `0ce39c6`) |
-| [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código sem LICENSE) | em andamento — avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); licença do código, WAVs macOS e tela in-app pendentes |
+| [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0) | em andamento — licença própria Apache-2.0 com `LICENSE` (PR #24); avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); WAVs macOS e tela in-app pendentes |
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
@@ -96,6 +97,23 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 ### Implementado e coberto por testes
 
+- **Licença do código próprio em Apache-2.0 (PR #24):** `LICENSE` na raiz com o texto oficial
+  completo e o apêndice `Copyright 2026 Tiago Almeida`; README, `THIRD_PARTY_NOTICES.md` + cópia
+  no APK, ADR 0015 e `ThirdPartyNoticesTest` atualizados. A Apache-2.0 cobre **somente** o código
+  próprio e não altera nem concede direitos sobre terceiros/modelos; os três modelos openWakeWord
+  seguem CC BY-NC-SA 4.0 (uso não comercial, atribuição e share-alike), baixados em runtime, fora
+  do APK e do repositório — uso comercial do app exigiria trocar a wake word por licença
+  permissiva (ex.: microWakeWord, Apache-2.0) ou usar modelo próprio. Coberto por
+  `mise run check`, `mise run design-check` e `compileDebugAndroidTestKotlin`.
+  [ADR 0015](0015-licencas-e-atribuicoes.md).
+- **Lume v2 + Design System — PR #23 mergeado (`b902890`):** DS, 4 temas × claro/escuro, modo de
+  aparência, telas/painel migrados (inclui o `AssistantRoleCard` do #20 no DS), baseline vazia,
+  prints e P2-9/10/11 da revisão; falta validação no A32. Decisões no
+  [ADR 0009](0009-design-lume-v2.md) (inclui a aceitação, pelo usuário, do contraste abaixo do
+  mínimo de `outlineStrong` e de `onPrimary` sobre `tertiary`); guardrails/migração no
+  [ADR 0010](0010-design-system-guardrails.md). **Com o merge**, os PRs #10 (TTS) e #12 (STT) fazem
+  rebase e portam as seções "Voz do assistente" e "Transcrição da fala" para o padrão de
+  Configurações do DS ([docs/design/lume-v2/README.md](../design/lume-v2/README.md#configurações-extensíveis)).
 - **Rede/HTTPS em release (PR #17, mergeado em `0ce39c6`; rebaseado após o #14):** manifest principal com
   `usesCleartextTraffic="false"`, overlay debug com `true`, validação/repositório/cliente
   rejeitando `http://` em release com mensagem em pt-BR e testes dos endpoints LLM/TTS/STT.
@@ -118,14 +136,6 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 ### Em andamento
 
-- **Lume v2 + Design System — PR #23 aberto** (`feat/lume-v2-design-system`): DS, 4 temas ×
-  claro/escuro, modo de aparência, telas/painel migrados (inclui o `AssistantRoleCard` do #20 no
-  DS), baseline vazia, prints e P2-9/10/11 da revisão; falta merge e validação no A32. Decisões no
-  [ADR 0009](0009-design-lume-v2.md) (inclui a aceitação, pelo usuário, do contraste abaixo do
-  mínimo de `outlineStrong` e de `onPrimary` sobre `tertiary`); guardrails/migração no
-  [ADR 0010](0010-design-system-guardrails.md). **Depois do merge**, os PRs #10 (TTS) e #12 (STT)
-  fazem rebase e portam as seções "Voz do assistente" e "Transcrição da fala" para o padrão de
-  Configurações do DS ([docs/design/lume-v2/README.md](../design/lume-v2/README.md#configurações-extensíveis)).
 - **TTS via LiteLLM — PR #10 aberto (draft)** (`feat/tts-litellm`, fora da `main`; em revisão): já
   atualiza o [ADR 0006](0006-tts.md) e este índice no branch; falta validação no A32 — `verificar`
   merge/validação. Ao rebasear após #17, deve usar `OpenAiEndpoints.audioSpeech`, injetar
@@ -147,8 +157,9 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 - **Outros PRs abertos que também tocam `docs/decisions/`:** o **#13**
   ([ADR 0004](0004-wake-word.md): dump de áudio de diagnóstico opt-in) foi mergeado em `2cafbee`. Numeração dos ADRs novos:
   **#17 = 0014**, **#18 = 0015** e **#20 = 0016** já mergeados; os demais seguem os ADRs
-  existentes. O **#22** é CI de wake surface e o **#23** é o Lume v2/Design System (aberto; ver
-  o item acima).
+  existentes. O **#22** (CI de wake surface) segue aberto, o **#23** (Lume v2/Design System) foi
+  mergeado em `b902890` e o **#24** (licença Apache-2.0 do código próprio) está aberto e atualiza
+  o [ADR 0015](0015-licencas-e-atribuicoes.md).
 - **Correções P2 da revisão geral — PR #21 mergeado (`840fb38`)** (`fix/p2-llm-audio-robustness`):
   backlog de áudio conta só blocos enfileirados; erro no SSE e `finish_reason` anormal viram
   `LlmException.Stream`; avisos HTTP amigáveis por status sem expor corpo/SSE bruto (detalhe só
@@ -169,9 +180,6 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   se recupere na próxima wake word fora da tela? Manter o assistente digital desligado até o
   Android 11 ou, no futuro, subir `minSdk`/implementar reconhecedor real? Calibrar a carência de
   30 s com os logs do A32 — [ADR 0016](0016-assistente-android-12-voice-service.md).
-- **Licença do código próprio:** escolher e aprovar a licença do repositório (ou manter sem
-  licença); criar `LICENSE` só depois da decisão. O repositório segue **sem `LICENSE`** (aviso
-  provisório de todos os direitos reservados, sujeito a aprovação) — [ADR 0015](0015-licencas-e-atribuicoes.md).
 - **Contrato das vozes do macOS (WAVs de teste):** confirmar se a redistribuição dos WAVs
   sintetizados com `say` (Samantha, Daniel, Eddy, Luciana) é permitida ou substituí-los por
   gravações próprias/síntese com licença explícita — [ADR 0015](0015-licencas-e-atribuicoes.md).
@@ -196,18 +204,16 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 PRs #1–#9, #11, #14 (merge `4b8953f`), #16 (merge `1ba0f8a`), #17 (merge `0ce39c6`), #18
 (merge `a35f3f2`), #19 (merge `ba73065`), #20 (merge `bcbd069`), #21 (merge `840fb38`), #13
-(merge `2cafbee`) e #15 (merge `0dc0c0e`) estão **mergeados**. Abertos na consulta (`gh`,
-22/12/2026): **#10** (TTS LiteLLM, draft), **#12** (STT LiteLLM, draft), **#22** (CI de wake
-surface) e **#23** (Lume v2 + Design System). Este registro nasceu no PR #11 (merge `0ea5b16`).
-Com o PR #18 ([ADR 0015](0015-licencas-e-atribuicoes.md)) mergeado, a Nunito (SIL OFL 1.1) do PR
-#23 entra nos avisos de terceiros; a tela in-app de licenças fica para depois da migração do
-Design System.
+(merge `2cafbee`), #15 (merge `0dc0c0e`) e #23 (merge `b902890`) estão **mergeados**. Abertos na
+consulta (`gh`, 22/12/2026): **#10** (TTS LiteLLM, draft), **#12** (STT LiteLLM, draft), **#22**
+(CI de wake surface) e **#24** (licença Apache-2.0 do código próprio). Este registro nasceu no PR
+#11 (merge `0ea5b16`). Com o PR #23 mergeado, a Nunito (SIL OFL 1.1) já está nos avisos de
+terceiros; a tela in-app de licenças fica para depois da migração do Design System.
 
-Os PRs que editam `docs/decisions/README.md` e/ou ADRs — **#10** (ADR 0006/índice) e
-**#23** (ADRs 0008/0009/0010/índice) — fazem rebase na `main` pós-#15 (`0dc0c0e`) e
-mantêm suas atualizações; **#12** atualiza o ADR 0005 e o índice no rebase antes do merge. Até
-lá, cada frente descreve os detalhes no próprio PR/branch e aqui fica só o estado resumido, sem
-duplicar.
+Os PRs que editam `docs/decisions/README.md` e/ou ADRs — **#10** (ADR 0006/índice) e **#12**
+(ADR 0005/índice) — fazem rebase na `main` pós-#23 (`b902890`) e mantêm suas atualizações; o
+**#24** (ADR 0015/índice) já nasce sobre `b902890`. Até lá, cada frente descreve os detalhes no
+próprio PR/branch e aqui fica só o estado resumido, sem duplicar.
 
 | PR | Título | Estado |
 | --- | --- | --- |
@@ -233,7 +239,8 @@ duplicar.
 | [#20](https://github.com/tiheat/android-assistant/pull/20) | fix(voice): assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | mergeado (`bcbd069`) |
 | [#21](https://github.com/tiheat/android-assistant/pull/21) | fix: corrige achados P2 de áudio, SSE, erros HTTP e modelos | mergeado (`840fb38`) |
 | [#22](https://github.com/tiheat/android-assistant/pull/22) | ci(instrumented): roda wake surface no CI e falha classe pulada | **aberto** |
-| [#23](https://github.com/tiheat/android-assistant/pull/23) | feat(ui): Lume v2 + Design System em todo o app | **aberto** (#10/#12 portam Configurações depois do merge) |
+| [#23](https://github.com/tiheat/android-assistant/pull/23) | feat(ui): Lume v2 + Design System em todo o app | mergeado (`b902890`; ADR 0009/0010; A32 pendente; #10/#12 portam Configurações após o merge) |
+| [#24](https://github.com/tiheat/android-assistant/pull/24) | docs(licenças): licencia código próprio em Apache-2.0 | **aberto** (ADR 0015/índice) |
 
 ## Como manter o registro vivo
 

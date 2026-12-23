@@ -13,12 +13,17 @@ obrigatórios ficam em `app/src/main/assets/licenses/` (índice em `licenses/IND
 textos listados em `INDEX.md` (pendente de implementação junto do Design System — ver
 [ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).
 
-> **Licença do código próprio:** o repositório ainda **não possui arquivo `LICENSE`**; a licença
-> do código deste projeto está pendente de decisão do proprietário
-> ([ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).
-> Provisoriamente, e sujeito a aprovação/definição futura, não há licença de uso concedida para
-> o código próprio além do permitido por lei (todos os direitos reservados ao autor). Os
-> componentes de terceiros abaixo permanecem sob suas próprias licenças.
+> **Licença do código próprio:** o código-fonte próprio deste projeto é licenciado sob a
+> [Apache License 2.0](https://github.com/tiheat/android-assistant/blob/main/LICENSE) (texto
+> completo em `LICENSE` na raiz; Copyright 2026 Tiago Almeida), conforme o
+> [ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md).
+> A Apache-2.0 cobre **somente** o código próprio e **não altera nem concede direitos** sobre
+> componentes, bibliotecas, fontes, modelos ou outros ativos de terceiros, que permanecem sob suas
+> próprias licenças. Em especial, os três modelos pré-treinados do openWakeWord usados pela wake
+> word (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`) são
+> **CC BY-NC-SA 4.0** (uso não comercial, atribuição e share-alike), baixados em runtime, fora do
+> APK e do repositório; uso comercial do app exigiria substituir a wake word por licença
+> permissiva (ex.: microWakeWord, Apache-2.0) ou usar modelo próprio.
 
 ## Runtime do APK release (`releaseRuntimeClasspath` resolvido)
 
@@ -159,7 +164,8 @@ Os textos completos exigidos pelas licenças/avisos ficam em `app/src/main/asset
   arquivo, a cópia em `app/src/main/assets/third_party_notices.md`, os textos em
   `app/src/main/assets/licenses/` e `licenses/INDEX.md` juntos; o teste `ThirdPartyNoticesTest`
   confere igualdade raiz × asset, versões contra `gradle/libs.versions.toml`, textos obrigatórios,
-  índice/ADR e ausência de concessão de licença própria.
+  índice/ADR, `LICENSE` Apache-2.0 do código próprio e a ressalva de que ela não altera nem concede
+  direitos sobre terceiros/modelos.
 - A tela in-app de licenças (exibindo `assets/third_party_notices.md` e todos os textos listados
   em `assets/licenses/INDEX.md`) está **pendente** e deve ser implementada dentro da camada do
   Design System, com previews e prints no PR (ver
