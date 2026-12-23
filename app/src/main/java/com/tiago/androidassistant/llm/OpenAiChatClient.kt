@@ -2,6 +2,7 @@ package com.tiago.androidassistant.llm
 
 import com.tiago.androidassistant.net.CleartextPolicy
 import com.tiago.androidassistant.net.OpenAiEndpoints
+import com.tiago.androidassistant.net.RetryPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -22,15 +23,18 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Cliente OpenAI-compatible: `POST {baseUrl}/v1/chat/completions` com
@@ -42,9 +46,17 @@ import java.util.concurrent.TimeUnit
 class OpenAiChatClient(
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val cleartextPolicy: CleartextPolicy = CleartextPolicy.HttpsOnly,
+    private val retryPolicy: RetryPolicy = RetryPolicy.None,
 ) : ChatClient {
 
-    override fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk> = flow {
+    override fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk> =
+        streamChat(config, messages) { }
+
+    override fun streamChat(
+        config: LlmConfig,
+        messages: List<ChatMessage>,
+        onRetry: (RetryNotice) -> Unit,
+    ): Flow<ChatChunk> = flow {
         val url = chatCompletionsUrl(config.baseUrl, cleartextPolicy)
         if (url == null) {
             val parsed = config.baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
@@ -58,7 +70,7 @@ class OpenAiChatClient(
         }
 
         val request = buildRequest(url, config, messages)
-        val call = httpClient.newCall(request)
+        val current = AtomicReference<Call?>(null)
         // Cancela a chamada HTTP assim que a coroutine coletora for cancelada (teto da resposta,
         // "Cancelar", fechar a sessão), desbloqueando execute()/leituras pendentes no socket. Um
         // filho que espera o cancelamento roda noutra thread do IO, enquanto esta está presa no
@@ -69,24 +81,23 @@ class OpenAiChatClient(
                 try {
                     awaitCancellation()
                 } finally {
-                    call.cancel()
+                    current.get()?.cancel()
                 }
             }
             try {
-                streamResponse(call)
+                streamResponse(request, current, onRetry)
             } finally {
                 canceller.cancel()
             }
         }
     }.flowOn(Dispatchers.IO)
 
-    private suspend fun FlowCollector<ChatChunk>.streamResponse(call: Call) {
-        val response = try {
-            call.execute()
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw mapIOException(e)
-        }
+    private suspend fun FlowCollector<ChatChunk>.streamResponse(
+        request: Request,
+        current: AtomicReference<Call?>,
+        onRetry: (RetryNotice) -> Unit,
+    ) {
+        val response = executeWithRetry(request, current, onRetry)
         response.use { resp ->
             if (!resp.isSuccessful) {
                 val body = try {
@@ -95,7 +106,7 @@ class OpenAiChatClient(
                     currentCoroutineContext().ensureActive()
                     ""
                 }
-                throw LlmException.Http(resp.code, body.trim().take(MAX_ERROR_BODY_CHARS))
+                throw LlmException.Http(resp.code, body.trim().take(MAX_ERROR_BODY_CHARS), resp.header("Retry-After"))
             }
             val body = resp.body ?: throw LlmException.Protocol("Resposta sem corpo")
             val source = body.source()
@@ -115,6 +126,48 @@ class OpenAiChatClient(
                 if (finishReason.equals("stop", ignoreCase = true)) break
                 throw finishReasonError(finishReason)
             }
+        }
+    }
+
+    /**
+     * Executa o POST com no máximo [RetryPolicy.maxRetries] repetições, **só antes de haver uma
+     * resposta aproveitável**: falha de conexão sem envio ou HTTP 429/5xx (ADR 0020). Depois de um
+     * 2xx, de timeout de leitura, de 4xx (401/422...) ou de qualquer byte do corpo SSE, nunca
+     * repete. Devolve a resposta (2xx, ou o erro final que o chamador converte em
+     * [LlmException.Http]).
+     */
+    private suspend fun executeWithRetry(
+        request: Request,
+        current: AtomicReference<Call?>,
+        onRetry: (RetryNotice) -> Unit,
+    ): Response {
+        val startedAt = retryPolicy.nowMs()
+        val attemptMs = httpClient.connectTimeoutMillis.toLong()
+        var retries = 0
+        while (true) {
+            val call = httpClient.newCall(request)
+            current.set(call)
+            // Cancelado entre uma tentativa e outra: o canceller já passou, cancela aqui.
+            currentCoroutineContext().ensureActive()
+            var waitMs = 0L
+            try {
+                val response = call.execute()
+                if (response.isSuccessful) return response
+                val delayMs = retryPolicy.httpDelayMs(response.code, response.header("Retry-After"), retries + 1)
+                if (delayMs == null || !retryPolicy.fitsBudget(startedAt, delayMs, attemptMs)) return response
+                response.close()
+                waitMs = delayMs
+            } catch (e: IOException) {
+                currentCoroutineContext().ensureActive()
+                val delayMs = retryPolicy.ioDelayMs(e, retries + 1)
+                if (delayMs == null || !retryPolicy.fitsBudget(startedAt, delayMs, attemptMs)) {
+                    throw mapIOException(e)
+                }
+                waitMs = delayMs
+            }
+            retries++
+            onRetry(RetryNotice(attempt = retries + 1, delayMs = waitMs))
+            retryPolicy.sleep(waitMs) // cancelável: cancelar a coroutine interrompe a espera
         }
     }
 
@@ -246,7 +299,12 @@ class OpenAiChatClient(
          */
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .followSslRedirects(false)
-            .connectTimeout(15, TimeUnit.SECONDS)
+            // O OkHttp reenvia o POST uma vez se a conexão (velha do pool) cair sem resposta; mantido
+            // por decisão de produto (ADR 0020). Keep-alive de 60 s evita reaproveitar conexão
+            // que NAT/proxy já derrubou; connect de 10 s: rede ruim falha (ou repete) logo.
+            .retryOnConnectionFailure(true)
+            .connectionPool(ConnectionPool(5, 60, TimeUnit.SECONDS))
+            .connectTimeout(10, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .build()

@@ -592,13 +592,18 @@ class AssistantController(
         val reply = StringBuilder()
         var completed = false
         var failure: Throwable? = null
-        val deltas = chatClient.streamChat(llmConfig, request)
+        val deltas = chatClient.streamChat(llmConfig, request) { retry ->
+            // Espera de retry (ADR 0020): avisa na tela só se for perceptível (> 2 s).
+            if (retry.delayMs > RETRY_NOTICE_UI_MS) _notice.value = NOTICE_RETRYING
+        }
             .map { it.delta }
             .onEach { delta ->
+                if (_notice.value == NOTICE_RETRYING) _notice.value = null
                 reply.append(delta)
                 updateMessage(replyId, reply.toString(), MessageStatus.STREAMING)
             }
             .onCompletion { cause ->
+                if (_notice.value == NOTICE_RETRYING) _notice.value = null
                 when (cause) {
                     null -> completed = true
                     is CancellationException -> Unit
@@ -757,6 +762,8 @@ class AssistantController(
         const val NOTICE_NOT_CONFIGURED =
             "Configure a URL base e o modelo em Configurações para o assistente responder."
         const val NOTICE_EMPTY_REPLY = "O servidor não retornou texto."
+        const val NOTICE_RETRYING = "Tentando de novo…"
+        private const val RETRY_NOTICE_UI_MS = 2_000L
         const val NOTICE_REPLY_TIMEOUT = "A resposta demorou demais e foi interrompida."
         const val NOTICE_FOCUS_DENIED =
             "Áudio ocupado por outro app (ligação?): a resposta ficou só na tela."
