@@ -320,6 +320,12 @@ class E2eHarness(
     fun firstAt(afterMs: Long = 0, predicate: (AssistantState) -> Boolean): Long? =
         synchronized(timeline) { timeline.firstOrNull { it.first >= afterMs && predicate(it.second) }?.first }
 
+    /** Como [firstAt], esperando o coletor da linha do tempo registrar a transição (até [timeoutMs]). */
+    fun awaitFirstAt(afterMs: Long = 0, timeoutMs: Long = 5_000, predicate: (AssistantState) -> Boolean): Long {
+        waitFor(timeoutMs, "transição na linha do tempo") { firstAt(afterMs, predicate) != null }
+        return firstAt(afterMs, predicate)!!
+    }
+
     /** Classes de estado vistas (ex.: "Capturing"), na ordem. */
     fun seenStates(): List<String> = synchronized(states) { states.map { it::class.simpleName.orEmpty() }.distinct() }
 

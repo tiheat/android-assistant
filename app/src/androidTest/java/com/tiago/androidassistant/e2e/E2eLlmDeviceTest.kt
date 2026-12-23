@@ -47,8 +47,7 @@ class E2eLlmDeviceTest {
         val before = llm.requestCount
         val t = android.os.SystemClock.elapsedRealtime()
         controller.submitText(text)
-        waitFor(timeoutMs, "Thinking depois de '$text'") { firstAt(t) { it == AssistantState.Thinking } != null }
-        val thinking = firstAt(t) { it == AssistantState.Thinking }!!
+        val thinking = awaitFirstAt(t, timeoutMs) { it == AssistantState.Thinking }
         waitFor(timeoutMs, "volta a escutar depois de '$text'") { firstAt(thinking) { it == AssistantState.Listening } != null }
         e2eLog("LLM '$text': pedidos=${llm.requestCount - before} aviso=${controller.notice.value} msgs=${controller.messages.value}")
         return controller.notice.value

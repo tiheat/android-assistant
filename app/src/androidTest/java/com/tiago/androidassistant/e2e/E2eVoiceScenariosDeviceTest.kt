@@ -102,11 +102,11 @@ class E2eVoiceScenariosDeviceTest {
         }
 
         // Latência por etapa (a partir das transições de estado).
-        val capturing = h.firstAt(ready) { it is AssistantState.Capturing }!!
-        val transcribing = h.firstAt(capturing) { it == AssistantState.Transcribing }!!
-        val thinking = h.firstAt(transcribing) { it == AssistantState.Thinking }!!
-        val speaking = h.firstAt(thinking) { it == AssistantState.Speaking }!!
-        val back = h.firstAt(speaking) { it == AssistantState.Listening }!!
+        val capturing = h.awaitFirstAt(ready) { it is AssistantState.Capturing }
+        val transcribing = h.awaitFirstAt(capturing) { it == AssistantState.Transcribing }
+        val thinking = h.awaitFirstAt(transcribing) { it == AssistantState.Thinking }
+        val speaking = h.awaitFirstAt(thinking) { it == AssistantState.Speaking }
+        val back = h.awaitFirstAt(speaking) { it == AssistantState.Listening }
         E2eMetrics.check("capture_ms", transcribing - capturing, "ms", "V-01")
         E2eMetrics.check("transcribe_ms", thinking - transcribing, "ms", "V-01")
         E2eMetrics.check("think_to_speech_ms", speaking - thinking, "ms", "V-01")
