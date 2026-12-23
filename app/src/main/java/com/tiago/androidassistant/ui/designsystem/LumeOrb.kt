@@ -45,28 +45,15 @@ enum class LumeOrbPhase {
     val hasEars: Boolean get() = this == LISTEN || this == CAPTURE
 }
 
-/** Família de cor do estado (selo e orbe). */
+/** Família de cor semântica dos componentes (selos, avisos, ícones). Não se aplica ao Lume: ele tem cor única. */
 enum class LumeTone { NEUTRAL, PRIMARY, SUCCESS, SECONDARY, TERTIARY, WARNING, ERROR }
 
-val LumeOrbPhase.tone: LumeTone
-    get() = when (this) {
-        LumeOrbPhase.IDLE -> LumeTone.NEUTRAL
-        LumeOrbPhase.DOWNLOAD -> LumeTone.TERTIARY
-        LumeOrbPhase.LISTEN -> LumeTone.PRIMARY
-        LumeOrbPhase.CAPTURE -> LumeTone.SUCCESS
-        LumeOrbPhase.TRANSCRIBE, LumeOrbPhase.THINK -> LumeTone.SECONDARY
-        LumeOrbPhase.SPEAK -> LumeTone.TERTIARY
-        LumeOrbPhase.ERROR, LumeOrbPhase.DENIED -> LumeTone.ERROR
-    }
-
-private fun LumeOrbColors.gradient(phase: LumeOrbPhase): Pair<Color, Color> = when (phase) {
-    LumeOrbPhase.IDLE -> idleA to idleB
-    LumeOrbPhase.LISTEN -> listenA to listenB
-    LumeOrbPhase.CAPTURE -> captureA to captureB
-    LumeOrbPhase.TRANSCRIBE, LumeOrbPhase.THINK -> processA to processB
-    LumeOrbPhase.DOWNLOAD, LumeOrbPhase.SPEAK -> speakA to speakB
-    LumeOrbPhase.ERROR, LumeOrbPhase.DENIED -> errorA to errorB
-}
+/**
+ * Gradiente do corpo do Lume. A cor é única por tema/modo e NÃO depende da [phase] (ADR 0009):
+ * o estado aparece só em expressão, movimento, texto e selo.
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun LumeOrbColors.gradient(phase: LumeOrbPhase): Pair<Color, Color> = lumeA to lumeB
 
 /** Valores de animação da carinha num quadro (0 = repouso). */
 private class FaceMotion(
@@ -258,10 +245,10 @@ fun LumeOrb(
             val r = blob * 0.17f
             val bc = c + Offset(blob * 0.40f, blob * 0.36f)
             drawCircle(colors.surface, radius = r, center = bc)
-            drawCircle(colors.errorContainer, radius = r, center = bc, style = Stroke(thin))
+            drawCircle(b, radius = r, center = bc, style = Stroke(thin))
             val iconSize = r * 1.15f
             translate(bc.x - iconSize / 2, bc.y - iconSize / 2) {
-                with(badgeIcon) { draw(Size(iconSize, iconSize), colorFilter = ColorFilter.tint(colors.error)) }
+                with(badgeIcon) { draw(Size(iconSize, iconSize), colorFilter = ColorFilter.tint(b)) }
             }
         }
     }

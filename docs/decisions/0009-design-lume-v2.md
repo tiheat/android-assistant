@@ -71,6 +71,18 @@ mensagens de erro. Em 22/12/2026 o usuário aprovou a especificação (snapshot 
   acessível “Abrir o app” equivalente ao swipe; teste instrumentado `LumeSemanticsDeviceTest`.
 - **P2-11:** camada do DS criada, telas migradas, baseline do guardrail vazia e `@Preview`s.
 
+### Cor única do Lume (aprovada em 23/12/2026, `fix/lume-color`)
+
+O Lume mudava de cor por fase (`process` na transcrição/pensamento era a família `secondary` do tema:
+lilás/salmão/rosa, destoando da marca). Decisão do usuário: **o Lume mantém sempre a mesma cor para o
+tema**, independentemente do estado. Implementação: `LumeOrbColors` passa a ter só `lumeA/lumeB`
+(gradiente antes chamado `listen`, família `primary`) + `foreground`/`face`; `LumeOrb`,
+`LumeStatusChip` (sempre `primaryContainer`) e `LumeProgressBar` (`lumeB`) não escolhem cor por fase;
+erro/sem permissão ficam na cor do tema e usam expressão + selo de alerta/microfone cortado (decisão do usuário, 23/12/2026: “cor do tema” também para o selo pequeno “!”/microfone cortado, que usa `orb.lumeB` em ícone e borda sobre `surface`, não `error`; o estado vai pela forma do ícone). Teste:
+`LumeThemeTest` (cor idêntica em todas as fases, temas e modos). Design:
+[design-system.md](../design/lume-v2/design-system.md#4-orbe-e-estados). Previews (capturas reais; mocks com os
+tokens): [previews/lume-cor-fixa/](../design/lume-v2/previews/lume-cor-fixa/) (capturas reais do emulador) e `previews/lume-cor-fixa-*-mock.png` (mocks). Validação no A32: `pendente`.
+
 ### Contraste abaixo do mínimo aceito pelo usuário (22/12/2026)
 
 O usuário decidiu **manter os tokens aprovados** mesmo sem atingir o contraste mínimo nestes

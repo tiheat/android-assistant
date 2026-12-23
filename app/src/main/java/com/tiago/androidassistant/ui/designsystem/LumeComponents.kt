@@ -321,14 +321,17 @@ fun LumeIconButton(
 // Selos, cartões e avisos
 // ---------------------------------------------------------------------------------------------
 
-/** Selo de estado (pill): ponto ou mini ondas (3 barras) + texto; anuncia [text] como estado. */
+/**
+ * Selo de estado do Lume (pill): ponto ou mini ondas (3 barras) + texto; anuncia [text] como estado.
+ * Segue a cor fixa do tema (família `primary`), igual ao orbe, em todos os estados: o estado vai só no texto.
+ */
 @Composable
-fun LumeStatusChip(text: String, tone: LumeTone, modifier: Modifier = Modifier, waves: Boolean = false) {
-    val fg = tone.onContainer()
-    val dot = if (tone == LumeTone.NEUTRAL) AppTheme.colors.muted else tone.onContainer()
+fun LumeStatusChip(text: String, modifier: Modifier = Modifier, waves: Boolean = false) {
+    val fg = AppTheme.colors.onPrimaryContainer
+    val dot = fg
     Surface(
         shape = AppTheme.shapes.pill,
-        color = tone.container(),
+        color = AppTheme.colors.primaryContainer,
         contentColor = fg,
         modifier = modifier
             .heightIn(min = AppTheme.sizes.chipHeight)
@@ -667,7 +670,7 @@ fun LumeThemeCard(
             drawRect(dark.background, topLeft = Offset(size.width * 0.55f, 0f), size = Size(size.width * 0.45f, size.height))
             val r = size.height * 0.32f
             val c = Offset(size.width * 0.5f, size.height / 2)
-            drawCircle(Brush.radialGradient(listOf(light.orb.listenA, light.orb.listenB), center = c - Offset(r * 0.4f, r * 0.4f), radius = r * 1.8f), radius = r, center = c)
+            drawCircle(Brush.radialGradient(listOf(light.orb.lumeA, light.orb.lumeB), center = c - Offset(r * 0.4f, r * 0.4f), radius = r * 1.8f), radius = r, center = c)
         }
         Spacer(Modifier.height(AppTheme.spacing.xs))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = AppTheme.spacing.xxs)) {
@@ -690,12 +693,11 @@ fun LumeThemeCard(
     }
 }
 
-/** Barra de progresso real (download dos modelos). */
+/** Barra de progresso real (download dos modelos), na cor fixa do Lume do tema. */
 @Composable
-fun LumeProgressBar(progress: Float, modifier: Modifier = Modifier, tone: LumeTone = LumeTone.TERTIARY) {
+fun LumeProgressBar(progress: Float, modifier: Modifier = Modifier) {
     val track = AppTheme.colors.surfaceContainer
-    val start = AppTheme.colors.orb.speakA
-    val end = tone.accent()
+    val fill = AppTheme.colors.orb.lumeB
     Canvas(
         modifier
             .fillMaxWidth()
@@ -703,7 +705,7 @@ fun LumeProgressBar(progress: Float, modifier: Modifier = Modifier, tone: LumeTo
             .clip(AppTheme.shapes.pill),
     ) {
         drawRect(track)
-        drawRect(Brush.horizontalGradient(listOf(start, end)), size = Size(size.width * progress.coerceIn(0f, 1f), size.height))
+        drawRect(fill, size = Size(size.width * progress.coerceIn(0f, 1f), size.height))
     }
 }
 

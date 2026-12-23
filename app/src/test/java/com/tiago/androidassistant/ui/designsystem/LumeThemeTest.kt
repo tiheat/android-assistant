@@ -135,15 +135,35 @@ class LumeThemeTest {
     }
 
     @Test
-    fun `cada estado do orbe tem familia de cor semantica`() {
-        assertEquals(LumeTone.NEUTRAL, LumeOrbPhase.IDLE.tone)
-        assertEquals(LumeTone.PRIMARY, LumeOrbPhase.LISTEN.tone)
-        assertEquals(LumeTone.SUCCESS, LumeOrbPhase.CAPTURE.tone)
-        assertEquals(LumeTone.SECONDARY, LumeOrbPhase.TRANSCRIBE.tone)
-        assertEquals(LumeTone.SECONDARY, LumeOrbPhase.THINK.tone)
-        assertEquals(LumeTone.TERTIARY, LumeOrbPhase.SPEAK.tone)
-        assertEquals(LumeTone.ERROR, LumeOrbPhase.ERROR.tone)
-        assertEquals(LumeTone.ERROR, LumeOrbPhase.DENIED.tone)
+    fun `a cor do Lume e identica em todas as fases em todos os temas e modos`() {
+        // Cor única por tema/modo (ADR 0009): o orbe só lê lumeA/lumeB, sem seleção por fase.
+        val fields = LumeOrbColors::class.java.declaredFields.map { it.name }.filterNot { it == "Companion" || it.startsWith("$") }.toSet()
+        assertEquals(setOf("lumeA", "lumeB", "foreground", "face"), fields)
+        val perTheme = LumeThemeId.entries.map { id ->
+            listOf(false, true).map { dark ->
+                val c = LumeThemeCatalog.theme(id, dark)
+                c.orb.lumeA to c.orb.lumeB
+            }
+        }
+        // Pares distintos entre temas (cada tema tem a sua cor) e iguais para qualquer fase.
+        assertEquals(8, perTheme.flatten().toSet().size)
+        for (phase in LumeOrbPhase.entries) {
+            for (id in LumeThemeId.entries) {
+                for (dark in listOf(false, true)) {
+                    val c = LumeThemeCatalog.theme(id, dark)
+                    assertEquals("$phase $id", c.orb.lumeA to c.orb.lumeB, c.orb.gradient(phase))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `lume segue a familia primary do tema`() {
+        assertEquals(Color(0xFFFFC3A8), LumeThemeCatalog.theme(LumeThemeId.CREME, false).orb.lumeA)
+        assertEquals(Color(0xFFCC6B49), LumeThemeCatalog.theme(LumeThemeId.CREME, false).orb.lumeB)
+        assertEquals(Color(0xFF3FA89E), LumeThemeCatalog.theme(LumeThemeId.MARE, true).orb.lumeB)
+        assertEquals(Color(0xFF9A6BC0), LumeThemeCatalog.theme(LumeThemeId.LAVANDA, false).orb.lumeB)
+        assertEquals(Color(0xFF6A9E7C), LumeThemeCatalog.theme(LumeThemeId.FLORESTA, true).orb.lumeB)
     }
 
     @Test
