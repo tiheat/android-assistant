@@ -1,0 +1,280 @@
+# Build de release manual (ADR 0019). Só workflow_dispatch: não roda em pull_request (nem de fork),
+# e só quem tem permissão de escrita no repositório consegue disparar. Secrets (todos opcionais):
+#   ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD  assinatura de produção
+#   SENTRY_DSN          embutido no app (vazio = build sem Sentry)
+#   SENTRY_AUTH_TOKEN   upload do mapping R8, só quando o minify estiver ligado
+# Exemplo: gh workflow run release.yml --repo tiheat/android-assistant -f artifact=both -f version_code=2
+name: Release build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag ou SHA a compilar (vazio = branch escolhida no disparo)"
+        type: string
+        default: ""
+      artifact:
+        description: "Formato do artefato"
+        type: choice
+        options: [apk, aab, both]
+        default: apk
+      version_name:
+        description: "versionName (vazio = o do build.gradle.kts)"
+        type: string
+        default: ""
+      version_code:
+        description: "versionCode inteiro (vazio = o do build.gradle.kts)"
+        type: string
+        default: ""
+      signing:
+        description: "auto = keystore de produção se os secrets existirem, senão chave de debug; release = exige o keystore; debug = sempre chave de debug"
+        type: choice
+        options: [auto, release, debug]
+        default: auto
+      require_sentry:
+        description: "Falha se SENTRY_DSN faltar (e SENTRY_AUTH_TOKEN, quando houver minify)"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Compila e valida, sem enviar mapping ao Sentry e sem publicar o artefato"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build de release
+    # Nunca em cópias (forks) do repositório: lá não há secrets e o job não tem sentido.
+    if: github.repository == 'tiheat/android-assistant'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Valida inputs e secrets
+        id: plan
+        env:
+          IN_REF: ${{ inputs.ref }}
+          IN_VERSION_NAME: ${{ inputs.version_name }}
+          IN_VERSION_CODE: ${{ inputs.version_code }}
+          IN_SIGNING: ${{ inputs.signing }}
+          IN_REQUIRE_SENTRY: ${{ inputs.require_sentry }}
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD != '' }}
+          HAS_KEY_ALIAS: ${{ secrets.KEY_ALIAS != '' }}
+          HAS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD != '' }}
+          HAS_SENTRY_DSN: ${{ secrets.SENTRY_DSN != '' }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error title=Release::$1"; exit 1; }
+          if [ -n "$IN_REF" ] && ! [[ "$IN_REF" =~ ^[A-Za-z0-9._/-]{1,200}$ ]]; then
+            fail "ref inválido: use nome de branch/tag ou SHA (letras, números, . _ / -)"
+          fi
+          if [ -n "$IN_VERSION_CODE" ] && ! [[ "$IN_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ && "$IN_VERSION_CODE" -le 2100000000 ]]; then
+            fail "version_code inválido: inteiro entre 1 e 2100000000"
+          fi
+          if [ -n "$IN_VERSION_NAME" ] && ! [[ "$IN_VERSION_NAME" =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$ ]]; then
+            fail "version_name inválido: até 64 caracteres entre letras, números, . + _ -"
+          fi
+
+          ks_count=0
+          for v in "$HAS_KEYSTORE" "$HAS_KEYSTORE_PASSWORD" "$HAS_KEY_ALIAS" "$HAS_KEY_PASSWORD"; do
+            [ "$v" = "true" ] && ks_count=$((ks_count + 1))
+          done
+          if [ "$ks_count" -ne 0 ] && [ "$ks_count" -ne 4 ]; then
+            fail "Keystore incompleto: defina os quatro secrets ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS e KEY_PASSWORD (ou nenhum)"
+          fi
+          case "$IN_SIGNING" in
+            release)
+              [ "$ks_count" -eq 4 ] || fail "signing=release exige os secrets ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS e KEY_PASSWORD"
+              signing=release ;;
+            debug) signing=debug ;;
+            auto) if [ "$ks_count" -eq 4 ]; then signing=release; else signing=debug; fi ;;
+            *) fail "signing inválido: $IN_SIGNING" ;;
+          esac
+          if [ "$signing" = "debug" ]; then
+            echo "::warning title=Assinatura::Artefato assinado com a chave de debug gerada neste runner: serve só para instalar/testar, não para a Play nem para atualizar uma instalação de outro run."
+          fi
+          if [ "$IN_REQUIRE_SENTRY" = "true" ] && [ "$HAS_SENTRY_DSN" != "true" ]; then
+            fail "require_sentry=true, mas o secret SENTRY_DSN não existe"
+          fi
+          echo "signing=$signing" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+        uses: jdx/mise-action@v5
+
+      # Só leitura: o build de release não grava no cache do Gradle/Actions, que PRs podem restaurar
+      # (o BuildConfig com o DSN ou saídas do release ficariam no build cache).
+      - name: Gradle (cache só leitura)
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-35 build-tools;36.0.0
+
+      - name: Restaura o AAR do sherpa-onnx do cache
+        uses: actions/cache/restore@v6
+        with:
+          path: app/libs
+          key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+          restore-keys: android-deps-${{ runner.os }}-
+
+      - name: Detecta minify (R8) e plugin do Sentry
+        id: inspect
+        env:
+          IN_REQUIRE_SENTRY: ${{ inputs.require_sentry }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+          HAS_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          out=$(mise run release-inspect)
+          minify=$(sed -n 's/^minify=//p' <<<"$out")
+          plugin=$(sed -n 's/^sentry_plugin=//p' <<<"$out")
+          [ -n "$minify" ] && [ -n "$plugin" ] || { echo "::error title=Release::release-inspect não retornou minify/sentry_plugin"; exit 1; }
+          upload=false
+          if [ "$minify" = "true" ]; then
+            if [ "$plugin" != "true" ]; then
+              msg="Minify ligado, mas o plugin do Sentry não está aplicado: o mapping não será enviado"
+              if [ "$IN_REQUIRE_SENTRY" = "true" ]; then echo "::error title=Sentry::$msg"; exit 1; fi
+              echo "::warning title=Sentry::$msg"
+            elif [ "$HAS_SENTRY_AUTH_TOKEN" != "true" ]; then
+              msg="Minify ligado, mas o secret SENTRY_AUTH_TOKEN não existe: o mapping não será enviado"
+              if [ "$IN_REQUIRE_SENTRY" = "true" ]; then echo "::error title=Sentry::$msg"; exit 1; fi
+              echo "::warning title=Sentry::$msg"
+            elif [ "$IN_DRY_RUN" = "true" ]; then
+              echo "::notice title=Sentry::dry_run: o mapping não será enviado"
+            else
+              upload=true
+            fi
+          fi
+          {
+            echo "minify=$minify"
+            echo "sentry_plugin=$plugin"
+            echo "upload_mapping=$upload"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Prepara o keystore de produção
+        if: steps.plan.outputs.signing == 'release'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks="$RUNNER_TEMP/release.keystore"
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ks" 2>/dev/null || [ ! -s "$ks" ]; then
+            echo "::error title=Keystore::ANDROID_KEYSTORE_BASE64 não é um base64 válido (gere com: base64 -w0 release.keystore)"
+            exit 1
+          fi
+          if ! keytool -list -keystore "$ks" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error title=Keystore::Não abri o keystore com KEYSTORE_PASSWORD ou não achei KEY_ALIAS nele"
+            exit 1
+          fi
+          echo "ANDROID_KEYSTORE_PATH=$ks" >> "$GITHUB_ENV"
+
+      - name: Build de release (mise run release)
+        env:
+          RELEASE_ARTIFACT: ${{ inputs.artifact }}
+          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_DEBUG_SIGNING: ${{ steps.plan.outputs.signing == 'debug' }}
+          KEYSTORE_PASSWORD: ${{ steps.plan.outputs.signing == 'release' && secrets.KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ steps.plan.outputs.signing == 'release' && secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ steps.plan.outputs.signing == 'release' && secrets.KEY_PASSWORD || '' }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          # O token só chega ao Gradle quando há minify, plugin do Sentry e não é dry_run.
+          SENTRY_AUTH_TOKEN: ${{ steps.inspect.outputs.upload_mapping == 'true' && secrets.SENTRY_AUTH_TOKEN || '' }}
+        run: mise run release
+
+      - name: Confere artefatos e assinatura
+        id: outputs
+        env:
+          IN_ARTIFACT: ${{ inputs.artifact }}
+          MINIFY: ${{ steps.inspect.outputs.minify }}
+        run: |
+          set -euo pipefail
+          files=()
+          if [ "$IN_ARTIFACT" != "aab" ]; then
+            apk=app/build/outputs/apk/release/app-release.apk
+            [ -f "$apk" ] || { echo "::error title=Release::APK assinado não encontrado em $apk"; exit 1; }
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -E '^Signer #1 certificate (DN|SHA-256)'
+            files+=("$apk")
+          fi
+          if [ "$IN_ARTIFACT" != "apk" ]; then
+            aab=app/build/outputs/bundle/release/app-release.aab
+            [ -f "$aab" ] || { echo "::error title=Release::AAB não encontrado em $aab"; exit 1; }
+            jarsigner -verify "$aab" >/dev/null || { echo "::error title=Release::AAB sem assinatura válida"; exit 1; }
+            files+=("$aab")
+          fi
+          mapping=app/build/outputs/mapping/release/mapping.txt
+          if [ "$MINIFY" = "true" ]; then
+            [ -f "$mapping" ] || { echo "::error title=Release::minify ligado, mas $mapping não foi gerado"; exit 1; }
+            files+=("$mapping")
+          fi
+          sha256sum "${files[@]}" | tee "$RUNNER_TEMP/SHA256SUMS"
+          cp "$RUNNER_TEMP/SHA256SUMS" app/build/outputs/SHA256SUMS
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Resumo
+        if: always()
+        env:
+          SIGNING: ${{ steps.plan.outputs.signing }}
+          MINIFY: ${{ steps.inspect.outputs.minify }}
+          UPLOAD_MAPPING: ${{ steps.inspect.outputs.upload_mapping }}
+          HAS_SENTRY_DSN: ${{ secrets.SENTRY_DSN != '' }}
+          IN_ARTIFACT: ${{ inputs.artifact }}
+          IN_VERSION_NAME: ${{ inputs.version_name }}
+          IN_VERSION_CODE: ${{ inputs.version_code }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          {
+            echo "### Build de release"
+            echo ""
+            echo "| Item | Valor |"
+            echo "| --- | --- |"
+            echo "| Commit | \`$(git rev-parse --short HEAD 2>/dev/null || echo '?')\` |"
+            echo "| Artefato | ${IN_ARTIFACT} |"
+            echo "| versionName / versionCode | ${IN_VERSION_NAME:-padrão} / ${IN_VERSION_CODE:-padrão} |"
+            echo "| Assinatura | ${SIGNING:-?} |"
+            echo "| Sentry DSN | $([ "$HAS_SENTRY_DSN" = true ] && echo presente || echo 'ausente (sem Sentry)') |"
+            echo "| Minify (R8) | ${MINIFY:-?} |"
+            echo "| Mapping enviado ao Sentry | ${UPLOAD_MAPPING:-false} |"
+            echo "| dry_run | ${IN_DRY_RUN} |"
+            if [ -f "$RUNNER_TEMP/SHA256SUMS" ]; then
+              echo ""
+              echo '```'
+              cat "$RUNNER_TEMP/SHA256SUMS"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publica o artefato
+        if: ${{ !inputs.dry_run }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ inputs.artifact }}-${{ steps.outputs.outputs.sha }}-${{ steps.plan.outputs.signing }}
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove o keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"

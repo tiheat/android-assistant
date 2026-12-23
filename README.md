@@ -328,7 +328,8 @@ UI visível, como exige o Android 14 para FGS de microfone.
 
 ## CI (GitHub Actions)
 
-Não precisa de secrets. Os workflows ficam em `.github/workflows/`:
+Os workflows de PR/`main` não precisam de secrets; só o build de release manual usa secrets opcionais
+([abaixo](#build-de-release-manual)). Os workflows ficam em `.github/workflows/`:
 
 - **`ci.yml`** — roda em **pull_request** para `main`, em **push** apenas na `main`
   (validação pós-merge) e manualmente (`workflow_dispatch`); push em branch de feature não
@@ -379,6 +380,61 @@ gh run watch
 Para reproduzir o job principal localmente: `mise run check` (com Android SDK e
 `ANDROID_HOME` configurados). `act` só é útil para checagem parcial, pois o runner em Docker
 não traz o Android SDK/emulador do GitHub.
+
+## Build de release (manual)
+
+`.github/workflows/release.yml` gera APK e/ou AAB de release **só por `workflow_dispatch`** (não
+roda em PR, nem de fork, nem em push); decisões e limitações no
+[ADR 0019](docs/decisions/0019-build-de-release.md). O workflow precisa estar na `main` para
+aparecer no GitHub.
+
+```sh
+gh workflow run release.yml --repo tiheat/android-assistant \
+  -f artifact=both -f version_name=0.2.0 -f version_code=2 -f signing=auto
+gh run watch --repo tiheat/android-assistant
+gh run download --repo tiheat/android-assistant <run-id>   # artifact release-<formato>-<sha>-<assinatura>, 14 dias
+```
+
+Inputs: `ref` (branch/tag/SHA; vazio = a branch do disparo), `artifact` (`apk`, `aab`, `both`),
+`version_name`, `version_code`, `signing` (`auto` usa o keystore se os 4 secrets existirem, senão
+a chave de debug; `release` exige o keystore; `debug` força a chave de debug), `require_sentry`
+(falha sem `SENTRY_DSN`, e sem `SENTRY_AUTH_TOKEN` quando houver minify) e `dry_run` (compila e
+valida sem enviar mapping ao Sentry nem publicar artefato).
+
+Secrets (Settings → Secrets and variables → Actions; todos opcionais, nunca no git):
+
+| Secret | Uso |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | keystore de upload/produção em base64 |
+| `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | senha do keystore, alias e senha da chave (os 4 juntos ou nenhum) |
+| `SENTRY_DSN` | DSN embutido no app; vazio = build sem Sentry |
+| `SENTRY_AUTH_TOKEN` | upload do mapping do R8; só é passado ao Gradle com minify ligado e plugin do Sentry aplicado |
+
+Gerar o keystore e cadastrar os secrets (o `gh secret set` lê da entrada, sem passar o valor na
+linha de comando; guarde o keystore e as senhas fora do repositório):
+
+```sh
+keytool -genkeypair -v -keystore ~/keys/android-assistant-upload.keystore -storetype PKCS12 \
+  -alias upload -keyalg RSA -keysize 4096 -validity 10000
+base64 -i ~/keys/android-assistant-upload.keystore | tr -d '\n' \
+  | gh secret set ANDROID_KEYSTORE_BASE64 --repo tiheat/android-assistant
+gh secret set KEYSTORE_PASSWORD --repo tiheat/android-assistant   # pede o valor
+gh secret set KEY_ALIAS --repo tiheat/android-assistant --body upload
+gh secret set KEY_PASSWORD --repo tiheat/android-assistant
+gh secret set SENTRY_DSN --repo tiheat/android-assistant
+gh secret set SENTRY_AUTH_TOKEN --repo tiheat/android-assistant
+```
+
+O `SENTRY_AUTH_TOKEN` é um *Organization Auth Token* criado no Sentry (Settings → Auth Tokens),
+com o escopo mínimo de upload de debug files/releases do projeto.
+
+Sem o keystore, o artefato sai assinado com a **chave de debug gerada no runner** (aviso no run):
+serve para instalar e testar, não para a Play, e não atualiza a instalação de outro run nem de um
+build debug local (desinstale antes). Localmente: `mise run release` (variáveis
+`RELEASE_ARTIFACT`, `RELEASE_VERSION_CODE`, `RELEASE_VERSION_NAME`, `RELEASE_DEBUG_SIGNING=true`
+ou `ANDROID_KEYSTORE_PATH` + `KEYSTORE_PASSWORD` + `KEY_ALIAS` + `KEY_PASSWORD`); sem nenhuma, o
+`assembleRelease` segue sem assinatura. `mise run release-inspect` mostra se o minify e o plugin
+do Sentry estão ativos.
 
 ## Tasks
 

@@ -57,6 +57,7 @@ versionado junto do código.
 | [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0) | em andamento — licença própria Apache-2.0 com `LICENSE` (PR #24 mergeado em `e00cfa9`); avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); WAVs de teste agora sintetizados por TTS da OpenAI (pendência do macOS resolvida); tela in-app pendente |
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 | [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no emulador local; 1º run do CI `verificar`; roteiro no A32 pendente |
+| [0019](0019-build-de-release.md) | Build de release manual no GitHub Actions (assinatura opcional, Sentry por secret) | em andamento (PR deste workflow; primeiro run, keystore de produção e Sentry pendentes) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -151,6 +152,12 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   26/30/35. Mensagem própria para orçamento estourado do LiteLLM (422 `budget_exceeded`) e
   correção do cancelamento do cliente do LLM travado. Primeiro run do CI `verificar`; roteiro no
   A32 pendente.
+
+- **Build de release manual** (`chore/release-job`): `release.yml` só por `workflow_dispatch`,
+  APK/AAB com versão por input, keystore de produção opcional por secrets (fallback na chave de
+  debug do runner, avisado) e `SENTRY_DSN`/`SENTRY_AUTH_TOKEN` só por secret, o token apenas com
+  minify ligado. Primeiro run no GitHub, keystore real e upload de mapping pendentes —
+  [ADR 0019](0019-build-de-release.md); base para a [issue #29](https://github.com/tiheat/android-assistant/issues/29).
 
 - **TTS via LiteLLM — PR #10 mergeado (`5aa38d7`)** (`feat/tts-litellm`): com HTTPS de release via
   `OpenAiEndpoints.audioSpeech`/`cleartextPolicy` ([ADR 0014](0014-https-rede.md)) e a seção Voz portada para o DS da Lume. A revisão final não
