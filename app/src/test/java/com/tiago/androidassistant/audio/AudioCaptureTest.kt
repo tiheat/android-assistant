@@ -92,15 +92,20 @@ class AudioCaptureTest {
         val cap = capture(source)
         val a = Collections.synchronizedList(mutableListOf<AudioChunk>())
         val b = Collections.synchronizedList(mutableListOf<AudioChunk>())
-        val done = CountDownLatch(2)
+        // 2 chunks × 2 ouvintes válidos: espera o fan-out de cada chunk terminar de verdade
+        // antes de chamar stop() (que interrompe a entrega aos ouvintes restantes).
+        val done = CountDownLatch(4)
         cap.addListener { a += it; done.countDown() }
         cap.addListener { throw IllegalStateException("ouvinte quebrado") }
-        cap.addListener { b += it }
+        cap.addListener { b += it; done.countDown() }
 
-        assertTrue(cap.start())
-        assertEquals(AudioCaptureState.Running, cap.state.value)
-        assertTrue(done.await(2, TimeUnit.SECONDS))
-        cap.stop()
+        try {
+            assertTrue(cap.start())
+            assertEquals(AudioCaptureState.Running, cap.state.value)
+            assertTrue("fan-out não terminou", done.await(2, TimeUnit.SECONDS))
+        } finally {
+            cap.stop()
+        }
 
         assertEquals(2, a.size)
         assertEquals(a, b) // mesmas instâncias, mesma ordem
