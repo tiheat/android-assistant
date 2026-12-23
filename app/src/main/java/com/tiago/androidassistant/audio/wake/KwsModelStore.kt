@@ -32,6 +32,10 @@ data class KwsModelFiles(
  * sherpa-onnx), que serve os arquivos individualmente; o release oficial no GitHub
  * (`kws-models/…tar.bz2`) só tem o tarball. Os sha256 abaixo foram conferidos contra
  * os arquivos extraídos desse tarball (idênticos).
+ *
+ * Licença declarada no ModelScope: Apache License 2.0 (campo License do modelo). A autoria
+ * do upload (pkufool) e a licença não foram verificadas independentemente no repositório —
+ * verificar antes de redistribuir ou usar comercialmente. Ver THIRD_PARTY_NOTICES.md.
  */
 data class KwsModelCatalog(
     val encoder: ModelFile,

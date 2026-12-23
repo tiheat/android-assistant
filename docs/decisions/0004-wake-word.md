@@ -33,14 +33,22 @@ primeiro motor), e por fim **openWakeWord**.
   Processa blocos de 1280 amostras (80 ms), mel-espectrograma das últimas 1280 + 480, embedding de
   96 e classificador sobre os últimos 16 embeddings (~1,3 s), com scores idênticos à referência
   Python no WAV real. Alimentado pelo mesmo `AudioRecord` (fan-out do `AudioCapture`).
-- **Licença e distribuição:** `hey_jarvis_v0.1.onnx` é © David Scripka, **CC BY-NC-SA 4.0** (uso
-  não comercial, atribuição, derivados sob a mesma licença); `melspectrogram.onnx` e
-  `embedding_model.onnx` derivam do speech_embedding do Google (Apache-2.0) e o código do
-  openWakeWord é Apache-2.0. Por isso **nenhum modelo vai no repositório nem no APK**: o app baixa
-  os 3 arquivos em runtime do GitHub Releases v0.5.1 para `filesDir/models/oww-0.5.1/`, com URL,
-  tamanho e SHA-256 fixados em `OwwModelCatalog` (ver [ADR 0012](0012-modelos-e-binarios.md)).
+- **Licença e distribuição:** os três modelos pré-treinados do openWakeWord v0.5.1 usados pelo app
+  (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`) são © David Scripka,
+  **CC BY-NC-SA 4.0** (uso não comercial, atribuição, derivados sob a mesma licença), conforme a
+  seção License do README oficial (que licencia **todos** os modelos pré-treinados incluídos sob
+  CC BY-NC-SA 4.0; o backbone `embedding_model.onnx` deriva do `speech_embedding` do Google, mas o
+  arquivo distribuído no openWakeWord está sob CC BY-NC-SA 4.0). O código do openWakeWord é
+  Apache-2.0; `OpenWakeWordDetector`/`OnnxOwwInference` são adaptação/reimplementação em Kotlin do
+  pipeline de inferência, com crédito preservado no cabeçalho de `OpenWakeWord.kt` e em
+  `licenses/OpenWakeWord-NOTICE.txt`. Por isso **nenhum modelo vai no repositório nem no APK**: o
+  app baixa os 3 arquivos em runtime do GitHub Releases v0.5.1 para `filesDir/models/oww-0.5.1/`,
+  com URL, tamanho e SHA-256 fixados em `OwwModelCatalog` (ver [ADR 0012](0012-modelos-e-binarios.md),
+  [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) e [ADR 0015](0015-licencas-e-atribuicoes.md)).
 - **ONNX Runtime único no APK:** o sherpa-onnx (VAD/Whisper) usa a variante do AAR com ORT
-  **linkado estático** (`sherpa-onnx-static-link-onnxruntime-2.0.4.aar`); `lib/x86/libonnxruntime.so`
+  **linkado estático** (`sherpa-onnx-static-link-onnxruntime-2.0.4.aar`), que embute **ONNX Runtime
+  1.28.2** no JNI do sherpa; o ORT Java do openWakeWord é **1.28.0** (versões separadas em
+  `THIRD_PARTY_NOTICES.md`; evidência `1.28.2`/`VERS_1.28.2` no AAR). `lib/x86/libonnxruntime.so`
   do AAR é excluído em `packaging.jniLibs` para não haver dois `libonnxruntime.so`. Alternativa
   descartada: reaproveitar o `libonnxruntime.so` 1.28.2 do AAR dinâmico do sherpa com o JNI do ORT
   Java 1.28.0 (economizaria ~12 MB por ABI, mas mistura builds de ORT diferentes).

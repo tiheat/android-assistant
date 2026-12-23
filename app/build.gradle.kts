@@ -89,9 +89,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.androidx.datastore.preferences)
-    // sherpa-onnx (STT/VAD on-device). Não publicado no Maven Central: AAR do release, variante com
-    // ONNX Runtime linkado estático (não exporta libonnxruntime.so, que viria em versão própria 1.28.2
-    // e conflitaria com o ORT Java do openWakeWord):
+    // sherpa-onnx (STT/VAD on-device). Não publicado no Maven Central: AAR do release, variante
+    // com ONNX Runtime 1.28.2 linkado estático no JNI do sherpa (o ORT Java do openWakeWord é
+    // 1.28.0; não exporta libonnxruntime.so, que viria em versão própria 1.28.2 e conflitaria):
     // https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
     implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"))
     // openWakeWord (wake word "Hey Jarvis"): os 3 modelos ONNX rodam no ORT Java.

@@ -1,3 +1,18 @@
+/*
+ * Adaptação/reimplementação em Kotlin, para Android, do pipeline de inferência do openWakeWord
+ * v0.5.1 (openwakeword/utils.py AudioFeatures e openwakeword/model.py):
+ * https://github.com/dscripka/openWakeWord
+ *
+ * Copyright (c) David Scripka e contribuidores do openWakeWord.
+ * Código original licenciado sob Apache License, Version 2.0:
+ * https://github.com/dscripka/openWakeWord/blob/v0.5.1/LICENSE
+ * Texto completo em app/src/main/assets/licenses/Apache-2.0.txt; créditos e diferenças em
+ * app/src/main/assets/licenses/OpenWakeWord-NOTICE.txt e THIRD_PARTY_NOTICES.md.
+ *
+ * Os modelos pré-treinados (hey_jarvis_v0.1.onnx, melspectrogram.onnx e embedding_model.onnx)
+ * NÃO são Apache-2.0: são © David Scripka e licenciados sob CC BY-NC-SA 4.0 (uso não comercial,
+ * atribuição e share-alike), baixados em runtime — ver licenses/CC-BY-NC-SA-4.0.txt.
+ */
 package com.tiago.androidassistant.audio.wake
 
 import ai.onnxruntime.OnnxTensor

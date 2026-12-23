@@ -1,0 +1,286 @@
+package com.tiago.androidassistant.licenses
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Mantém os avisos de terceiros na raiz × cópia no APK, valida os textos completos de licenças e
+ * avisos obrigatórios, as versões resolvidas, o ADR 0015 e a ausência de concessão de licença do
+ * código próprio (ver ADR 0015).
+ */
+class ThirdPartyNoticesTest {
+
+    private val repoRoot = findRepoRoot()
+    private val rootNotices = repoRoot.resolve("THIRD_PARTY_NOTICES.md")
+    private val assetNotices = repoRoot.resolve("app/src/main/assets/third_party_notices.md")
+    private val licensesDir = repoRoot.resolve("app/src/main/assets/licenses")
+    private val noticesText by lazy { rootNotices.readText() }
+    private val readmeText by lazy { repoRoot.resolve("README.md").readText() }
+
+    private fun licenseText(name: String): String {
+        val file = licensesDir.resolve(name)
+        assertTrue("asset de licença ausente: licenses/$name", file.isFile)
+        return file.readText()
+    }
+
+    @Test
+    fun `copia do APK e identica aos avisos da raiz`() {
+        assertTrue("THIRD_PARTY_NOTICES.md ausente", rootNotices.isFile)
+        assertTrue("asset third_party_notices.md ausente", assetNotices.isFile)
+        assertEquals(
+            "app/src/main/assets/third_party_notices.md divergiu de THIRD_PARTY_NOTICES.md",
+            rootNotices.readText(),
+            assetNotices.readText(),
+        )
+    }
+
+    @Test
+    fun `textos completos de licencas e avisos existem e tem conteudo obrigatorio`() {
+        val required = mapOf(
+            "Apache-2.0.txt" to listOf(
+                "Apache License",
+                "Version 2.0",
+                "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+            ),
+            "MIT-ONNX-Runtime.txt" to listOf(
+                "MIT License",
+                "Copyright (c) Microsoft Corporation",
+                "Permission is hereby granted",
+            ),
+            "ONNX-Runtime-ThirdPartyNotices.txt" to listOf(
+                "THIRD PARTY SOFTWARE NOTICES AND INFORMATION",
+                "Intel Math Kernel Library",
+            ),
+            "MIT-Whisper.txt" to listOf(
+                "MIT License",
+                "Copyright (c) 2022 OpenAI",
+                "Permission is hereby granted",
+            ),
+            "MIT-Silero-VAD.txt" to listOf(
+                "MIT License",
+                "Copyright (c) 2020-present Silero Team",
+                "Permission is hereby granted",
+            ),
+            "CC-BY-NC-SA-4.0.txt" to listOf(
+                "Attribution-NonCommercial-ShareAlike 4.0 International",
+                "NonCommercial",
+                "ShareAlike",
+            ),
+            "OpenWakeWord-NOTICE.txt" to listOf(
+                "Apache-2.0",
+                "CC BY-NC-SA 4.0",
+                "hey_jarvis_v0.1.onnx",
+                "melspectrogram.onnx",
+                "embedding_model.onnx",
+                "David Scripka",
+            ),
+            "EPL-1.0.txt" to listOf("Eclipse Public License - v 1.0"),
+            "Hamcrest-LICENSE.txt" to listOf(
+                "BSD License",
+                "Copyright (c) 2000-2006, www.hamcrest.org",
+            ),
+            "MPL-2.0.txt" to listOf("Mozilla Public License Version 2.0"),
+            "OkHttp-PublicSuffix-NOTICE.txt" to listOf(
+                "Public Suffix List",
+                "Mozilla Public License, v. 2.0",
+            ),
+        )
+        required.forEach { (name, terms) ->
+            val text = licenseText(name)
+            assertTrue("texto de licenses/$name curto demais (${text.length} bytes)", text.length > 200)
+            terms.forEach { term ->
+                assertTrue("licenses/$name sem termo obrigatório: $term", text.contains(term))
+            }
+        }
+        // O ThirdPartyNotices do ONNX Runtime é o texto completo (não só um link).
+        assertTrue(
+            "ThirdPartyNotices do ONNX Runtime incompleto",
+            licenseText("ONNX-Runtime-ThirdPartyNotices.txt").length > 250_000,
+        )
+    }
+
+    @Test
+    fun `indice de licencas cobre todos os assets e aponta para a futura tela`() {
+        val index = licenseText("INDEX.md")
+        assertTrue("INDEX.md não referencia third_party_notices.md", index.contains("third_party_notices.md"))
+        assertTrue("INDEX.md não menciona a futura tela in-app", index.contains("futura tela in-app"))
+        val files = licensesDir.listFiles()
+            ?.filter { it.isFile && it.name != "INDEX.md" }
+            ?.map { it.name }
+            ?.sorted()
+            .orEmpty()
+        assertTrue("assets/licenses sem textos", files.isNotEmpty())
+        files.forEach { name ->
+            assertTrue("INDEX.md não lista `$name`", index.contains("`$name`"))
+            assertTrue("THIRD_PARTY_NOTICES.md não referencia $name", noticesText.contains(name))
+        }
+    }
+
+    @Test
+    fun `inventario cobre versoes resolvidas e separa runtime teste build`() {
+        val versions = parseVersions(repoRoot.resolve("gradle/libs.versions.toml"))
+        val expected = listOf(
+            "kotlin" to "2.2.21",
+            "coreKtx" to "1.15.0",
+            "lifecycle" to "2.8.7",
+            "activityCompose" to "1.9.2",
+            "composeBom" to "2024.09.03",
+            "navigationCompose" to "2.8.1",
+            "coroutines" to "1.10.2",
+            "okhttp" to "4.12.0",
+            "kotlinxSerializationJson" to "1.7.3",
+            "datastore" to "1.1.7",
+            "junit" to "4.13.2",
+            "onnxruntime" to "1.28.0",
+            "androidxTestRunner" to "1.6.2",
+            "androidxTestExtJunit" to "1.2.1",
+        )
+        expected.forEach { (key, want) ->
+            assertEquals("gradle/libs.versions.toml mudou: $key", want, versions[key])
+            assertTrue("versão de $key ($want) ausente nos avisos", noticesText.contains(want))
+        }
+        val resolvedTerms = listOf(
+            "1.28.2",
+            "sherpa-onnx-static-link-onnxruntime-2.0.4.aar",
+            "OkHttp",
+            "Okio",
+            "3.6.0",
+            "listenablefuture",
+            "23.0.0",
+            "MPL-2.0",
+            "Public Suffix List",
+            "EPL-1.0",
+            "BSD 3-Clause",
+            "Hamcrest",
+            "debugImplementation",
+            "releaseRuntimeClasspath",
+            "AndroidX Test",
+            "Gradle",
+            "8.14.3",
+            "8.13.0",
+        )
+        resolvedTerms.forEach { term ->
+            assertTrue("inventário/versão ausente em THIRD_PARTY_NOTICES.md: $term", noticesText.contains(term))
+        }
+        // ui-tooling/AndroidX Test/Gradle não podem estar na tabela de runtime do APK release.
+        val runtimeSection = noticesText.substringAfter("## Runtime do APK release").substringBefore("## Modelos e dados")
+        assertFalse("ui-tooling não é runtime (ui-tooling-preview pode)", Regex("""\bui-tooling(?!-preview)\b""").containsMatchIn(runtimeSection))
+        assertFalse("AndroidX Test não é runtime", runtimeSection.contains("AndroidX Test"))
+        assertFalse("Gradle não é runtime", runtimeSection.contains("Gradle"))
+    }
+
+    @Test
+    fun `avisos cobrem openWakeWord CC BY-NC-SA e atribuicao`() {
+        val required = listOf(
+            "hey_jarvis_v0.1.onnx",
+            "melspectrogram.onnx",
+            "embedding_model.onnx",
+            "David Scripka",
+            "CC BY-NC-SA 4.0",
+            "Apache-2.0",
+            "OpenWakeWordDetector",
+            "adaptação/reimplementação",
+            "KWS",
+            "ModelScope",
+            "verificar",
+        )
+        required.forEach { term ->
+            assertTrue("aviso obrigatório ausente em THIRD_PARTY_NOTICES.md: $term", noticesText.contains(term))
+        }
+        val readmeRequired = listOf(
+            "## Licenças e atribuições",
+            "THIRD_PARTY_NOTICES.md",
+            "docs/decisions/0015-licencas-e-atribuicoes.md",
+            "hey_jarvis_v0.1.onnx",
+            "melspectrogram.onnx",
+            "embedding_model.onnx",
+            "CC BY-NC-SA 4.0",
+            "contrato das vozes",
+            "Tela in-app",
+            "licenses/INDEX.md",
+            "app/src/main/assets/licenses",
+        )
+        readmeRequired.forEach { term ->
+            assertTrue("README sem referência esperada: $term", readmeText.contains(term, ignoreCase = true))
+        }
+        val owwStore = repoRoot.resolve(
+            "app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt",
+        ).readText()
+        assertTrue("KDoc de OwwModelStore não cita CC BY-NC-SA 4.0 dos 3 modelos", owwStore.contains("CC BY-NC-SA 4.0"))
+        listOf("hey_jarvis_v0.1.onnx", "melspectrogram.onnx", "embedding_model.onnx").forEach { model ->
+            assertTrue("KDoc de OwwModelStore sem $model", owwStore.contains(model))
+        }
+        val openWakeWord = repoRoot.resolve(
+            "app/src/main/java/com/tiago/androidassistant/audio/wake/OpenWakeWord.kt",
+        ).readText()
+        assertTrue("OpenWakeWord.kt sem crédito Apache-2.0", openWakeWord.contains("Apache License, Version 2.0"))
+        assertTrue("OpenWakeWord.kt sem crédito a David Scripka", openWakeWord.contains("David Scripka"))
+        assertTrue("OpenWakeWord.kt sem aviso CC BY-NC-SA dos modelos", openWakeWord.contains("CC BY-NC-SA 4.0"))
+    }
+
+    @Test
+    fun `ADR 0015 existe numerado e com links canonicos`() {
+        val adr = repoRoot.resolve("docs/decisions/0015-licencas-e-atribuicoes.md")
+        assertTrue("ADR 0015 ausente", adr.isFile)
+        val adrText = adr.readText()
+        assertTrue("título do ADR 0015 incorreto", adrText.lineSequence().first().startsWith("# ADR 0015 —"))
+        assertFalse(
+            "não deve existir ADR 0014 de licenças (colide com o PR #17)",
+            repoRoot.resolve("docs/decisions/0014-licencas-e-atribuicoes.md").exists(),
+        )
+        assertTrue("ADR 0015 deve registrar a numeração dos PRs #17/#18/#20", adrText.contains("PR #17") && adrText.contains("PR #20") && adrText.contains("0016"))
+        val canonical = "https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md"
+        val links = Regex("""\[ADR 0015\]\(([^)]+)\)""").findAll(noticesText).map { it.groupValues[1] }.toList()
+        assertTrue("THIRD_PARTY_NOTICES.md sem link para o ADR 0015", links.isNotEmpty())
+        links.forEach { target ->
+            assertEquals("link de ADR 0015 deve usar a URL canônica do ADR", canonical, target)
+        }
+        assertFalse(
+            "link de ADR 0015 não pode apontar para o PR #18",
+            noticesText.contains("[ADR 0015](https://github.com/tiheat/android-assistant/pull/18)"),
+        )
+        val decisionsIndex = repoRoot.resolve("docs/decisions/README.md").readText()
+        assertTrue(
+            "índice sem a linha do ADR 0015",
+            decisionsIndex.contains("| [0015](0015-licencas-e-atribuicoes.md) |"),
+        )
+        assertTrue(decisionsIndex.contains("0015-licencas-e-atribuicoes.md"))
+        assertTrue(readmeText.contains("docs/decisions/0015-licencas-e-atribuicoes.md"))
+    }
+
+    @Test
+    fun `avisos nao concedem licenca ao codigo proprio`() {
+        assertFalse("LICENSE não deve existir enquanto a licença própria não for aprovada", repoRoot.resolve("LICENSE").exists())
+        assertTrue(
+            "README deve explicitar que o código próprio está sem LICENSE",
+            readmeText.contains("sem arquivo `LICENSE`"),
+        )
+        assertTrue(
+            "README deve manter o aviso provisório de ausência de licença própria",
+            readmeText.contains("não há licença de uso concedida"),
+        )
+        assertTrue("aviso de licença do código próprio ausente", noticesText.contains("Licença do código próprio"))
+        assertTrue("aviso provisório ausente", noticesText.contains("não há licença de uso concedida"))
+        assertTrue("aviso provisório de direitos reservados ausente", noticesText.contains("todos os direitos reservados"))
+    }
+
+    private fun parseVersions(file: File): Map<String, String> =
+        Regex("""^([A-Za-z0-9_]+)\s*=\s*"([^"]+)"\s*$""", RegexOption.MULTILINE)
+            .findAll(file.readText())
+            .associate { it.groupValues[1] to it.groupValues[2] }
+
+    private fun findRepoRoot(): File {
+        val start = System.getProperty("user.dir") ?: "."
+        var current: File? = File(start).absoluteFile
+        while (current != null) {
+            if (File(current, "settings.gradle.kts").isFile && File(current, "app/src/main/java").isDirectory) {
+                return current
+            }
+            current = current.parentFile
+        }
+        error("Não encontrei a raiz do repositório a partir de $start")
+    }
+}

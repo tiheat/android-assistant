@@ -27,12 +27,15 @@ data class OwwModelFiles(
 /**
  * Modelos do openWakeWord (https://github.com/dscripka/openWakeWord), release v0.5.1.
  *
- * Atribuição e licenças: openWakeWord © David Scripka (código Apache-2.0). `melspectrogram.onnx`
- * e `embedding_model.onnx` derivam do speech_embedding do Google (Apache-2.0); o
- * `hey_jarvis_v0.1.onnx` pré-treinado é **CC BY-NC-SA 4.0**
- * (https://creativecommons.org/licenses/by-nc-sa/4.0/): uso não comercial, com atribuição,
- * derivados sob a mesma licença. Por isso NÃO vão no repositório nem no APK: o app baixa em
- * runtime para `filesDir/models/oww-0.5.1` (tamanho + SHA-256 conferidos). Ver README.
+ * Atribuição e licenças: openWakeWord © David Scripka (código Apache-2.0). Os TRÊS modelos
+ * pré-treinados usados — `hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx` —
+ * são **CC BY-NC-SA 4.0** (https://creativecommons.org/licenses/by-nc-sa/4.0/): uso não
+ * comercial, com atribuição, e derivados sob a mesma licença, conforme a seção License do README
+ * oficial v0.5.1 (https://github.com/dscripka/openWakeWord/blob/v0.5.1/README.md#license);
+ * `embedding_model.onnx` deriva do speech_embedding do Google, mas o arquivo distribuído no
+ * openWakeWord está sob CC BY-NC-SA 4.0. Por isso NENHUM deles vai no repositório nem no APK: o
+ * app baixa em runtime para `filesDir/models/oww-0.5.1` (tamanho + SHA-256 conferidos). Ver
+ * THIRD_PARTY_NOTICES.md, app/src/main/assets/licenses/ e README.
  */
 data class OwwModelCatalog(
     val melspectrogram: ModelFile,

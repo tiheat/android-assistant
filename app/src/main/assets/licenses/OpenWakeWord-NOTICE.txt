@@ -1,0 +1,49 @@
+openWakeWord v0.5.1 — aviso de atribuição e créditos
+====================================================
+
+Código (Apache-2.0)
+-------------------
+openWakeWord (https://github.com/dscripka/openWakeWord), release v0.5.1.
+Copyright (c) David Scripka e contribuidores.
+Licenciado sob a Apache License, Version 2.0:
+- https://github.com/dscripka/openWakeWord/blob/v0.5.1/LICENSE
+- texto completo em assets/licenses/Apache-2.0.txt
+- README oficial (seção License): https://github.com/dscripka/openWakeWord/blob/v0.5.1/README.md#license
+
+Adaptação/reimplementação neste app
+-----------------------------------
+OpenWakeWordDetector e OnnxOwwInference em
+app/src/main/java/com/tiago/androidassistant/audio/wake/OpenWakeWord.kt são uma
+adaptação/reimplementação em Kotlin, para Android, do pipeline de inferência do
+openWakeWord v0.5.1 (AudioFeatures/model.py). O crédito e a licença Apache-2.0 do
+código original são preservados; alterações/limitações: inferência via ONNX Runtime,
+buffer de embeddings sem ruído aleatório inicial (só pontua após 16 embeddings reais)
+e limiar/refratário configuráveis.
+
+Modelos pré-treinados (CC BY-NC-SA 4.0)
+---------------------------------------
+Todos os modelos pré-treinados incluídos na release v0.5.1 do openWakeWord estão
+licenciados sob Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+International (CC BY-NC-SA 4.0), conforme a seção License do README oficial:
+https://github.com/dscripka/openWakeWord/blob/v0.5.1/README.md#license
+
+Modelos usados por este app (baixados em runtime da release v0.5.1; não incluídos no
+repositório nem no APK):
+- hey_jarvis_v0.1.onnx ("Hey Jarvis" wake word model)
+- melspectrogram.onnx (pré-processamento mel-espectrograma)
+- embedding_model.onnx (backbone de embeddings; derivado do speech_embedding do Google,
+  mas distribuído no openWakeWord v0.5.1 sob CC BY-NC-SA 4.0)
+
+Atribuição:
+> openWakeWord v0.5.1 — modelos pré-treinados (hey_jarvis_v0.1.onnx, melspectrogram.onnx,
+> embedding_model.onnx) por David Scripka / openWakeWord, licenciados sob
+> Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+> (CC BY-NC-SA 4.0): https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Consequências:
+- Uso não comercial: não é permitido usar os modelos ou derivados para fins comerciais.
+- Atribuição: manter o crédito a David Scripka e a indicação da licença em cópias e
+  distribuições que usem os modelos.
+- Share-alike: adaptações/derivados dos modelos devem ser distribuídos sob a mesma
+  licença CC BY-NC-SA 4.0.
+- Texto legal completo: assets/licenses/CC-BY-NC-SA-4.0.txt
