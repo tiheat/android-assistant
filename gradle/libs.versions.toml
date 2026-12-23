@@ -19,6 +19,9 @@ androidxTestExtJunit = "1.2.1"
 # Espresso >= 3.6 (usado pelo compose ui-test): o 3.5 do BOM quebra no Android 15+ (InputManager.getInstance).
 espresso = "3.7.0"
 uiautomator = "2.3.0"
+# Sentry (ADR 0018): SDK Android e plugin Gradle (upload de mapping R8 quando houver minify).
+sentry = "8.69.1"
+sentryGradle = "6.30.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -47,9 +50,12 @@ androidx-test-runner = { group = "androidx.test", name = "runner", version.ref =
 androidx-test-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
 androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
+sentry-android-core = { group = "io.sentry", name = "sentry-android-core", version.ref = "sentry" }
+sentry-android-ndk = { group = "io.sentry", name = "sentry-android-ndk", version.ref = "sentry" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+sentry-android = { id = "io.sentry.android.gradle", version.ref = "sentryGradle" }

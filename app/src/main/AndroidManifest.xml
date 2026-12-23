@@ -25,12 +25,21 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
+        android:name=".AssistantApplication"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.AndroidAssistant">
+        <!--
+          Sentry (ADR 0018): inicialização manual em AssistantApplication (DSN do build, scrubbing
+          de privacidade). O ContentProvider do SDK não inicializa sozinho.
+        -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">

@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,7 +6,24 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.sentry.android)
 }
+
+// Sentry (ADR 0018): DSN e environment fora do git. Ordem: variável de ambiente (CI), depois
+// local.properties (dev). DSN vazio = SDK não inicializa (CI de PR, forks, testes).
+val localProperties = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+
+fun sentryProperty(env: String, local: String): String =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: localProperties.getProperty(local)?.trim().orEmpty()
+
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val sentryDsn = sentryProperty("SENTRY_DSN", "sentry.dsn")
+val sentryEnvironmentOverride = sentryProperty("SENTRY_ENVIRONMENT", "sentry.environment")
 
 android {
     namespace = "com.tiago.androidassistant"
@@ -32,10 +50,25 @@ android {
             // sherpa-onnx: device (arm64) e emulador (x86_64); evita empacotar armv7/x86.
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
+
+        buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
     }
 
     buildTypes {
+        debug {
+            buildConfigField(
+                "String",
+                "SENTRY_ENVIRONMENT",
+                buildConfigString(sentryEnvironmentOverride.ifEmpty { "development" }),
+            )
+        }
         release {
+            buildConfigField(
+                "String",
+                "SENTRY_ENVIRONMENT",
+                buildConfigString(sentryEnvironmentOverride.ifEmpty { "production" }),
+            )
+            // Se o minify for ligado, o plugin do Sentry gera e envia o mapping do R8 (bloco sentry {}).
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -51,6 +84,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -107,6 +141,33 @@ kotlin {
     }
 }
 
+// Plugin do Sentry só para o mapping do R8 (e símbolos, se um dia forem ligados). Nada de
+// instrumentação por bytecode: o OkHttp falaria com a URL base do LiteLLM (configuração do
+// usuário) e o Logcat levaria mensagens do app; telemetria do plugin desligada. O SDK entra
+// declarado em dependencies (sem auto-instalação), sem sentry-android-replay.
+sentry {
+    org.set("tiheat")
+    projectName.set("android-assistant")
+    // Só em secret do CI ou no ambiente local; nunca no git. Sem token, nada é enviado.
+    val token = System.getenv("SENTRY_AUTH_TOKEN")?.takeIf { it.isNotBlank() }
+    authToken.set(token)
+    includeProguardMapping.set(true)
+    autoUploadProguardMapping.set(token != null)
+    uploadNativeSymbols.set(false)
+    includeSourceContext.set(false)
+    includeDependenciesReport.set(false)
+    telemetry.set(false)
+    tracingInstrumentation {
+        enabled.set(false)
+        logcat {
+            enabled.set(false)
+        }
+    }
+    autoInstallation {
+        enabled.set(false)
+    }
+}
+
 // Nos testes JVM, o ORT desktop (com nativos de macOS/Linux) substitui o AAR Android.
 configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
     exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android")
@@ -134,6 +195,9 @@ dependencies {
     implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"))
     // openWakeWord (wake word "Hey Jarvis"): os 3 modelos ONNX rodam no ORT Java.
     implementation(libs.onnxruntime.android)
+    // Sentry: erros, ANR, crashes nativos (sherpa/ORT), tracing e logs. Sem Session Replay (ADR 0018).
+    implementation(libs.sentry.android.core)
+    implementation(libs.sentry.android.ndk)
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Testes de semântica do Compose (instrumentados): ComponentActivity vazia só no debug.
     debugImplementation(libs.androidx.compose.ui.test.manifest)

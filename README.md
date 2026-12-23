@@ -54,6 +54,7 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Ciclo de vida | `start()`/`stop()` serializados por um `Mutex`: um stop no meio de um start não deixa sessão órfã com o microfone aberto. Motores criados durante um stop no "Carregando" são fechados na hora. |
 | Erros | Da interação (sem configuração, rede/HTTP, resposta vazia, TTS indisponível, transcrição vazia): aviso na tela e volta a escutar. Da sessão (download/carga dos modelos, microfone): estado **Erro** (“Escuta indisponível”) com **Tentar novamente**. |
 | Rede/privacidade | **Release só HTTPS:** manifest com `usesCleartextTraffic="false"`; validação, `SettingsRepository` e `OpenAiChatClient` rejeitam `http://` com aviso em pt-BR, e os endpoints LLM/TTS/STT passam pela mesma política (`OpenAiEndpoints`). **Debug** sobrescreve para `true` em `src/debug/AndroidManifest.xml` e aceita `http://` com aviso, só para LiteLLM local. Modelos baixam sempre por `https://`. Ver [ADR 0014](docs/decisions/0014-https-rede.md). |
+| Monitoramento | **Sentry** (erros, crashes JVM/nativos, ANR, tracing 1.0 em debug / 0.1 em release, logs só pela API). DSN fora do git (`SENTRY_DSN` ou `sentry.dsn` no `local.properties`; sem DSN o SDK não sobe). Sem PII, sem Session Replay, screenshot ou view hierarchy; `SentryScrubber` limpa URLs, tokens, hosts, IPs e e-mails de tudo que é enviado. Nunca vão áudio, transcrição, prompt, histórico nem Configurações. Ver [docs/sentry.md](docs/sentry.md) e [ADR 0018](docs/decisions/0018-sentry.md). |
 
 Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
 
@@ -318,6 +319,21 @@ x86; o emulador local é arm64) corta ~65 MB.
 **Permissões**: `RECORD_AUDIO` (obrigatória) e `POST_NOTIFICATIONS` (Android 13+, só para a
 notificação aparecer) são pedidas ao tocar **Iniciar escuta**. O serviço só sobe a partir da
 UI visível, como exige o Android 14 para FGS de microfone.
+
+## Sentry
+
+Monitoramento de erros, crashes, ANR, tracing e logs com privacidade de app de voz
+([ADR 0018](docs/decisions/0018-sentry.md)). Para reportar de um build local, ponha o DSN no
+`local.properties` (fora do git) e instale normalmente:
+
+```properties
+sentry.dsn=https://<chave>@o<org>.ingest.us.sentry.io/<projeto>
+```
+
+Sem DSN o SDK não inicializa (é o caso do CI de PR e dos testes). O build de release recebe
+`SENTRY_DSN`, `SENTRY_ENVIRONMENT` (opcional) e `SENTRY_AUTH_TOKEN` (mapping do R8, só com minify)
+por variáveis de ambiente vindas de secrets. Contrato, o que é ou não enviado e a regra para código
+novo: [docs/sentry.md](docs/sentry.md).
 
 ## Requisitos
 
