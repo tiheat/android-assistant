@@ -117,22 +117,40 @@ Consequências:
 | **Android Gradle Plugin** | 8.13.0 (`gradle/libs.versions.toml`) | Apache-2.0 | © Android Open Source Project / Google. <https://developer.android.com/build/releases/gradle-plugin> · `licenses/Apache-2.0.txt` |
 | **Kotlin Gradle plugin** | 2.2.21 (`gradle/libs.versions.toml`) | Apache-2.0 | © JetBrains. <https://github.com/JetBrains/kotlin/blob/master/license/LICENSE.txt> · `licenses/Apache-2.0.txt` |
 
-## Ativos de teste (WAVs sintetizados no macOS)
+## Ativos de teste (WAVs sintetizados por TTS da OpenAI)
 
-Os WAVs versionados em `app/src/androidTest/assets/` (`wake/hey_jarvis_samantha.wav`,
-`wake/hey_jarvis_daniel.wav`, `wake/hey_jarvis_eddy.wav`, `stt/frase1.wav`, `stt/frase2.wav`,
-`stt/frase3.wav`) são usados apenas pelos testes instrumentados (APK de teste; não entram no APK de
-produção). Eles foram sintetizados no macOS com `say -v Samantha|Daniel|Eddy|Luciana` e convertidos
-com `afconvert` para PCM16 mono 16 kHz.
+Os WAVs versionados em `app/src/androidTest/assets/` (`wake/hey_jarvis_alloy.wav`,
+`wake/hey_jarvis_echo.wav`, `wake/hey_jarvis_onyx.wav`, `stt/frase1.wav`, `stt/frase2.wav`,
+`stt/frase3.wav`) são usados apenas pelos testes instrumentados e pelos testes JVM do detector (APK
+de teste; não entram no APK de produção). Eles substituem os WAVs antigos gerados com vozes do macOS
+(`say`), cuja licença da Apple não permite redistribuição pública; os arquivos antigos foram
+removidos da árvore de trabalho (o histórico do git os preserva e não foi reescrito).
 
-**Pendência de licença — contrato das vozes do macOS:** o repositório não registra autorização ou
-licença de redistribuição para o áudio gerado pelas vozes do sistema macOS (`say`) nem confirma os
-termos do contrato/licença da Apple aplicáveis a esses arquivos. A redistribuição pública desses
-WAVs está **pendente de verificação/decisão**
-([ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)):
-confirmar o contrato das vozes macOS ou substituir os arquivos por gravações próprias/síntese com
-licença explícita compatível. Até lá, não trate esses WAVs como livremente reutilizáveis fora dos
-testes deste repositório.
+Os novos arquivos são áudio sintetizado pelo modelo `gpt-4o-mini-tts` (OpenAI, endpoint
+`/v1/audio/speech`), gerado em 23/12/2026 e convertido para PCM16 mono 16 kHz. Pelos termos da
+OpenAI, a saída gerada pertence a quem a solicitou; os arquivos não contêm voz de pessoa real nem
+material de terceiros, e a divulgação de que o áudio é gerado por IA está neste aviso.
+
+| Arquivo | Voz OpenAI | Texto exato |
+| --- | --- | --- |
+| `wake/hey_jarvis_alloy.wav` | `alloy` | `Hey Jarvis.` |
+| `wake/hey_jarvis_echo.wav` | `echo` | `Hey Jarvis.` |
+| `wake/hey_jarvis_onyx.wav` | `onyx` | `Hey Jarvis.` |
+| `stt/frase1.wav` | `nova` | `Qual vai ser a previsão do tempo amanhã em São Paulo?` |
+| `stt/frase2.wav` | `echo` | `Liga a luz da sala e coloca uma música tranquila.` |
+| `stt/frase3.wav` | `shimmer` | `Liga a luz da sala e coloca uma música tranquila.` |
+
+**Procedimento reprodutível:** para cada linha da tabela, chamar `POST /v1/audio/speech` (OpenAI ou
+proxy compatível, como o LiteLLM) com `{"model": "gpt-4o-mini-tts", "voice": "<voz>", "input":
+"<texto exato>", "response_format": "mp3"}` e converter o MP3 com
+`afconvert -f WAVE -d LEI16@16000 -c 1 entrada.mp3 saida.wav` (macOS; qualquer conversor para WAV
+PCM16 mono 16 kHz serve, por exemplo `ffmpeg -ar 16000 -ac 1 -c:a pcm_s16le`). A API não é
+determinística: regenerar produz áudio ligeiramente diferente, então os arquivos versionados são a
+referência dos testes. Não grave chaves de API no repositório.
+
+**Risco conhecido:** voz sintética pode não ser detectada pela wake word nem transcrita exatamente
+como as vozes anteriores; os testes de wake/STT dos dispositivos e do CI validam os novos arquivos
+([ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).
 
 ## Textos completos (assets do APK)
 

@@ -243,7 +243,7 @@ class WakeFollowUpDeviceTest {
     fun segundoHeyJarvisComOPainelAbertoAbreNovoTurno() = runBlocking {
         val turn1 = concat(
             lowNoise(1.5f),
-            readWavAsset("wake/hey_jarvis_samantha.wav"),
+            readWavAsset("wake/hey_jarvis_alloy.wav"),
             lowNoise(0.4f, seed = 5),
             readWavAsset("stt/frase1.wav"),
             lowNoise(2f, seed = 6),
@@ -251,7 +251,7 @@ class WakeFollowUpDeviceTest {
         // Depois da resposta o microfone reabre e o WAV continua daqui.
         val turn2 = concat(
             lowNoise(gapSeconds, seed = 7),
-            readWavAsset("wake/hey_jarvis_daniel.wav"),
+            readWavAsset("wake/hey_jarvis_echo.wav"),
             lowNoise(0.4f, seed = 8),
             readWavAsset("stt/frase2.wav"),
             lowNoise(2f, seed = 9),

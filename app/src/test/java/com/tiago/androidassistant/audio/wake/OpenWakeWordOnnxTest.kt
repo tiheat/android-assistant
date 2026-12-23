@@ -79,7 +79,7 @@ class OpenWakeWordOnnxTest {
 
     @Test
     fun `dispara com Hey Jarvis sintetizado`() {
-        for (voice in listOf("samantha", "daniel", "eddy")) {
+        for (voice in listOf("alloy", "echo", "onyx")) {
             val scores = mutableListOf<Float>()
             val wav = readWav(File(ASSETS, "wake/hey_jarvis_$voice.wav"))
             val detections = detector(scores).use { it.feed(noise(2f) + wav + noise(1.5f, seed = 7)) }
