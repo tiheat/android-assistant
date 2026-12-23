@@ -4,9 +4,9 @@ Registro versionado das decisões, planos, validações e pendências do projeto
 o que antes ficava espalhado entre README, `docs/design/`, `AGENTS.md`, descrições de PRs e notas
 de sessão.
 
-**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `840fb38` (merge do PR #21,
-após #19 em `ba73065`, #18 em `a35f3f2` e #17 em `0ce39c6`), com os PRs #10 e #12 (draft) e #13,
-#15, #20, #22 e #23 abertos (`gh`, ver abaixo); CI da `main` pós-#16 verde.
+**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `bcbd069` (merge do PR #20,
+após #21 em `840fb38`, #19 em `ba73065`, #18 em `a35f3f2` e #17 em `0ce39c6`), com os PRs #10 e #12
+(draft) e #13, #15, #22 e #23 abertos (`gh`, ver abaixo); CI da `main` pós-#16 verde.
 **Fontes:** código e docs da `main`, PRs e runs (`gh`), notas de estado do projeto (Project
 knowledge, 22/12/2026) e propostas locais de design em `docs/design-proposals/` (ainda **não
 versionadas** na `main` — verificar antes de linkar).
@@ -52,7 +52,7 @@ versionado junto do código.
 | [0013](0013-serena-e-registro.md) | Serena e registro de decisões | aprovada |
 | [0014](0014-https-rede.md) | Rede: HTTPS obrigatório em release, cleartext só em debug | aprovada (PR #17 mergeado em `0ce39c6`) |
 | [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código sem LICENSE) | em andamento — avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); licença do código, WAVs macOS e tela in-app pendentes |
-| [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20); validação A32, Android 8–11/update API 29–30 e prints pendentes |
+| [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Validação formal do Whisper on-device no
@@ -108,6 +108,12 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   validação no A32 com o TTS real morrendo/atualizando e troca 4G→Wi-Fi — `verificar`.
   [ADR 0006](0006-tts.md), [ADR 0007](0007-sempre-ouvindo.md),
   [ADR 0012](0012-modelos-e-binarios.md).
+- **Correções P2 do serviço de voz — PR #20 (mergeado em `bcbd069`):** assistente digital
+  desligado até o Android 11 (com limpeza de estado `ENABLED` legado e orientação se o stub seguir
+  como reconhecedor), religamento do serviço de voz só sob evidência na wake word e fallback sem
+  notificações só por voz/log — [ADR 0016](0016-assistente-android-12-voice-service.md) e
+  [ADR 0008](0008-assistente-painel-continuidade.md). Validação no A32, Android 8–11/update
+  API 29–30 e prints pendentes (`verificar`).
 
 ### Em andamento
 
@@ -128,19 +134,13 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   `cleartextPolicy` do `AppContainer` no `OpenAiTranscriptionClient` e passar `cleartextPolicy`
   para `validateBaseUrl` em `Settings` ([ADR 0014](0014-https-rede.md)). Detalhes no PR e no ADR
   (sem duplicar aqui).
-- **Outros PRs abertos que também tocam `docs/decisions/`** (rebase após o #21/`840fb38`): **#13**
+- **Outros PRs abertos que também tocam `docs/decisions/`** (rebase após o #20/`bcbd069`): **#13**
   ([ADR 0004](0004-wake-word.md): dump de áudio de diagnóstico opt-in), **#15**
   ([ADR 0008](0008-assistente-painel-continuidade.md): sem histórico anterior com aparelho
   bloqueado) — detalhes nos PRs/branches, sem duplicar aqui. Numeração dos ADRs novos:
-  **#17 = 0014** e **#18 = 0015** já mergeados; **#20 = 0016** (neste branch); os demais
-  seguem os ADRs existentes. O **#22** é CI de wake surface e o **#23** é o Lume v2/Design
-  System (fora da `main`; `verificar`).
-- **Correções P2 do serviço de voz — PR #20** (`fix/p2-voice-service`, aprovado na re-revisão;
-  fora da `main` até o merge): assistente digital desligado até o Android 11 (com limpeza de
-  estado `ENABLED` legado e orientação se o stub seguir como reconhecedor), religamento do
-  serviço de voz só sob evidência na wake word, fallback sem notificações só por voz/log —
-  [ADR 0016](0016-assistente-android-12-voice-service.md) e
-  [ADR 0008](0008-assistente-painel-continuidade.md).
+  **#17 = 0014**, **#18 = 0015** e **#20 = 0016** já mergeados; os demais seguem os ADRs
+  existentes. O **#22** é CI de wake surface e o **#23** é o Lume v2/Design System (fora da
+  `main`; `verificar`).
 - **Correções P2 da revisão geral — PR #21 mergeado (`840fb38`)** (`fix/p2-llm-audio-robustness`):
   backlog de áudio conta só blocos enfileirados; erro no SSE e `finish_reason` anormal viram
   `LlmException.Stream`; avisos HTTP amigáveis por status sem expor corpo/SSE bruto (detalhe só
@@ -178,27 +178,27 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 - Validação no A32 do PR #19: TTS real morrendo/atualizando (watchdog/recriação do motor) e
   troca 4G→Wi-Fi na restauração automática ([ADR 0006](0006-tts.md),
   [ADR 0007](0007-sempre-ouvindo.md), [ADR 0012](0012-modelos-e-binarios.md)).
-- PR #20: no A32, reboot, forçar parada, update e troca de assistente (e reexecutar
-  `VoiceServiceRebindDeviceTest`); em Android 8–11, o app fora de *Assistente digital*, o ditado de
-  outros apps funcionando e a limpeza de `ENABLED` explícito num update real (API 29/30); prints
-  das previews do `AssistantRoleCard` ([ADR 0016](0016-assistente-android-12-voice-service.md)).
+- PR #20 (mergeado em `bcbd069`): no A32, reboot, forçar parada, update e troca de assistente (e
+  reexecutar `VoiceServiceRebindDeviceTest`); em Android 8–11, o app fora de *Assistente digital*,
+  o ditado de outros apps funcionando e a limpeza de `ENABLED` explícito num update real
+  (API 29/30); prints das previews do `AssistantRoleCard`
+  ([ADR 0016](0016-assistente-android-12-voice-service.md)).
 
 ### Pull requests
 
 PRs #1–#9, #11, #14 (merge `4b8953f`), #16 (merge `1ba0f8a`), #17 (merge `0ce39c6`), #18
-(merge `a35f3f2`), #19 (merge `ba73065`) e #21 (merge `840fb38`) estão **mergeados**. Abertos na consulta (`gh`,
-22/12/2026): **#10** (TTS LiteLLM, draft), **#12** (STT LiteLLM, draft), **#13** (dump de áudio
-de diagnóstico opt-in), **#15** (privacidade na tela bloqueada), **#20** (assistente Android
-12+/serviço de voz, ADR 0016; aprovado na re-revisão), **#22** (CI
-de wake surface) e **#23** (Lume v2/Design System, fora da `main`). Este registro nasceu no PR #11
-(merge `0ea5b16`). O PR #18 ([ADR 0015](0015-licencas-e-atribuicoes.md)) foi mergeado; a tela
-in-app de licenças fica para depois da migração do Design System.
+(merge `a35f3f2`), #19 (merge `ba73065`), #20 (merge `bcbd069`) e #21 (merge `840fb38`) estão
+**mergeados**. Abertos na consulta (`gh`, 22/12/2026): **#10** (TTS LiteLLM, draft), **#12** (STT
+LiteLLM, draft), **#13** (dump de áudio de diagnóstico opt-in), **#15** (privacidade na tela
+bloqueada), **#22** (CI de wake surface) e **#23** (Lume v2/Design System, fora da `main`). Este
+registro nasceu no PR #11 (merge `0ea5b16`). O PR #18 ([ADR 0015](0015-licencas-e-atribuicoes.md))
+foi mergeado; a tela in-app de licenças fica para depois da migração do Design System.
 
 Os PRs que editam `docs/decisions/README.md` e/ou ADRs — **#10** (ADR 0006/índice), **#13**
-(ADR 0004/índice), **#15** (ADR 0008/índice) e **#20** (ADR 0016 novo + ADR 0008/índice) — fazem
-rebase na `main` pós-#21 (`840fb38`) e mantêm suas atualizações;
-**#12** atualiza o ADR 0005 e o índice no rebase antes do merge. Até lá, cada frente descreve os
-detalhes no próprio PR/branch e aqui fica só o estado resumido, sem duplicar.
+(ADR 0004/índice) e **#15** (ADR 0008/índice) — fazem rebase na `main` pós-#20 (`bcbd069`) e
+mantêm suas atualizações; **#12** atualiza o ADR 0005 e o índice no rebase antes do merge. Até
+lá, cada frente descreve os detalhes no próprio PR/branch e aqui fica só o estado resumido, sem
+duplicar.
 
 | PR | Título | Estado |
 | --- | --- | --- |
@@ -214,14 +214,14 @@ detalhes no próprio PR/branch e aqui fica só o estado resumido, sem duplicar.
 | [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | **aberto** (draft; em revisão; A32 pendente) |
 | [#11](https://github.com/tiheat/android-assistant/pull/11) | docs(decisions): cria registro versionado de decisões, ADRs e estado atual | mergeado (`0ea5b16`) |
 | [#12](https://github.com/tiheat/android-assistant/pull/12) | feat(stt): transcrição via LiteLLM com reserva no aparelho e correções do Whisper | **aberto** (draft; em andamento) |
-| [#13](https://github.com/tiheat/android-assistant/pull/13) | fix(wake): gravação de áudio de diagnóstico vira opt-in (desligada por padrão em debug) | **aberto** |
+| [#13](https://github.com/tiheat/android-assistant/pull/13) | fix(wake): gravação de áudio de diagnóstico vira opt-in (desligada por padrão em debug) | **aberto** (ADR 0004/índice; este PR) |
 | [#14](https://github.com/tiheat/android-assistant/pull/14) | docs(decisions): correções da revisão do registro (CI real, Lume v2 aprovado, responsabilidades) | mergeado (`4b8953f`) |
 | [#15](https://github.com/tiheat/android-assistant/pull/15) | fix(privacy): não envia histórico anterior ao LLM com o aparelho bloqueado | **aberto** |
 | [#16](https://github.com/tiheat/android-assistant/pull/16) | test(data): corrige flake de FileStorage no SettingsRepositoryTest | mergeado (`1ba0f8a`) |
 | [#17](https://github.com/tiheat/android-assistant/pull/17) | fix(network): exige HTTPS em release e libera cleartext só em debug | mergeado (`0ce39c6`) |
 | [#18](https://github.com/tiheat/android-assistant/pull/18) | docs(licenças): adiciona avisos de terceiros, atribuição e pendências (ADR 0015) | mergeado (`a35f3f2`) |
 | [#19](https://github.com/tiheat/android-assistant/pull/19) | fix(voice): corrige TTS sem onDone e download automático em rede medida (P2-6, P2-8) | mergeado (`ba73065`) |
-| [#20](https://github.com/tiheat/android-assistant/pull/20) | fix(voice): assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | **aberto** (ADR 0016; aprovado na re-revisão; rebase em `840fb38`; A32/Android 8–11/prints pendentes) |
+| [#20](https://github.com/tiheat/android-assistant/pull/20) | fix(voice): assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | mergeado (`bcbd069`) |
 | [#21](https://github.com/tiheat/android-assistant/pull/21) | fix: corrige achados P2 de áudio, SSE, erros HTTP e modelos | mergeado (`840fb38`) |
 | [#22](https://github.com/tiheat/android-assistant/pull/22) | ci(instrumented): roda wake surface no CI e falha classe pulada | **aberto** |
 | [#23](https://github.com/tiheat/android-assistant/pull/23) | feat(ui): Lume v2 + Design System em todo o app | **aberto** (fora da `main`)

@@ -266,16 +266,32 @@ x86; o emulador local é arm64) corta ~65 MB.
 
 - `KWS diag: rms=… pico=… scoreMax=…` a cada 5 s, e uma linha `KWS diag: score=… t=… s` por
   pico de score ≥ 0,1 (quase-acertos e falsos positivos); `openWakeWord: limiar …` ao carregar.
-- `files/diag/kws_last.wav`: últimos 30 s, regravado a cada 30 s.
-- `files/diag/wake.conf` (relido a cada início de escuta), por exemplo:
+  Esses logs não gravam áudio.
+- **Gravação de áudio é opt-in e fica desligada por padrão, mesmo em build debug:** nenhum WAV
+  é criado ou regravado enquanto `files/diag/wake.conf` não pedir explicitamente. A config é
+  relida a cada início de escuta e a cada janela de 30 s (desligar o opt-in para a gravação na
+  janela seguinte; para apagar o que já foi gravado, remova `files/diag`). Com o opt-in
+  desligado, um `kws_last.wav` (e `.tmp`) legado de build debug antiga é removido na janela
+  seguinte; `collect/` já era opt-in e não é apagado automaticamente.
+- `files/diag/wake.conf` (formato `chave=valor`):
   ```sh
-  adb shell "run-as com.tiago.androidassistant sh -c 'mkdir -p files/diag && printf \"threshold=0.5\ncollect=1\n\" > files/diag/wake.conf'"
+  # só afinar o limiar, sem gravar áudio:
+  adb shell "run-as com.tiago.androidassistant sh -c 'mkdir -p files/diag && printf \"threshold=0.5\n\" > files/diag/wake.conf'"
+  # diagnóstico com áudio (opt-in): últimos 30 s em kws_last.wav + janelas em collect/:
+  adb shell "run-as com.tiago.androidassistant sh -c 'mkdir -p files/diag && printf \"dump=1\ncollect=1\nmax_files=60\n\" >> files/diag/wake.conf'"
   ```
-  `threshold` muda o limiar sem recompilar; `collect=1` guarda cada janela de 30 s em
-  `files/diag/collect/kws_<epochMs>.wav` (até 60, ou `max_files`).
-- `mise run wake-diag-pull` puxa `files/diag` para `app/build/wake-diag`, e `mise run wake-score`
+  `threshold` muda o limiar sem recompilar e não ativa gravação. `dump=1` grava só
+  `files/diag/kws_last.wav` (~0,92 MiB, últimos 30 s, sobrescrito atomicamente a cada janela —
+  tamanho fixo). `collect=1` também grava cada janela de 30 s em
+  `files/diag/collect/kws_<epochMs>.wav` e poda as mais antigas, mantendo no máximo `max_files`
+  (padrão 60 ≈ 55 MiB; faixa 1–1000). WAVs `.tmp` órfãos com mais de 10 min são removidos em
+  `diag/` e em `collect/`.
+- `mise run wake-diag-pull` puxa `files/diag` para `app/build/wake-diag` (se `files/diag` ainda
+  não existir, apenas avisa e termina sem erro), e `mise run wake-score`
   (ou `WAV=arquivo-ou-pasta mise run wake-score`) roda o detector real na JVM e lista os picos de
-  score por arquivo e quantos passam de cada limiar candidato (0,2 a 0,8).
+  score por arquivo e quantos passam de cada limiar candidato (0,2 a 0,8). O padrão do
+  `wake-score` é `app/build/wake-diag/files/diag/collect` (de `collect=1`); com só `dump=1`, use
+  `WAV=app/build/wake-diag/files/diag/kws_last.wav mise run wake-score`.
 
 **Permissões**: `RECORD_AUDIO` (obrigatória) e `POST_NOTIFICATIONS` (Android 13+, só para a
 notificação aparecer) são pedidas ao tocar **Iniciar escuta**. O serviço só sobe a partir da

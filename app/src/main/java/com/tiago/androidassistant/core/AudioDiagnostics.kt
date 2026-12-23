@@ -159,26 +159,35 @@ fun writeWav16(file: java.io.File, samples: FloatArray, sampleRate: Int = STT_SA
  * Ajustes de calibração da wake word lidos de `files/diag/wake.conf` (só build debuggable),
  * para calibrar no aparelho sem recompilar. Formato `chave=valor`, uma por linha:
  *
- * - `threshold=0.5`: limiar do openWakeWord (0..1);
- * - `collect=1`: além do `kws_last.wav`, guarda cada janela de 30 s em
- *   `files/diag/collect/kws_<epochMs>.wav` (até [maxCollectFiles]; as mais antigas saem).
+ * - `threshold=0.5`: limiar do openWakeWord (0..1); **não** grava áudio;
+ * - `dump=1`: opt-in explícito para regravar `files/diag/kws_last.wav` (últimos 30 s);
+ * - `collect=1`: opt-in explícito para, além do `kws_last.wav`, guardar cada janela de 30 s em
+ *   `files/diag/collect/kws_<epochMs>.wav` (até [maxCollectFiles]; as mais antigas saem);
+ * - `max_files=N`: teto de arquivos em `collect/` (1..1000; padrão 60).
  *
- * Relido a cada início de sessão de escuta.
+ * Sem `dump=1`/`collect=1`, nenhum WAV é gravado nem regravado (mesmo em build debug).
+ * Relido a cada início de escuta e a cada janela de 30 s.
  */
 data class WakeDiagConfig(
     val threshold: Float? = null,
+    val dump: Boolean = false,
     val collect: Boolean = false,
     val maxCollectFiles: Int = 60,
 ) {
+    /** Só grava áudio com opt-in explícito; `collect=1` também implica o dump rotativo. */
+    val audioDumpEnabled: Boolean get() = dump || collect
+
     companion object {
         fun parse(text: String): WakeDiagConfig {
             val map = text.lineSequence()
                 .map { it.substringBefore('#').trim() }
                 .filter { '=' in it }
                 .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+            fun flag(key: String) = map[key]?.let { it == "1" || it.equals("true", ignoreCase = true) } ?: false
             return WakeDiagConfig(
                 threshold = map["threshold"]?.toFloatOrNull()?.takeIf { it in 0f..1f },
-                collect = map["collect"].let { it == "1" || it.equals("true", ignoreCase = true) },
+                dump = flag("dump"),
+                collect = flag("collect"),
                 maxCollectFiles = map["max_files"]?.toIntOrNull()?.coerceIn(1, 1000) ?: 60,
             )
         }

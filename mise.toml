@@ -39,18 +39,22 @@ done
 """
 
 [tasks.wake-diag-pull]
-description = "Puxa files/diag do app debug (kws_last.wav, collect/*.wav, wake.conf) para app/build/wake-diag. ANDROID_SERIAL escolhe o device"
+description = "Puxa files/diag do app debug (wake.conf e, se o opt-in dump=1/collect=1 estiver ligado, kws_last.wav e collect/*.wav) para app/build/wake-diag. ANDROID_SERIAL escolhe o device"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 out=app/build/wake-diag
 rm -rf "$out" && mkdir -p "$out"
+if ! adb exec-out run-as com.tiago.androidassistant sh -c 'test -d files/diag' >/dev/null 2>&1; then
+  echo "Nada a puxar: files/diag não existe no app (ou app/device indisponível). Ative dump=1/collect=1 no wake.conf e aguarde uma janela." >&2
+  exit 0
+fi
 adb exec-out run-as com.tiago.androidassistant tar cf - files/diag | tar xf - -C "$out"
 find "$out" -name '*.wav' | sort
 """
 
 [tasks.wake-score]
-description = "Picos de score do openWakeWord em WAV(s) gravados no device (WAV=arquivo ou pasta; padrão app/build/wake-diag/files/diag/collect)"
+description = "Picos de score do openWakeWord em WAV(s) gravados no device (WAV=arquivo ou pasta; padrão app/build/wake-diag/files/diag/collect; para dump=1 use WAV=app/build/wake-diag/files/diag/kws_last.wav)"
 depends = ["deps", "oww-models"]
 run = """
 #!/usr/bin/env bash
