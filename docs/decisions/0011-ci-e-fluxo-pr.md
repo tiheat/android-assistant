@@ -1,0 +1,68 @@
+# ADR 0011 — CI GitHub Actions e fluxo de PR
+
+- **Status:** aprovada (em uso; runs de CI/guardrails com sucesso nos PRs recentes e na `main`)
+- **Registrado em:** 22/12/2026
+- **Evidências:** [.github/workflows/ci.yml](../../.github/workflows/ci.yml),
+  [.github/workflows/design-guardrails.yml](../../.github/workflows/design-guardrails.yml),
+  [.github/workflows/android-instrumented.yml](../../.github/workflows/android-instrumented.yml),
+  [README — CI](../../README.md#ci-github-actions),
+  [PR #5](https://github.com/tiheat/android-assistant/pull/5),
+  [PR #8](https://github.com/tiheat/android-assistant/pull/8),
+  [PR #9](https://github.com/tiheat/android-assistant/pull/9)
+
+## Contexto
+
+O projeto precisava validar PRs automaticamente sem depender de secrets e sem deixar o CI lento
+ou instável; testes instrumentados em emulador são demorados e dependem de download de modelos em
+runtime. Além disso, pushes em branches de feature disparavam execuções duplicadas (push +
+pull_request).
+
+## Decisão
+
+- **Gatilhos:** `ci.yml` e `design-guardrails.yml` rodam em **`pull_request` para `main`**, em
+  **`push` apenas na `main`** (validação pós-merge) e manualmente (**`workflow_dispatch`**). Push
+  em branch de feature não dispara, só o PR (PR #8).
+- **`ci.yml`:** `ubuntu-latest`; instala JDK 17 e Gradle 8.14.3 pelo `mise.toml`
+  (`jdx/mise-action`), componentes do Android SDK (`platform-tools`, `platforms;android-35`,
+  `build-tools;36.0.0`), cache do Gradle, cache de `app/libs` + `app/build/oww-models` (chave pelo
+  hash do `mise.toml`) e roda **`mise run check`** (`testDebugUnitTest` com os modelos reais do
+  openWakeWord, `assembleDebug` e `lintDebug`). Publica como artefato o APK debug, relatórios de
+  teste e `lint-results-debug.html` (retenção de 7 dias). **Não usa secrets.** Estimativa no
+  README: ~3–6 min com cache frio, ~2–4 min com cache.
+- **`design-guardrails.yml`:** mesmos gatilhos; roda `mise run design-check` (guardrail do Design
+  System, ver [ADR 0010](0010-design-system-guardrails.md)).
+- **`android-instrumented.yml`:** apenas manual (`workflow_dispatch`), separado do CI principal
+  para não deixá-lo lento/instável. Sobe emulador API 35 (`google_apis`, `x86_64`, perfil
+  `pixel_6`) com KVM e roda `./gradlew connectedDebugAndroidTest`, ou só uma classe com o input
+  `test_class`. Os testes de device baixam os modelos de voz (~110 MB) em runtime; o run depende
+  de rede e é mais demorado.
+- **Fluxo de PR adotado:** trabalho em branch temática a partir da `main` atual → commits focados
+  com o e-mail pessoal → PR para `main` (histórico PRs #1–#9) com descrição de resumo, validação e
+  observações. PR de tela inclui prints das previews do Compose e checklist do Design System
+  ([ADR 0010](0010-design-system-guardrails.md)); PR sem tela marca "não se aplica". Merge é feito
+  depois da revisão; o CI roda no PR e de novo no push da `main`. Não fazer merge de PR sem
+  validação/revisão; não commitar segredos ([ADR 0002](0002-segredos-identidade.md)). Para testar
+  PRs de nova feature, `workflow_dispatch` continua disponível.
+- **Validação:** `actionlint` e parse YAML validados no PR #8; CI e guardrails passaram no PR #3
+  (`c13a27e`) e no push da `main` (`bd0c195`); `mise run check` passou localmente nos PRs. Os
+  workflows foram validados com `mise run check`/`design-check` localmente antes de existir runner
+  (PR #5/#7).
+- **Correção de flake (PR #9):** `AudioCaptureTest` foi corrigido só no teste (latch contando os
+  4 eventos do fan-out e `stop()` em `finally`); 50/50 execuções passaram. Não houve alteração de
+  produção.
+
+## Alternativas e consequências
+
+- **Sem secrets:** simplifica o CI e evita exposição; os modelos/openWakeWord são baixados de URLs
+  públicas com SHA-256 e cacheados.
+- **Instrumentados fora do CI principal:** mantém o check rápido/estável; a validação em
+  emulador/device é manual sob demanda (e o A32 segue sendo o alvo de validação real).
+- **`push` na `main`:** garante validação pós-merge, com o custo de um run adicional na `main`.
+
+## Links
+
+- [README — CI (GitHub Actions)](../../README.md#ci-github-actions)
+- [PR #5 — workflows do GitHub Actions](https://github.com/tiheat/android-assistant/pull/5)
+- [PR #8 — gatilhos PR main + push só main](https://github.com/tiheat/android-assistant/pull/8)
+- [PR #9 — correção de flake no AudioCaptureTest](https://github.com/tiheat/android-assistant/pull/9)
+- [.github/pull_request_template.md](../../.github/pull_request_template.md)

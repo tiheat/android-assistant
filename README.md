@@ -46,6 +46,9 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 
 Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
 
+Registro versionado de decisões, validações e pendências (ADRs): [`docs/decisions/README.md`](docs/decisions/README.md).
+Decisões e planos novos devem ser registrados ou atualizados lá no mesmo PR que os implementa.
+
 ## Escuta sempre ligada
 
 Switch **Sempre ouvindo** na tela principal (preferência no DataStore, `always_listening`).

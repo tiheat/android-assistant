@@ -19,6 +19,11 @@
 
 - O fluxo e as convenções de design ficam em `docs/design/README.md`. Toda decisão de design (novos tokens/componentes, mudanças de layout, estados de tela) deve ser documentada lá ou em um documento referenciado por ele e linkada no PR.
 
+## Registro de decisões
+
+- Decisões, planos e mudanças de estado relevantes (produto, design, arquitetura, validação no device, pendências) devem ser registrados ou atualizados em `docs/decisions/` **no mesmo PR que os implementa**, com links para código, docs, testes e PRs.
+- Atualize o índice/estado atual em `docs/decisions/README.md` junto com o ADR correspondente, mantendo o registro vivo (status `aprovada`, `validada`, `em andamento` ou `pendente`; use `verificar` para o que ainda não tem evidência no repo/PR).
+
 ## Comandos
 
 - `mise run design-check`: guardrail do Design System (rápido, roda só o teste do guardrail).
