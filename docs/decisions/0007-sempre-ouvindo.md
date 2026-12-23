@@ -5,6 +5,7 @@
 - **Evidências:** [AssistantService.kt](../../app/src/main/java/com/tiago/androidassistant/service/AssistantService.kt),
   [ListeningPolicy.kt](../../app/src/main/java/com/tiago/androidassistant/service/ListeningPolicy.kt),
   [ListeningRestore.kt](../../app/src/main/java/com/tiago/androidassistant/service/ListeningRestore.kt),
+  [NetworkStatus.kt](../../app/src/main/java/com/tiago/androidassistant/core/NetworkStatus.kt),
   [SettingsRepository.kt](../../app/src/main/java/com/tiago/androidassistant/data/SettingsRepository.kt),
   [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml),
   [README — Escuta sempre ligada](../../README.md#escuta-sempre-ligada)
@@ -39,6 +40,17 @@ de bateria. Android 14/15 restringem iniciar FGS de microfone pelo background.
 - **Falhas e novas tentativas:** `ListeningPolicy` concentra as regras; falha de sessão (ex.:
   microfone ocupado por ligação) é tentada de novo com espera crescente 30 s, 1, 2, 4, 8 min, até
   10 min, com a notificação de pé ("Tentando de novo em…").
+- **Download em rede medida (P2-8):** a restauração automática (boot, atualização, sticky e
+  retry) verifica `ConnectivityManager.isActiveNetworkMetered` antes de restaurar. Se faltam
+  modelos (~110 MB de STT/VAD) e a rede está medida, não baixa: `ListeningPolicy.restoreAction`
+  devolve `WAIT_FOR_UNMETERED_NETWORK`, o serviço mantém a notificação "Aguardando Wi-Fi para
+  baixar os modelos de voz (~110 MB)…" e tenta de novo com espera crescente (30 s … 10 min). Com
+  os modelos já no disco, restaura normalmente mesmo em 4G. O caminho `UNMETERED_ONLY` também é
+  reforçado em `SherpaVoiceEngineLoader.ensureModels`, que recheca a rede a cada arquivo/bloco
+  do download: se o Wi-Fi cair para 4G no meio, lança `ModelLoadException` e apaga o `.part`;
+  estado desconhecido/exceção conta como rede medida (fail-closed em `AndroidNetworkStatus`); o
+  uso manual na UI (Iniciar escuta/invocação) usa `ALLOW_METERED` e não é bloqueado. A permissão
+  `ACCESS_NETWORK_STATE` foi adicionada ao manifesto.
 - **Bateria:** a tela avisa se o app está sob otimização e pede isenção
   (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`); em Samsung, passos para tirar de "Apps em
   suspensão"/"suspensão profunda", Bateria "Sem restrições" e "Manter aberto" nos recentes também

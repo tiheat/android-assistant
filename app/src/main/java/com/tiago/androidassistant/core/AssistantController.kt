@@ -4,6 +4,7 @@ import com.tiago.androidassistant.audio.stt.STT_SAMPLE_RATE
 import com.tiago.androidassistant.audio.stt.SpeechRecognizer
 import com.tiago.androidassistant.audio.tts.SpeechSynthesizer
 import com.tiago.androidassistant.audio.tts.StreamingTts
+import com.tiago.androidassistant.audio.tts.StreamingTtsState
 import com.tiago.androidassistant.audio.tts.TtsEvent
 import com.tiago.androidassistant.audio.vad.VadEvent
 import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
@@ -151,7 +152,10 @@ class AssistantController(
      * chamado quando a sessão criada aqui termina, por [stop] ou por falha (o serviço usa
      * para se encerrar).
      */
-    fun start(onSessionEnd: () -> Unit = {}) = launchSession(continuous = true, invoke = false, onSessionEnd)
+    fun start(
+        onSessionEnd: () -> Unit = {},
+        downloadMode: ModelDownloadMode = ModelDownloadMode.ALLOW_METERED,
+    ) = launchSession(continuous = true, invoke = false, onSessionEnd, downloadMode)
 
     /**
      * Invocação explícita (botão/gesto de assistente do sistema): captura o comando já,
@@ -159,7 +163,13 @@ class AssistantController(
      * sozinha (microfone e motores soltos). Com a escuta contínua ligada, só antecipa a
      * próxima interação e volta a escutar depois; uma interação em curso é cancelada.
      */
-    fun invoke(onSessionEnd: () -> Unit = {}) = launchSession(continuous = false, invoke = true, onSessionEnd)
+    fun invoke(
+        onSessionEnd: () -> Unit = {},
+        downloadMode: ModelDownloadMode = ModelDownloadMode.ALLOW_METERED,
+    ) = launchSession(continuous = false, invoke = true, onSessionEnd, downloadMode)
+
+    /** `true` se ainda falta baixar algum modelo (~108 MB quando faltam STT/VAD). */
+    fun requiresModelDownload(): Boolean = engineLoader.requiresDownload()
 
     /**
      * A superfície da invocação foi fechada: encerra a sessão se ela é só da invocação.
@@ -171,7 +181,12 @@ class AssistantController(
         }
     }
 
-    private fun launchSession(continuous: Boolean, invoke: Boolean, onSessionEnd: () -> Unit) {
+    private fun launchSession(
+        continuous: Boolean,
+        invoke: Boolean,
+        onSessionEnd: () -> Unit,
+        downloadMode: ModelDownloadMode,
+    ) {
         scope.launch {
             lifecycle.withLock {
                 if (session?.isActive == true) {
@@ -192,7 +207,7 @@ class AssistantController(
                 // 1º dispatch — onSessionEnd é sempre chamado.
                 session = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     try {
-                        runSession()
+                        runSession(downloadMode)
                     } finally {
                         onSessionEnd()
                     }
@@ -273,7 +288,7 @@ class AssistantController(
 
     // ---------------------------------------------------------------- sessão
 
-    private suspend fun runSession() {
+    private suspend fun runSession(downloadMode: ModelDownloadMode) {
         val audio = Channel<FloatArray>(AUDIO_BUFFER_CHUNKS, BufferOverflow.DROP_OLDEST)
         try {
             _state.value = AssistantState.Preparing(null)
@@ -283,10 +298,13 @@ class AssistantController(
             // Invocação: o microfone abre já, e o que for dito durante o preparo fica no
             // buffer para o VAD. Se precisar baixar modelos, fecha.
             if (invokePending) openMic(audio)
-            engineLoader.ensureModels { progress ->
-                _state.value = AssistantState.Preparing(progress)
-                if (progress != null) closeMic(audio)
-            }
+            engineLoader.ensureModels(
+                onProgress = { progress ->
+                    _state.value = AssistantState.Preparing(progress)
+                    if (progress != null) closeMic(audio)
+                },
+                downloadMode = downloadMode,
+            )
             coroutineScope {
                 val failures = launch {
                     val message = microphone.failures.first()
@@ -542,6 +560,13 @@ class AssistantController(
                         val speech = streamingTts.speak(deltas)
                         try {
                             speech.join()
+                            // Teto por frase estourou (sintetizador sem onDone): além de
+                            // destravar a fala, o controlador avisa que ficou sem voz.
+                            if (ttsError == null && failure == null) {
+                                (streamingTts.state.value as? StreamingTtsState.Error)?.let { e ->
+                                    ttsError = e.message
+                                }
+                            }
                         } finally {
                             if (!speech.isCompleted) streamingTts.stop()
                             watchers.cancel()

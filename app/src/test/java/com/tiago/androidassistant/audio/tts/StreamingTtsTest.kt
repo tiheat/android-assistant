@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -97,7 +98,7 @@ class StreamingTtsTest {
         val streaming = StreamingTts(fake, scope = this)
 
         val job = streaming.speak(flowOf("Primeira frase.", " Resto sem ponto"))
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(listOf("Primeira frase.", "Resto sem ponto"), fake.spoken)
         assertEquals(StreamingTtsState.Speaking, streaming.state.value)
@@ -180,7 +181,7 @@ class StreamingTtsTest {
         assertEquals(listOf("Primeira."), fake.spoken)
 
         val secondJob = streaming.speak(flowOf("Segunda."))
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(listOf("Primeira.", "Segunda."), fake.spoken)
         assertEquals(StreamingTtsState.Speaking, streaming.state.value)
@@ -232,7 +233,7 @@ class StreamingTtsTest {
         val streaming = StreamingTts(fake, scope = this)
 
         val job = streaming.speak(flowOf("😊! ", "**Olá** mundo."))
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(listOf("Olá mundo."), fake.spoken)
         assertEquals(StreamingTtsState.Speaking, streaming.state.value)
@@ -255,6 +256,51 @@ class StreamingTtsTest {
         assertEquals(StreamingTtsState.Completed, streaming.state.value)
         assertTrue(job.isCompleted)
         assertEquals(0, fake.stopCalls)
+    }
+
+    @Test
+    fun `synthesizer without completion times out per sentence and stops`() = runTest {
+        val fake = FakeSpeechSynthesizer()
+        val streaming = StreamingTts(fake, scope = this)
+
+        val job = streaming.speak(flowOf("Olá."))
+        runCurrent()
+        assertEquals(listOf("Olá."), fake.spoken)
+        assertTrue(fake.isSpeaking.value)
+
+        val budget = TtsTimeouts.utteranceTimeoutMs("Olá.")
+        advanceTimeBy(budget - 1)
+        runCurrent()
+        assertEquals(StreamingTtsState.Speaking, streaming.state.value)
+        assertFalse(job.isCompleted)
+
+        advanceTimeBy(2)
+        runCurrent()
+        assertTrue(job.isCompleted)
+        assertEquals(StreamingTtsState.Error(TtsTimeouts.SPEECH_DRAIN_TIMEOUT_MESSAGE), streaming.state.value)
+        assertFalse(fake.isSpeaking.value)
+        assertEquals(1, fake.stopCalls)
+    }
+
+    @Test
+    fun `long sentence gets a longer wait before timing out`() = runTest {
+        val fake = FakeSpeechSynthesizer()
+        val streaming = StreamingTts(fake, scope = this)
+        val longText = "a".repeat(200) + "."
+        val budget = TtsTimeouts.utteranceTimeoutMs(longText)
+        assertTrue(budget > TtsTimeouts.utteranceTimeoutMs("Olá."))
+
+        val job = streaming.speak(flowOf(longText))
+        runCurrent()
+        advanceTimeBy(budget - 1)
+        runCurrent()
+        assertEquals(StreamingTtsState.Speaking, streaming.state.value)
+        assertFalse(job.isCompleted)
+
+        advanceTimeBy(2)
+        runCurrent()
+        assertTrue(job.isCompleted)
+        assertEquals(StreamingTtsState.Error(TtsTimeouts.SPEECH_DRAIN_TIMEOUT_MESSAGE), streaming.state.value)
     }
 
     @Test

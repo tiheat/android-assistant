@@ -21,6 +21,7 @@ import com.tiago.androidassistant.R
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.ModelDownloadMode
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.voice.VoiceServiceBinding
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +55,9 @@ class AssistantService : Service() {
     private var retryJob: Job? = null
     private var retryAttempt = 0
 
+    /** Modo de download da sessão/tentativa atual: manual (UI) ou restauração automática. */
+    private var downloadMode = ModelDownloadMode.ALLOW_METERED
+
     /** Parado por Parar/recentes: não tenta de novo nem restaura nesta vida do serviço. */
     private var stoppedByUser = false
 
@@ -78,13 +82,16 @@ class AssistantService : Service() {
             ACTION_CANCEL_TURN -> controller.cancelTurn()
             ACTION_INVOKE -> if (enterForeground(restoring = false)) {
                 watchState()
-                controller.invoke(::onSessionEnd)
+                downloadMode = ModelDownloadMode.ALLOW_METERED
+                controller.invoke(::onSessionEnd, downloadMode = ModelDownloadMode.ALLOW_METERED)
             }
             ACTION_START -> if (enterForeground(restoring = false)) {
                 stoppedByUser = false
                 retryJob?.cancel()
                 watchState()
-                controller.start(::onSessionEnd)
+                // Ação explícita do usuário na UI: baixar modelos é permitido mesmo em rede medida.
+                downloadMode = ModelDownloadMode.ALLOW_METERED
+                controller.start(::onSessionEnd, downloadMode = ModelDownloadMode.ALLOW_METERED)
             }
             // Boot/atualização (ACTION_RESTORE) ou reinício sticky depois de o sistema matar
             // o processo (intent nulo): só volta a escutar com o modo "sempre ligada".
@@ -99,13 +106,55 @@ class AssistantService : Service() {
 
     private suspend fun restoreIfEnabled() {
         val always = settings.isAlwaysListening()
-        if (ListeningPolicy.shouldRestore(always, AudioCapture.hasRecordPermission(this))) {
-            Log.i(TAG, "Restaurando a escuta sempre ligada")
-            stoppedByUser = false
-            controller.start(::onSessionEnd)
-        } else {
-            shutdown()
+        val hasMic = AudioCapture.hasRecordPermission(this)
+        val canRestore = ListeningPolicy.shouldRestore(always, hasMic)
+        val requiresDownload = canRestore && controller.requiresModelDownload()
+        val action = ListeningPolicy.restoreAction(
+            alwaysListening = always,
+            hasMicPermission = hasMic,
+            requiresModelDownload = requiresDownload,
+            activeNetworkMetered = AppContainer.get(this).networkStatus.isActiveNetworkMetered(),
+        )
+        when (action) {
+            RestoreAction.SKIP -> shutdown()
+            RestoreAction.WAIT_FOR_UNMETERED_NETWORK -> {
+                Log.i(TAG, "Restauração adiada: faltam modelos e a rede ativa é medida")
+                scheduleDeferredRestore()
+            }
+            RestoreAction.START -> {
+                Log.i(TAG, "Restaurando a escuta sempre ligada")
+                stoppedByUser = false
+                downloadMode = ModelDownloadMode.UNMETERED_ONLY
+                controller.start(::onSessionEnd, downloadMode = ModelDownloadMode.UNMETERED_ONLY)
+            }
         }
+    }
+
+    /**
+     * Restauração automática em rede medida com modelos faltando: não baixa ~108 MB sem o
+     * usuário ver. Mantém a notificação de espera e tenta de novo com espera crescente
+     * (30 s … 10 min); quando o Wi-Fi/rede não medida voltar, baixa e escuta. O usuário pode
+     * tocar Iniciar escuta na UI (ALLOW_METERED) quando quiser baixar na rede atual.
+     */
+    private fun scheduleDeferredRestore() {
+        val delayMs = ListeningPolicy.retryDelayMs(
+            alwaysListening = true,
+            stoppedByUser = stoppedByUser,
+            attempt = retryAttempt,
+        )
+        if (delayMs == null) {
+            shutdown()
+            return
+        }
+        retryAttempt++
+        Log.i(TAG, "Nova tentativa de restauração em ${delayMs / 1000} s (aguardando rede não medida)")
+        updateNotification(getString(R.string.assistant_service_waiting_unmetered, delayMs / 1000), false)
+        val next = scope.launch {
+            delay(delayMs)
+            if (!stoppedByUser) restoreIfEnabled()
+        }
+        retryJob?.cancel()
+        retryJob = next
     }
 
     /** O app saiu dos recentes: a escuta sob demanda acaba; a sempre ligada continua. */
@@ -152,11 +201,19 @@ class AssistantService : Service() {
             retryAttempt++
             Log.i(TAG, "Sessão falhou (${(state as AssistantState.Error).message}); nova tentativa em ${delayMs / 1000} s")
             updateNotification(getString(R.string.assistant_service_retrying, state.message, delayMs / 1000), false)
-            retryJob?.cancel()
-            retryJob = launch {
+            val next = scope.launch {
                 delay(delayMs)
-                if (!stoppedByUser) controller.start(::onSessionEnd)
+                if (!stoppedByUser) {
+                    if (downloadMode == ModelDownloadMode.UNMETERED_ONLY) {
+                        // Retry da restauração automática: reavalia rede/modelos antes de subir.
+                        restoreIfEnabled()
+                    } else {
+                        controller.start(::onSessionEnd, downloadMode = downloadMode)
+                    }
+                }
             }
+            retryJob?.cancel()
+            retryJob = next
         }
     }
 

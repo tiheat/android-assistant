@@ -3,6 +3,7 @@ package com.tiago.androidassistant.core
 import com.tiago.androidassistant.audio.stt.SpeechRecognizer
 import com.tiago.androidassistant.audio.tts.SpeechSynthesizer
 import com.tiago.androidassistant.audio.tts.TtsEvent
+import com.tiago.androidassistant.audio.tts.TtsTimeouts
 import com.tiago.androidassistant.audio.vad.VadEngine
 import com.tiago.androidassistant.audio.vad.VadSegment
 import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
@@ -262,16 +263,21 @@ class AssistantControllerTest {
         val cues = FakeCues()
         val wakeLock = FakeWakeLock()
         var surfaceShows = 0
+        var requiresDownloadValue = false
+        val downloadModes = mutableListOf<ModelDownloadMode>()
 
         val controller = AssistantController(
             scope = scope.backgroundScope,
             engineLoader = object : VoiceEngineLoader {
-                override suspend fun ensureModels(onProgress: (Float?) -> Unit) {
+                override suspend fun ensureModels(onProgress: (Float?) -> Unit, downloadMode: ModelDownloadMode) {
+                    downloadModes += downloadMode
                     loads++
                     onProgress(loadProgress)
                     loadGate?.await()
                     loadFailure?.let { throw it }
                 }
+
+                override fun requiresDownload(): Boolean = requiresDownloadValue
 
                 override suspend fun loadWake(): WakeWordDetector {
                     wakeLoads++
@@ -920,6 +926,60 @@ class AssistantControllerTest {
     }
 
     @Test
+    fun `P2-6 - TTS sem onDone sai pelo teto por frase bem antes do teto total`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+
+        val budget = TtsTimeouts.utteranceTimeoutMs("São dez horas.") +
+            TtsTimeouts.utteranceTimeoutMs("Algo mais?")
+        assertTrue("teto por frase menor que os 120 s", budget < AssistantConfig().replyTimeoutMs)
+
+        advanceTimeBy(budget - 1)
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+        advanceTimeBy(2)
+        runCurrent()
+
+        assertFalse("sintetizador parado no teto por frase", h.synth.isSpeaking.value)
+        assertTrue(h.synth.stopCalls > 0)
+        assertEquals("Sem voz: ${TtsTimeouts.SPEECH_DRAIN_TIMEOUT_MESSAGE}", h.controller.notice.value)
+        assertEquals(MessageStatus.DONE, h.controller.messages.value.last().status)
+        backToListening(h)
+        assertTrue(h.mic.isOpen)
+    }
+
+    @Test
+    fun `P2-8 - modo de download e repassado ao loader`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        assertEquals(listOf(ModelDownloadMode.ALLOW_METERED), h.downloadModes)
+        assertEquals(AssistantState.Listening, h.state)
+
+        h.controller.stop()
+        runCurrent()
+        h.controller.start(downloadMode = ModelDownloadMode.UNMETERED_ONLY)
+        runCurrent()
+        assertEquals(ModelDownloadMode.UNMETERED_ONLY, h.downloadModes.last())
+        assertEquals(AssistantState.Listening, h.state)
+    }
+
+    @Test
+    fun `P2-8 - restauracao automatica adiada em rede medida vira Error sem abrir mic`() = runTest {
+        val h = Harness(this)
+        h.loadFailure = ModelLoadException(METERED_DOWNLOAD_DEFERRED_MESSAGE)
+        h.controller.start(downloadMode = ModelDownloadMode.UNMETERED_ONLY)
+        runCurrent()
+        assertEquals(AssistantState.Error(METERED_DOWNLOAD_DEFERRED_MESSAGE), h.state)
+        assertEquals(0, h.mic.starts)
+        assertEquals(listOf(ModelDownloadMode.UNMETERED_ONLY), h.downloadModes)
+    }
+
+    @Test
     fun `B2 - LLM travado volta a escutar depois do teto`() = runTest {
         val h = Harness(this, AssistantConfig(replyTimeoutMs = 10_000))
         h.chat.reply = {
@@ -1235,7 +1295,8 @@ class AssistantControllerTest {
     fun `falha ao carregar o Whisper avisa e volta a escutar`() = runTest {
         val h = Harness(this)
         val failing = object : VoiceEngineLoader {
-            override suspend fun ensureModels(onProgress: (Float?) -> Unit) = Unit
+            override suspend fun ensureModels(onProgress: (Float?) -> Unit, downloadMode: ModelDownloadMode) = Unit
+            override fun requiresDownload(): Boolean = false
             override suspend fun loadWake(): WakeWordDetector = h.wake
             override suspend fun loadVad() = VoiceActivityDetector(h.vadEngine)
             override suspend fun loadRecognizer(): SpeechRecognizer = throw ModelLoadException("Falha ao carregar Whisper: x")
@@ -1316,7 +1377,8 @@ class AssistantControllerTest {
         val c = AssistantController(
             scope = backgroundScope,
             engineLoader = object : VoiceEngineLoader {
-                override suspend fun ensureModels(onProgress: (Float?) -> Unit) = Unit
+                override suspend fun ensureModels(onProgress: (Float?) -> Unit, downloadMode: ModelDownloadMode) = Unit
+                override fun requiresDownload(): Boolean = false
                 override suspend fun loadWake(): WakeWordDetector = h.wake
                 override suspend fun loadVad() = VoiceActivityDetector(h.vadEngine)
                 override suspend fun loadRecognizer(): SpeechRecognizer = h.recognizer
