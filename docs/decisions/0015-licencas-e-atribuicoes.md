@@ -1,9 +1,9 @@
-# ADR 0015 — Licenças de terceiros, atribuição e avisos (código sem LICENSE)
+# ADR 0015 — Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0)
 
-- **Status:** em andamento — avisos, textos completos e atribuição documentados; escolha da licença
-  do código, contrato das vozes macOS dos WAVs de teste e tela in-app de licenças pendentes
+- **Status:** em andamento — licença do código próprio decidida em Apache-2.0 (PR #24); contrato
+  das vozes macOS dos WAVs de teste e tela in-app de licenças pendentes
 - **Registrado em:** 22/12/2026
-- **Evidências:** [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md),
+- **Evidências:** [LICENSE](../../LICENSE), [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md),
   [cópia no APK](../../app/src/main/assets/third_party_notices.md),
   [índice dos textos no APK](../../app/src/main/assets/licenses/INDEX.md),
   [README — Licenças e atribuições](../../README.md#licenças-e-atribuições),
@@ -19,14 +19,14 @@
 
 ## Contexto
 
-Revisão geral apontou (P2-13) que o repositório é público mas não tem `LICENSE`, `NOTICE`/aviso de
-terceiros nem tela de licenças; a atribuição do modelo `hey_jarvis` só aparecia no README e em
-KDoc, e os WAVs de teste foram sintetizados com vozes do macOS sem registro de licença. As
-dependências e modelos têm licenças variadas (Apache-2.0, MIT, EPL-1.0, BSD-3-Clause, MPL-2.0 e
-CC BY-NC-SA 4.0) e os modelos do openWakeWord são de uso não comercial. A implementação do Design
-System ainda está em andamento (fora da `main` consultada), então uma tela nova em Compose fora de
-`ui/designsystem` falharia no guardrail e não pode aumentar a baseline
-([ADR 0010](0010-design-system-guardrails.md)).
+Revisão geral apontou (P2-13) que o repositório público, à época, não tinha `LICENSE`,
+`NOTICE`/aviso de terceiros nem tela de licenças; a atribuição do modelo `hey_jarvis` só aparecia
+no README e em KDoc, e os WAVs de teste foram sintetizados com vozes do macOS sem registro de
+licença. As dependências e modelos têm licenças variadas (Apache-2.0, MIT, EPL-1.0, BSD-3-Clause,
+MPL-2.0 e CC BY-NC-SA 4.0) e os modelos do openWakeWord são de uso não comercial. À época, a
+implementação do Design System ainda estava em andamento (fora da `main` consultada), então uma
+tela nova em Compose fora de `ui/designsystem` falharia no guardrail e não podia aumentar a
+baseline ([ADR 0010](0010-design-system-guardrails.md)).
 
 A revisão do PR #18 apontou correções aplicadas neste mesmo PR: (1) o README oficial do
 openWakeWord v0.5.1 licencia **todos os modelos pré-treinados incluídos** (`hey_jarvis_v0.1.onnx`,
@@ -87,21 +87,34 @@ nos ADRs do `main` e dos PRs abertos.
   existência e conteúdo mínimo de cada texto obrigatório/NOTICE, presença das versões resolvidas
   (inclusive contra `gradle/libs.versions.toml` e transitivas 1.28.2/3.6.0/1.0/23.0.0),
   existência/número do ADR 0015 e links canônicos, índice `licenses/INDEX.md` cobrindo todos os
-  assets, e ausência de `LICENSE`/concessão de licença própria (aviso provisório mantido).
+  assets, `LICENSE` Apache-2.0 na raiz (texto oficial e apêndice `Copyright 2026 Tiago Almeida`) e
+  a ressalva de que a licença do código próprio não altera nem concede direitos sobre
+  terceiros/modelos.
 - **Links do ADR:** referências a "ADR 0015" em `THIRD_PARTY_NOTICES.md` (e cópia no APK) apontam
   para a URL canônica do ADR no `main`
   (`https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md`),
   não para o PR #18.
-- **Seção no README:** **Licenças e atribuições** aponta para `THIRD_PARTY_NOTICES.md` e para os
-  assets em `app/src/main/assets/licenses/` (`licenses/INDEX.md`), explica que os três modelos
-  openWakeWord são CC BY-NC-SA 4.0 e baixados em runtime, que o código próprio segue sem licença
-  definida e que a tela in-app está pendente; seção de wake word corrigida (licença/atribuição e
-  adaptação Apache-2.0 do detector) e seção de testes registra a pendência dos WAVs.
-- **Licença do código próprio — NÃO decidida aqui:** o repositório continua **sem arquivo
-  `LICENSE`**; a escolha (licença open source, proprietária ou outra) depende de decisão e
-  aprovação do usuário. Até lá, o aviso provisório é de que não há licença de uso concedida além
-  do permitido por lei (todos os direitos reservados), sujeito a definição futura; as licenças de
-  terceiros não são afetadas. Registrar a pendência em [docs/decisions/README.md](README.md).
+- **Seção no README:** **Licenças e atribuições** aponta para `LICENSE` e `THIRD_PARTY_NOTICES.md`
+  e para os assets em `app/src/main/assets/licenses/` (`licenses/INDEX.md`), declara o código
+  próprio em Apache-2.0, explica que a Apache-2.0 não altera nem concede direitos sobre
+  terceiros/modelos, que os três modelos openWakeWord são CC BY-NC-SA 4.0 e baixados em runtime
+  (fora do APK/repositório; uso comercial exigiria trocar a wake word por licença permissiva como
+  microWakeWord Apache-2.0 ou usar modelo próprio) e que a tela in-app está pendente; seção de
+  wake word corrigida (licença/atribuição e adaptação Apache-2.0 do detector) e seção de testes
+  registra a pendência dos WAVs.
+- **Licença do código próprio — Apache-2.0 (decidida):** o proprietário decidiu licenciar o código
+  próprio sob a **Apache License 2.0**; a raiz ganhou [`LICENSE`](../../LICENSE) com o texto
+  oficial completo (<https://www.apache.org/licenses/LICENSE-2.0.txt>) e o apêndice preenchido com
+  `Copyright 2026 Tiago Almeida`. A Apache-2.0 cobre **somente** o código próprio do projeto e
+  **não altera nem concede direitos** sobre componentes, bibliotecas, fontes, modelos ou outros
+  ativos de terceiros, que seguem sob suas próprias licenças — em especial os três modelos
+  openWakeWord (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`), © David
+  Scripka, **CC BY-NC-SA 4.0** (uso não comercial, atribuição e share-alike), baixados em runtime,
+  fora do APK e do repositório; uso comercial do app exigiria substituir a wake word por licença
+  permissiva (ex.: microWakeWord, Apache-2.0) ou usar modelo próprio. README,
+  `THIRD_PARTY_NOTICES.md` + cópia no APK, este ADR, o índice e `ThirdPartyNoticesTest` foram
+  atualizados no PR #24; a pendência de licença do código próprio em
+  [docs/decisions/README.md](README.md) foi resolvida.
 - **Tela in-app de licenças — adiada como pendência:** não criar tela/tokens Compose neste PR para
   não conflitar com a migração do Design System/Lume v2 nem burlar o guardrail. A estrutura mínima
   já entra como assets no APK (`third_party_notices.md` + `licenses/`); a tela deve ser
@@ -122,10 +135,13 @@ nos ADRs do `main` e dos PRs abertos.
 
 ## Alternativas e consequências
 
-- **Sem LICENSE por enquanto:** evita escolher uma licença em nome do proprietário; o custo é o
-  repositório público seguir sem permissão explícita de reuso até a decisão. Criar `LICENSE`
-  provisório "todos os direitos reservados" foi descartado para não parecer definitivo; o aviso
-  provisório fica apenas nos documentos, marcado como pendente de aprovação.
+- **Licença própria Apache-2.0:** permite reuso, modificação e distribuição com atribuição e
+  avisos, compatível com as dependências majoritariamente Apache-2.0 e com a atribuição já
+  existente. A Apache-2.0 cobre só o código próprio e não altera as licenças de terceiros/modelos;
+  os modelos openWakeWord continuam CC BY-NC-SA 4.0 (não comercial), então uso comercial do app
+  exigiria trocar a wake word por licença permissiva (ex.: microWakeWord Apache-2.0) ou modelo
+  próprio. Alternativa descartada: seguir sem `LICENSE` (repositório público sem permissão
+  explícita de reuso) ou manter aviso provisório de todos os direitos reservados.
 - **Textos completos no APK em vez de só links:** adiciona ~430 KB de assets de texto
   (ONNX Runtime `ThirdPartyNotices.txt` ~325 KB + demais licenças/avisos) e duplica conteúdo no
   repositório, mas cumpre Apache-2.0 §4a, MIT, EPL-1.0, CC BY-NC-SA 4.0 e MPL-2.0 off-line e sem
@@ -139,6 +155,12 @@ nos ADRs do `main` e dos PRs abertos.
 
 ## Atualizações
 
+- **Licença própria Apache-2.0 (PR #24):** `LICENSE` na raiz com o texto oficial completo e o
+  apêndice `Copyright 2026 Tiago Almeida`; README, `THIRD_PARTY_NOTICES.md` + cópia no APK, este
+  ADR, `docs/decisions/README.md` e `ThirdPartyNoticesTest` atualizados para declarar Apache-2.0 e
+  a ressalva de que ela não altera nem concede direitos sobre terceiros/modelos. A pendência de
+  licença do código próprio foi resolvida; permanecem pendentes o contrato das vozes macOS dos WAVs
+  de teste e a tela in-app de licenças.
 - **PR #23 (Lume v2):** a fonte **Nunito** (SIL OFL 1.1) entra no runtime do APK com o texto
   completo em `assets/licenses/OFL-1.1-Nunito.txt`; `ui-test-manifest` (debug) e
   `ui-test-junit4`/`espresso-core` 3.7.0 (androidTest) entram no inventário de debug/teste de
@@ -147,6 +169,7 @@ nos ADRs do `main` e dos PRs abertos.
 
 ## Links
 
+- [LICENSE — Apache License 2.0 do código próprio](../../LICENSE)
 - [README — Licenças e atribuições](../../README.md#licenças-e-atribuições)
 - [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)
 - [app/src/main/assets/third_party_notices.md](../../app/src/main/assets/third_party_notices.md)
@@ -155,3 +178,4 @@ nos ADRs do `main` e dos PRs abertos.
 - [ADR 0012 — Modelos e binários fora do git](0012-modelos-e-binarios.md)
 - [ADR 0010 — Design System: guardrails](0010-design-system-guardrails.md)
 - [PR #18 — docs(licenças): avisos de terceiros, atribuição e pendências](https://github.com/tiheat/android-assistant/pull/18)
+- [PR #24 — docs(licenças): licencia código próprio em Apache-2.0](https://github.com/tiheat/android-assistant/pull/24)

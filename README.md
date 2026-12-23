@@ -453,24 +453,28 @@ As bibliotecas AndroidX estão fixadas em versões compatíveis com `compileSdk 
 
 ## Licenças e atribuições
 
-- **Código próprio:** ainda **sem arquivo `LICENSE`**; a licença está pendente de decisão e
-  aprovação do proprietário ([ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)).
-  Provisoriamente, não há licença de uso concedida além do permitido por lei (todos os direitos
-  reservados), sujeito a definição futura.
+- **Código próprio:** licenciado sob a [Apache License 2.0](LICENSE) (texto completo em
+  [`LICENSE`](LICENSE) na raiz; Copyright 2026 Tiago Almeida). A Apache-2.0 cobre **somente** o
+  código próprio deste projeto e **não altera nem concede direitos** sobre componentes,
+  bibliotecas, fontes, modelos ou outros ativos de terceiros, que permanecem sob suas próprias
+  licenças ([ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)).
 - **Terceiros:** avisos, versões/origens e links em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
   — sherpa-onnx (Apache-2.0) com ONNX Runtime estático 1.28.2 (MIT), `onnxruntime-android`/JVM
   1.28.0 (MIT), openWakeWord (código Apache-2.0; adaptação/reimplementação em Kotlin no app),
   AndroidX/Compose/Material 3, Kotlin/kotlinx, OkHttp (Public Suffix List em MPL-2.0) e Okio,
-  listenablefuture, JetBrains annotations, Whisper (MIT), Silero VAD (MIT), JUnit (EPL-1.0, só
-  teste), Hamcrest (BSD, só teste), Gradle/AGP (build), entre outros. Os textos completos
-  obrigatórios (Apache-2.0, MIT, EPL-1.0, CC BY-NC-SA 4.0, MPL-2.0, `ThirdPartyNotices.txt` do ONNX
-  Runtime e avisos) ficam em `app/src/main/assets/licenses/` (índice em `licenses/INDEX.md`),
-  empacotados no APK; links não substituem os textos.
+  listenablefuture, JetBrains annotations, fonte Nunito (SIL OFL 1.1), Whisper (MIT), Silero VAD
+  (MIT), JUnit (EPL-1.0, só teste), Hamcrest (BSD, só teste), Gradle/AGP (build), entre outros. Os
+  textos completos obrigatórios (Apache-2.0, MIT, EPL-1.0, CC BY-NC-SA 4.0, MPL-2.0, OFL-1.1,
+  `ThirdPartyNotices.txt` do ONNX Runtime e avisos) ficam em `app/src/main/assets/licenses/` (índice
+  em `licenses/INDEX.md`), empacotados no APK; links não substituem os textos.
 - **Modelos openWakeWord (CC BY-NC-SA 4.0):** os três modelos pré-treinados usados
   (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`) são © David Scripka,
   licenciados sob [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (uso não
-  comercial, com atribuição, derivados sob a mesma licença). Nenhum modelo vai no
-  repositório/APK; o app baixa em runtime ([ADR 0004](docs/decisions/0004-wake-word.md)).
+  comercial, com atribuição, derivados sob a mesma licença). Nenhum modelo vai no repositório nem
+  no APK; o app baixa os três em runtime ([ADR 0004](docs/decisions/0004-wake-word.md)). A
+  Apache-2.0 do código próprio não altera essas licenças: uso comercial do app exigiria
+  substituir a wake word por licença permissiva (ex.: microWakeWord, Apache-2.0) ou usar modelo
+  próprio.
 - **Tela in-app de licenças:** pendente; será implementada na camada do Design System depois da
   migração das telas ([ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)), exibindo
   `third_party_notices.md` e todos os textos listados em `licenses/INDEX.md`.

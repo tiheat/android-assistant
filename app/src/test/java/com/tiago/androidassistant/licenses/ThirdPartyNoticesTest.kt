@@ -8,8 +8,8 @@ import java.io.File
 
 /**
  * Mantém os avisos de terceiros na raiz × cópia no APK, valida os textos completos de licenças e
- * avisos obrigatórios, as versões resolvidas, o ADR 0015 e a ausência de concessão de licença do
- * código próprio (ver ADR 0015).
+ * avisos obrigatórios, as versões resolvidas, o ADR 0015 e a licença Apache-2.0 do código próprio
+ * (com a ressalva de que ela não altera nem concede direitos sobre terceiros/modelos).
  */
 class ThirdPartyNoticesTest {
 
@@ -252,19 +252,99 @@ class ThirdPartyNoticesTest {
     }
 
     @Test
-    fun `avisos nao concedem licenca ao codigo proprio`() {
-        assertFalse("LICENSE não deve existir enquanto a licença própria não for aprovada", repoRoot.resolve("LICENSE").exists())
-        assertTrue(
-            "README deve explicitar que o código próprio está sem LICENSE",
-            readmeText.contains("sem arquivo `LICENSE`"),
+    fun `licenca propria e apache 2 com ressalva a terceiros e modelos`() {
+        fun String.flat() = replace(Regex("""\s+"""), " ")
+
+        val licenseFile = repoRoot.resolve("LICENSE")
+        assertTrue("LICENSE Apache-2.0 ausente na raiz", licenseFile.isFile)
+        val license = licenseFile.readText()
+        listOf(
+            "Apache License",
+            "Version 2.0, January 2004",
+            "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+            "END OF TERMS AND CONDITIONS",
+            "APPENDIX: How to apply the Apache License to your work.",
+            "Copyright 2026 Tiago Almeida",
+        ).forEach { term ->
+            assertTrue("LICENSE sem termo obrigatório: $term", license.contains(term))
+        }
+        assertTrue("LICENSE curto demais (${license.length} bytes)", license.length > 11_000)
+        assertFalse(
+            "LICENSE não pode manter o placeholder do apêndice",
+            license.contains("[yyyy] [name of copyright owner]"),
         )
+
+        val readme = readmeText.flat()
         assertTrue(
-            "README deve manter o aviso provisório de ausência de licença própria",
-            readmeText.contains("não há licença de uso concedida"),
+            "README deve declarar o código próprio em Apache-2.0 apontando LICENSE",
+            readme.contains("Apache License 2.0") && readme.contains("(LICENSE)"),
         )
-        assertTrue("aviso de licença do código próprio ausente", noticesText.contains("Licença do código próprio"))
-        assertTrue("aviso provisório ausente", noticesText.contains("não há licença de uso concedida"))
-        assertTrue("aviso provisório de direitos reservados ausente", noticesText.contains("todos os direitos reservados"))
+        listOf(
+            "sem arquivo `LICENSE`",
+            "não há licença de uso concedida",
+            "todos os direitos reservados",
+            "licença está pendente",
+        ).forEach { stale ->
+            assertFalse("README ainda afirma ausência/pendência de licença: $stale", readme.contains(stale))
+        }
+        listOf(
+            "não altera nem concede direitos",
+            "somente",
+            "terceiros",
+            "CC BY-NC-SA 4.0",
+            "uso não comercial",
+            "hey_jarvis_v0.1.onnx",
+            "melspectrogram.onnx",
+            "embedding_model.onnx",
+            "runtime",
+            "microWakeWord",
+            "modelo próprio",
+        ).forEach { term ->
+            assertTrue("README deve explicitar a ressalva de terceiros/modelos: $term", readme.contains(term))
+        }
+
+        val notices = noticesText.flat()
+        assertTrue("aviso de licença do código próprio ausente", notices.contains("Licença do código próprio"))
+        assertTrue("aviso deve declarar Apache-2.0", notices.contains("Apache License 2.0"))
+        listOf(
+            "não altera nem concede direitos",
+            "somente",
+            "terceiros",
+            "CC BY-NC-SA 4.0",
+            "uso não comercial",
+            "hey_jarvis_v0.1.onnx",
+            "melspectrogram.onnx",
+            "embedding_model.onnx",
+            "runtime",
+            "microWakeWord",
+            "modelo próprio",
+        ).forEach { term ->
+            assertTrue(
+                "ressalva de terceiros/modelos ausente em THIRD_PARTY_NOTICES.md: $term",
+                notices.contains(term, ignoreCase = true),
+            )
+        }
+        listOf(
+            "sem arquivo `LICENSE`",
+            "não há licença de uso concedida",
+            "todos os direitos reservados",
+        ).forEach { stale ->
+            assertFalse("aviso ainda afirma ausência/pendência de licença: $stale", notices.contains(stale))
+        }
+
+        val adr = repoRoot.resolve("docs/decisions/0015-licencas-e-atribuicoes.md").readText().flat()
+        assertTrue("ADR 0015 deve registrar Apache-2.0 e LICENSE", adr.contains("Apache-2.0") && adr.contains("LICENSE"))
+        assertTrue("ADR 0015 deve registrar a ressalva de terceiros/modelos", adr.contains("não altera nem concede direitos"))
+        listOf(
+            "repositório continua **sem arquivo",
+            "não há licença de uso concedida",
+            "aviso provisório mantido",
+        ).forEach { stale ->
+            assertFalse("ADR 0015 ainda afirma ausência/pendência de licença: $stale", adr.contains(stale))
+        }
+        val decisionsIndex = repoRoot.resolve("docs/decisions/README.md").readText().flat()
+        assertFalse("índice ainda aponta licença própria como pendente", decisionsIndex.contains("O repositório segue **sem `LICENSE`**"))
+        assertFalse("índice ainda afirma 'sem LICENSE' no ADR 0015", decisionsIndex.contains("código sem LICENSE"))
     }
 
     private fun parseVersions(file: File): Map<String, String> =
