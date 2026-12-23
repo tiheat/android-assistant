@@ -7,7 +7,6 @@ import androidx.activity.enableEdgeToEdge
 import com.tiago.androidassistant.ui.AppNavHost
 import com.tiago.androidassistant.ui.theme.AndroidAssistantTheme
 import com.tiago.androidassistant.voice.AppVisibility
-import com.tiago.androidassistant.voice.VoiceServiceBinding
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,7 +23,6 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.onStart()
-        VoiceServiceBinding.checkSoon(this)
     }
 
     override fun onStop() {

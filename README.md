@@ -115,6 +115,16 @@ O app pode ser o **assistente digital** do sistema (`RoleManager.ROLE_ASSISTANT`
 (`HotwordDetectionService`/`AlwaysOnHotwordDetector`) exige app de sistema, então a wake word
 continua sendo a do próprio app (openWakeWord), com a escuta ligada.
 
+**Só no Android 12+ (API 31).** Até o Android 11 o sistema usa o `recognitionService` do
+assistente escolhido como reconhecedor de voz padrão, e o do app é um stub que só responde erro:
+escolher o app quebraria a digitação/ditado por voz dos outros apps. Por isso o
+`AssistantInteractionService`, a `AssistantSessionService` e o `AssistantRecognitionService`
+ficam desligados no manifest por `@bool/voice_assistant_supported` (`values` = false,
+`values-v31` = true); o app nem aparece em *Assistente digital* até o 11 e a seção das
+Configurações só explica isso. Wake word, escuta em primeiro plano, restauração e o painel pela
+notificação continuam em todas as versões (minSdk 26). Ver
+[ADR 0014](docs/decisions/0014-assistente-android-12-e-religamento.md).
+
 - **Escolher**: Configurações do app → *Assistente padrão do Android* → **Escolher assistente
   digital**. O pedido pelo RoleManager não mostra diálogo para este papel (o sistema recusa na
   hora), então a tela abre `ACTION_VOICE_INPUT_SETTINGS` (no Galaxy: *Aplic. auxílio aparelho*;
@@ -142,9 +152,15 @@ continua sendo a do próprio app (openWakeWord), com a escuta ligada.
 - **Serviço de voz desvinculado**: depois de uma parada forçada (Forçar parada, `am instrument`,
   algumas atualizações) o sistema mantém o app como assistente, mas não religa o serviço de voz
   (`dumpsys voiceinteraction`: `mBound=true mService=null`); sem ele nem a sessão nem o botão de
-  assistente abrem. O app se recupera sozinho: na wake word (e 5 s depois de abrir o app ou a
-  escuta subir) alterna o estado declarado do próprio componente do serviço entre DEFAULT e
-  ENABLED (continua habilitado), o que faz o sistema religar o serviço; a sessão abre em ~1 s.
+  assistente abrem. O app se recupera **só sob evidência** (`VoiceRebindPolicy`): quando "Hey
+  Jarvis" dispara com o app fora da tela, o app é o assistente, o serviço continua sem vínculo
+  depois de 30 s do processo no ar (no boot o sistema pode demorar a vincular) e nenhuma tela do
+  app/painel está visível, alterna o estado declarado do próprio componente do serviço entre
+  DEFAULT e ENABLED (continua habilitado), o que faz o sistema religar o serviço; a sessão abre
+  em ~1 s. No máximo um pedido a cada 15 s; não há mais verificação ao abrir o app ou ao subir a
+  escuta. Cada decisão vai para o log com a contagem (`adb logcat -s WakeSurface`:
+  `religar serviço de voz (wake word): REQUEST #1; acumulado={…}`). Dentro da carência, a wake
+  word espera até 3 s o sistema vincular sozinho e, se não vier, usa a notificação.
   Sem o papel de assistente, com o aparelho em uso, o painel só abre direto se o usuário der
   "Aparecer sobre outros apps" (até o Android 14); senão fica a notificação (tocar abre).
   Teste: `VoiceServiceRebindDeviceTest` (`-e wakeSurface true`, emulador).
@@ -158,9 +174,10 @@ continua sendo a do próprio app (openWakeWord), com a escuta ligada.
 
 Limitações: sem hotword do sistema (a escuta com a tela apagada é a do próprio app, ver
 *Escuta sempre ligada*); o `recognitionService` exigido pelo schema é um stub que responde erro
-(no Android 12+ o atributo não tem efeito e o reconhecedor padrão continua o do sistema; no
-Android 8–11 ele viraria o reconhecedor padrão e quebraria a digitação por voz de outros
-apps que usam `SpeechRecognizer`); sem entrada de texto no painel.
+(no Android 12+ o atributo não tem efeito e o reconhecedor padrão continua o do sistema; até o
+11 ele viraria o reconhecedor padrão, por isso o assistente digital fica desligado nessas
+versões); depois de uma parada forçada, o botão de assistente só volta a funcionar após uma wake
+word fora da tela (ou troca de assistente/atualização); sem entrada de texto no painel.
 
 ## Arquitetura
 
@@ -329,7 +346,11 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   frases pt não). `LevelDiagnosticsTest`: nível, anel, picos de score e `wake.conf`.
   Invocação do sistema: captura sem wake word, sessão de uma interação, microfone na carga,
   prazo a partir do bipe, com escuta contínua, durante a fala, fechar o painel.
-  `AssistantRoleTest`: ordem do seletor de assistente por versão do Android.
+  `AssistantRoleTest`: ordem do seletor de assistente e suporte só no Android 12+.
+  `VoiceAssistantManifestTest`: componentes de assistente ligados só por
+  `@bool/voice_assistant_supported` (`values` false, `values-v31` true) e o resto do app sem
+  depender da versão. `WakeSurfacePolicyTest`: painel da wake word e `VoiceRebindPolicy`
+  (carência de 30 s, sessão visível, intervalo de 15 s, Android < 12).
   `SpeechTextSanitizerTest` e `VoiceSystemPromptTest`: markdown, emojis, símbolos, URLs,
   texto normal pt-BR, chunks vazios e prompt base/composição.
   Além dos testes de cada peça (captura, VAD, KWS, chunker, streaming TTS, cliente LLM, settings).
@@ -346,7 +367,9 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
     (ORT Java e sherpa-onnx no mesmo processo);
     só o microfone (WAV "Hey Jarvis" + frase) e o LLM (resposta fixa) são fakes.
   - `AndroidPortsDeviceTest`: tons de wake/erro, wake lock e foco de áudio reais.
-  - `VoiceInteractionManifestDeviceTest`: serviço de voz, permissão e `voice-interaction-service` como o sistema lê.
+  - `VoiceInteractionManifestDeviceTest`: serviço de voz, permissão e `voice-interaction-service` como o sistema lê (Android 12+).
+  - `VoiceAssistantEligibilityDeviceTest`: até o 11 o app não aparece como assistente nem como
+    reconhecedor; no 12+ continua elegível; a escuta (FGS) em todas as versões.
   - `SttInferenceDeviceTest`, `ModelDownloadDeviceTest`: Whisper/VAD e download dos modelos.
 
 **WAVs de teste (vozes do macOS):** os WAVs em `app/src/androidTest/assets/`

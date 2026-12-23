@@ -10,6 +10,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.tiago.androidassistant.audio.log
 import com.tiago.androidassistant.audio.targetContext
+import com.tiago.androidassistant.core.VoiceRebindPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -24,7 +25,8 @@ import org.junit.runner.RunWith
  * depois de uma parada forçada (`dumpsys voiceinteraction`: `mBound=true mService=null`). A wake
  * word caía na notificação (só heads-up com a tela ligada) e o painel não abria.
  *
- * O `am instrument` faz exatamente essa parada forçada, então o teste começa nesse estado. Não
+ * O `am instrument` faz exatamente essa parada forçada, então o teste começa nesse estado (a
+ * carência de 30 s após o processo subir é zerada aqui; em uso real ela evita religar no boot). Não
  * mexe no papel (mexer religaria o serviço e esconderia o problema). Só com `-e wakeSurface true`.
  * ```
  * adb -s emulator-5554 shell am instrument -w -e wakeSurface true \
@@ -55,6 +57,9 @@ class VoiceServiceRebindDeviceTest {
     @Before
     fun setUp() {
         assumeTrue("só com -e wakeSurface true (emulador)", InstrumentationRegistry.getArguments().getString("wakeSurface") == "true")
+        assumeTrue("assistente digital só no Android 12+", AssistantRole.isSupported(targetContext))
+        // O am instrument acabou de subir o processo: sem zerar a carência a política não religa.
+        VoiceServiceBinding.startupGraceMs = 0
         assumeTrue(
             "o app precisa ser o assistente (cmd role add-role-holder android.app.role.ASSISTANT ${targetContext.packageName})",
             VoiceServiceBinding.isAssistant(targetContext),
@@ -63,6 +68,7 @@ class VoiceServiceRebindDeviceTest {
 
     @After
     fun tearDown() {
+        VoiceServiceBinding.startupGraceMs = VoiceRebindPolicy.STARTUP_GRACE_MS
         if (InstrumentationRegistry.getArguments().getString("wakeSurface") != "true") return
         instrumentation.runOnMainSync {
             ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)

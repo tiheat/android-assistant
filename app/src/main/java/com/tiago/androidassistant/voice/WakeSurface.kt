@@ -12,17 +12,21 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.tiago.androidassistant.R
 import com.tiago.androidassistant.core.AssistantSurface
+import com.tiago.androidassistant.core.VoiceRebindDecision
 import com.tiago.androidassistant.core.VoiceRebindPolicy
 import com.tiago.androidassistant.core.WakeSurfaceAction
 import com.tiago.androidassistant.core.WakeSurfacePolicy
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "WakeSurface"
@@ -155,14 +159,28 @@ fun canStartActivityFromBackground(context: Context): Boolean =
  * ENABLED (sempre habilitado, então o papel de assistente não é afetado). O sistema recebe
  * `PACKAGE_CHANGED` com o componente do serviço de voz e refaz a ligação (`onPackageModified` →
  * `switchImplementationIfNeeded(force = true)`).
+ *
+ * Só sob evidência ([VoiceRebindPolicy]): pedido apenas quando a wake word disparou com o app
+ * fora da tela e o serviço continua sem vínculo depois do período de carência do processo; não
+ * há mais verificação "às cegas" ao abrir o app ou ao subir a escuta. Cada decisão vai para o
+ * log com a contagem acumulada (`adb logcat -s WakeSurface`).
  */
 object VoiceServiceBinding {
-    private const val CHECK_DELAY_MS = 5_000L
-
     @Volatile
     private var lastRequestMs: Long? = null
 
+    /** Carência após o processo subir; os testes instrumentados zeram (o `am instrument` acabou de subir o processo). */
+    @VisibleForTesting
+    @Volatile
+    var startupGraceMs: Long = VoiceRebindPolicy.STARTUP_GRACE_MS
+
+    private val counts = ConcurrentHashMap<VoiceRebindDecision, AtomicInteger>()
+
+    /** Contagem das decisões nesta vida do processo (diagnóstico). */
+    fun diagnostics(): Map<VoiceRebindDecision, Int> = counts.mapValues { it.value.get() }
+
     fun isAssistant(context: Context): Boolean {
+        if (!AssistantRole.isSupported(context)) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roles = context.getSystemService(RoleManager::class.java)
             if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
@@ -173,11 +191,28 @@ object VoiceServiceBinding {
         return current == ComponentName(context, AssistantInteractionService::class.java).flattenToString()
     }
 
-    /** Pede o religamento se for o assistente e o serviço não estiver ativo. */
-    fun requestRebind(context: Context, reason: String): Boolean {
+    /**
+     * Wake word disparou e o serviço não está vinculado: pede o religamento se a política
+     * permitir. Devolve a decisão (registrada no log com a contagem).
+     */
+    @Synchronized
+    fun requestRebind(context: Context, reason: String): VoiceRebindDecision {
         val now = SystemClock.elapsedRealtime()
+        val supported = AssistantRole.isSupported(context)
         val active = AssistantInteractionService.active != null
-        if (!VoiceRebindPolicy.shouldRequest(active, !active && isAssistant(context), now, lastRequestMs)) return false
+        val decision = VoiceRebindPolicy.decide(
+            supported = supported,
+            voiceServiceActive = active,
+            assistantRoleHeld = supported && !active && isAssistant(context),
+            sessionVisible = AppVisibility.isVisible,
+            processUptimeMs = now - Process.getStartElapsedRealtime(),
+            nowMs = now,
+            lastRequestMs = lastRequestMs,
+            startupGraceMs = startupGraceMs,
+        )
+        val count = counts.getOrPut(decision) { AtomicInteger() }.incrementAndGet()
+        Log.i(TAG, "religar serviço de voz ($reason): $decision #$count; acumulado=${diagnostics()}")
+        if (decision != VoiceRebindDecision.REQUEST) return decision
         lastRequestMs = now
         val component = ComponentName(context, AssistantInteractionService::class.java)
         val pm = context.packageManager
@@ -186,19 +221,10 @@ object VoiceServiceBinding {
         } else {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         }
-        return runCatching { pm.setComponentEnabledSetting(component, next, PackageManager.DONT_KILL_APP) }
-            .onSuccess { Log.i(TAG, "religando o serviço de voz ($reason)") }
+        runCatching { pm.setComponentEnabledSetting(component, next, PackageManager.DONT_KILL_APP) }
+            .onSuccess { Log.i(TAG, "religando o serviço de voz (estado do componente → $next)") }
             .onFailure { Log.w(TAG, "religar o serviço de voz falhou", it) }
-            .isSuccess
-    }
-
-    /**
-     * Confere um pouco depois de o processo subir (escuta restaurada, app aberto): se é o
-     * assistente e o sistema ainda não ligou o serviço, pede o religamento.
-     */
-    fun checkSoon(context: Context) {
-        val appContext = context.applicationContext
-        Handler(Looper.getMainLooper()).postDelayed({ requestRebind(appContext, "verificação ao iniciar") }, CHECK_DELAY_MS)
+        return decision
     }
 }
 

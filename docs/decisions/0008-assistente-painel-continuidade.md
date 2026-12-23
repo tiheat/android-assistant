@@ -27,7 +27,9 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
 - **Serviços:** `AssistantInteractionService` (`VoiceInteractionService`),
   `AssistantSessionService`/`AssistantSession`, `AssistantRecognitionService` (stub do schema que
   responde erro; no Android 12+ o atributo não tem efeito; no Android 8–11 viraria o reconhecedor
-  padrão e quebraria a digitação por voz de outros apps) e `AssistActivity` (painel da invocação);
+  padrão e quebraria a digitação por voz de outros apps — por isso os componentes de assistente
+  só ficam ligados no Android 12+, ver [ADR 0014](0014-assistente-android-12-e-religamento.md))
+  e `AssistActivity` (painel da invocação);
   metadata em `res/xml/voice_interaction_service.xml`. Escolha via Configurações → *Assistente
   padrão do Android* → `ACTION_VOICE_INPUT_SETTINGS` (caminho no Galaxy: *Aplic. auxílio
   aparelho*; fallback *Apps padrão*).
@@ -61,8 +63,10 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
   atualizações) o sistema mantém o app como assistente, mas não religa o serviço de voz
   (`dumpsys voiceinteraction`: `mBound=true mService=null`). `VoiceServiceBinding` recupera
   alternando o estado declarado do próprio componente entre DEFAULT e ENABLED (continua
-  habilitado), o que faz o sistema religar o serviço; a sessão abre em ~1 s. `MainActivity` e
-  `AssistantService` disparam a verificação 5 s após abrir o app ou a escuta subir, e na wake word.
+  habilitado), o que faz o sistema religar o serviço; a sessão abre em ~1 s. Desde o
+  [ADR 0014](0014-assistente-android-12-e-religamento.md) o pedido é só sob evidência: na wake word
+  fora da tela, após 30 s do processo no ar, sem tela/painel visível e no máximo a cada 15 s (a
+  verificação 5 s após abrir o app/subir a escuta foi removida).
 - **Fallback sem o papel de assistente:** notificação com full-screen intent
   (`USE_FULL_SCREEN_INTENT`, `SYSTEM_ALERT_WINDOW`, `TURN_SCREEN_ON`): abre o painel com a tela
   bloqueada ou apagada e vira heads-up com o aparelho em uso (no Android 14+ o full-screen intent
