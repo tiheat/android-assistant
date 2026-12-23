@@ -271,6 +271,10 @@ class AssistantControllerTest {
         var requiresDownloadValue = false
         val downloadModes = mutableListOf<ModelDownloadMode>()
         val logs = mutableListOf<Pair<String, Throwable?>>()
+        var locked = false
+
+        /** [DeviceLock.lockPeriod]: incrementar = desbloqueio real ou tela apagada. */
+        var lockPeriod = 0L
 
         val controller = AssistantController(
             scope = scope.backgroundScope,
@@ -316,6 +320,10 @@ class AssistantControllerTest {
             logLlmDiagnostics = logLlmDiagnostics,
             diagnostics = diagnostics,
             surface = { surfaceShows++ },
+            deviceLock = object : DeviceLock {
+                override fun isLocked() = locked
+                override fun lockPeriod() = lockPeriod
+            },
         )
 
         fun start() = controller.start(onSessionEnd = { sessionEnds++ })
@@ -1471,6 +1479,7 @@ class AssistantControllerTest {
         val c = AssistantController(
             scope = backgroundScope, engineLoader = failing, microphone = h.mic, chatClient = h.chat,
             synthesizer = h.synth, settings = { h.settings }, cues = h.cues, wakeLock = h.wakeLock,
+            deviceLock = DeviceLock.Unlocked,
         )
         c.start()
         runCurrent()
@@ -1552,12 +1561,278 @@ class AssistantControllerTest {
             },
             microphone = h.mic, chatClient = h.chat, synthesizer = h.synth, settings = { h.settings },
             surface = { throw IllegalStateException("sem janela") },
+            deviceLock = DeviceLock.Unlocked,
         )
         c.start()
         runCurrent()
         h.speakCommand()
         runCurrent()
         assertEquals(AssistantState.Speaking, c.state.value)
+    }
+
+    // ------------------------------------------------------------ tela bloqueada
+
+    /** Uma interação completa pela wake word, com a resposta "r:<pergunta>". */
+    private fun TestScope.wakeTurn(h: Harness, question: String) {
+        h.recognizer.result = question
+        h.speakCommand()
+        runCurrent()
+        backToListening(h)
+    }
+
+    private fun Harness.lockedReplies() {
+        synth.autoFinish = true
+        chat.reply = { msgs -> flow { emit(ChatChunk("r:" + msgs.last().content)) } }
+    }
+
+    private fun Harness.lastRequest(): List<String> = chat.requests.last().second.map { it.content }
+
+    @Test
+    fun `wake word com o aparelho bloqueado nao manda a conversa anterior ao LLM`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        wakeTurn(h, "minha senha do banco é 1234")
+        assertEquals(listOf("minha senha do banco é 1234"), h.lastRequest())
+
+        h.locked = true
+        wakeTurn(h, "o que eu falei antes?")
+        assertEquals("só a pergunta atual", listOf("o que eu falei antes?"), h.lastRequest())
+    }
+
+    @Test
+    fun `bloqueado mantem a continuidade so das trocas feitas desde o bloqueio`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        wakeTurn(h, "segredo")
+        h.locked = true
+        wakeTurn(h, "que horas são")
+        wakeTurn(h, "e amanhã?")
+        assertEquals(listOf("que horas são", "r:que horas são", "e amanhã?"), h.lastRequest())
+    }
+
+    @Test
+    fun `ao desbloquear a conversa normal volta inteira e o contexto bloqueado e descartado`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        wakeTurn(h, "p1")
+        h.locked = true
+        wakeTurn(h, "b1")
+        h.locked = false
+        wakeTurn(h, "p2")
+        assertEquals("histórico normal (inclui o que foi dito bloqueado)", listOf("p1", "r:p1", "b1", "r:b1", "p2"), h.lastRequest())
+
+        // Bloqueou de novo: o contexto bloqueado anterior (b1) não volta.
+        h.locked = true
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+        assertEquals(8, h.controller.messages.value.size) // a tela do app guarda tudo
+    }
+
+    @Test
+    fun `desbloqueado a continuidade da conversa segue como antes`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        wakeTurn(h, "p1")
+        wakeTurn(h, "p2")
+        assertEquals(listOf("p1", "r:p1", "p2"), h.lastRequest())
+        wakeTurn(h, "p3")
+        assertEquals(listOf("p1", "r:p1", "p2", "r:p2", "p3"), h.lastRequest())
+    }
+
+    @Test
+    fun `invocacao do sistema na tela bloqueada comeca sem historico`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.lockedReplies()
+        h.controller.submitText("conversa antiga")
+        runCurrent()
+        h.locked = true
+        h.invoke()
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        assertEquals(listOf("que horas são"), h.lastRequest())
+        assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    @Test
+    fun `invocacao do sistema desbloqueada continua com o historico`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.lockedReplies()
+        h.controller.submitText("conversa antiga")
+        runCurrent()
+        h.invoke()
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        assertEquals(listOf("conversa antiga", "r:conversa antiga", "que horas são"), h.lastRequest())
+    }
+
+    @Test
+    fun `nova invocacao bloqueada nao herda a troca da invocacao bloqueada anterior`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.lockedReplies()
+        h.locked = true
+        h.invoke()
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        assertEquals(AssistantState.Stopped, h.state)
+
+        h.recognizer.result = "o que perguntaram antes?"
+        h.invoke()
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        assertEquals(listOf("o que perguntaram antes?"), h.lastRequest())
+    }
+
+    @Test
+    fun `fechar o painel bloqueado descarta o contexto bloqueado mesmo com a escuta continua`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        h.locked = true
+        wakeTurn(h, "b1")
+        h.controller.endInvocation()
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state) // escuta contínua segue
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+    }
+
+    @Test
+    fun `resposta que termina depois do painel fechar nao volta ao contexto bloqueado`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        h.locked = true
+        h.recognizer.result = "b1"
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+        h.controller.endInvocation() // painel fechado durante a fala (escuta contínua segue)
+        runCurrent()
+        h.synth.finish()
+        runCurrent()
+        backToListening(h)
+        h.lockedReplies()
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+    }
+
+    @Test
+    fun `bloquear, desbloquear sem interagir e bloquear de novo descarta o contexto bloqueado`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        h.locked = true
+        wakeTurn(h, "b1")
+        // Desbloqueio real sem interação nem painel fechado (ex.: heads-up, "Abrir app").
+        h.locked = false
+        h.lockPeriod++ // ACTION_USER_PRESENT
+        h.locked = true
+        h.lockPeriod++ // ACTION_SCREEN_OFF
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+    }
+
+    @Test
+    fun `tela apagada e acesa ainda bloqueada tambem comeca um novo contexto`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        h.locked = true
+        wakeTurn(h, "b1")
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b1", "r:b1", "b2"), h.lastRequest())
+        h.lockPeriod++ // ACTION_SCREEN_OFF
+        wakeTurn(h, "b3")
+        assertEquals(listOf("b3"), h.lastRequest())
+    }
+
+    @Test
+    fun `parar a sessao zera o contexto bloqueado`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.locked = true
+        h.start()
+        runCurrent()
+        wakeTurn(h, "b1")
+        h.controller.stop()
+        runCurrent()
+        h.start()
+        runCurrent()
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+    }
+
+    @Test
+    fun `limpar conversa zera o contexto bloqueado`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.locked = true
+        h.start()
+        runCurrent()
+        wakeTurn(h, "b1")
+        h.controller.clearConversation()
+        runCurrent()
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+    }
+
+    @Test
+    fun `contexto bloqueado fica limitado as ultimas 10 trocas`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.locked = true
+        h.start()
+        runCurrent()
+        for (i in 1..12) wakeTurn(h, "b$i")
+        val request = h.lastRequest()
+        assertEquals(AssistantConfig().maxHistoryExchanges * 2 + 1, request.size)
+        assertEquals(listOf("b2", "r:b2"), request.take(2))
+        assertEquals("b12", request.last())
+    }
+
+    @Test
+    fun `falha ao ler o bloqueio trata como bloqueado`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        val c = AssistantController(
+            scope = backgroundScope,
+            engineLoader = object : VoiceEngineLoader {
+                override suspend fun ensureModels(onProgress: (Float?) -> Unit, downloadMode: ModelDownloadMode) = Unit
+                override fun requiresDownload(): Boolean = false
+                override suspend fun loadWake(): WakeWordDetector = h.wake
+                override suspend fun loadVad() = VoiceActivityDetector(h.vadEngine)
+                override suspend fun loadRecognizer(): SpeechRecognizer = h.recognizer
+            },
+            microphone = h.mic, chatClient = h.chat, synthesizer = h.synth, settings = { h.settings },
+            deviceLock = object : DeviceLock {
+                override fun isLocked() = if (h.locked) error("keyguard indisponível") else false
+                override fun lockPeriod() = 0L
+            },
+        )
+        c.submitText("segredo")
+        runCurrent()
+        h.locked = true
+        c.submitText("e agora?")
+        runCurrent()
+        assertEquals(listOf("e agora?"), h.lastRequest())
     }
 
     private companion object {

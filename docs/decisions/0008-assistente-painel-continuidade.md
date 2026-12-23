@@ -8,8 +8,12 @@
   [WakeSurface.kt](../../app/src/main/java/com/tiago/androidassistant/voice/WakeSurface.kt),
   [AssistantSurface.kt](../../app/src/main/java/com/tiago/androidassistant/core/AssistantSurface.kt),
   [AssistantRole.kt](../../app/src/main/java/com/tiago/androidassistant/voice/AssistantRole.kt),
+  [AssistantController.kt](../../app/src/main/java/com/tiago/androidassistant/core/AssistantController.kt)
+  (`DeviceLock`/`KeyguardDeviceLock` em [AssistantPorts.kt](../../app/src/main/java/com/tiago/androidassistant/core/AssistantPorts.kt)
+  e [AndroidAssistantPorts.kt](../../app/src/main/java/com/tiago/androidassistant/core/AndroidAssistantPorts.kt)),
   [README — Assistente padrão do Android](../../README.md#assistente-padrão-do-android),
-  [PR #3](https://github.com/tiheat/android-assistant/pull/3)
+  [PR #3](https://github.com/tiheat/android-assistant/pull/3),
+  [PR #15](https://github.com/tiheat/android-assistant/pull/15)
 
 ## Contexto
 
@@ -79,8 +83,40 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
   sido visto com a tela ligada.
 - **Continuidade da conversa:** um novo "Hey Jarvis" com o painel aberto continua a conversa; o
   histórico em memória (últimas 10 trocas completas no LLM; até 100 mensagens na tela; **Limpar**
-  zera; resposta cancelada não entra no contexto) sustenta o contexto. Validado no A32 em
+  zera; resposta cancelada não entra no contexto) sustenta o contexto — com o aparelho
+  bloqueado, só o contexto desde o bloqueio (ver abaixo). Validado no A32 em
   21:17–21:18 (nota de estado de 22/12/2026).
+- **Histórico com o aparelho bloqueado (privacidade, [PR #15](https://github.com/tiheat/android-assistant/pull/15)):** antes, as
+  últimas 10 trocas iam ao LLM também nas interações sobre a tela bloqueada — qualquer pessoa
+  diante do aparelho podia perguntar em voz alta "o que eu falei antes?" e ouvir a resposta. Agora
+  o `AssistantController` consulta `DeviceLock` **a cada interação** (wake word, invocação do
+  sistema/atalho da tela de bloqueio ou texto). Bloqueado = `KeyguardManager.isKeyguardLocked`
+  **ou** `isDeviceLocked` **ou** tela apagada (`PowerManager.isInteractive == false`); valor
+  desconhecido ou falha na leitura conta como bloqueado (`DeviceLockPolicy`). O
+  `AssistantController` não tem default para `deviceLock` (produção usa `KeyguardDeviceLock`;
+  `DeviceLock.Unlocked` é só para testes). Comportamento:
+  - bloqueado, o pedido ao LLM leva só as trocas feitas **desde o bloqueio no mesmo painel**
+    (contexto bloqueado efêmero, mesmo limite de 10 trocas), nunca a conversa de antes; um novo
+    "Hey Jarvis" com o painel aberto continua essa conversa bloqueada;
+  - o contexto bloqueado pertence a um **período de bloqueio** (`DeviceLock.lockPeriod`, contador
+    incrementado por `ACTION_USER_PRESENT` — desbloqueio real — e `ACTION_SCREEN_OFF`): ao mudar
+    o período, é descartado mesmo sem nenhuma interação desbloqueada nem painel fechado (ex.:
+    heads-up/full-screen intent negado, "Abrir app" que só faz `finish`). Também é descartado na
+    primeira interação desbloqueada, numa nova invocação do sistema, ao fechar o painel (`endInvocation`, mesmo com a escuta contínua seguindo), ao parar
+    a sessão e em **Limpar**; resposta que termina depois do descarte não volta para ele;
+  - desbloqueado, a continuidade é a de antes (histórico normal); as trocas feitas bloqueado também
+    entram no histórico normal, porque já aparecem na conversa do app depois do desbloqueio — o
+    dono vê e continua a partir delas;
+  - o painel já mostrava só a troca da invocação; a resposta falada/na tela agora também não tem
+    como citar a conversa anterior, porque o LLM não a recebe. Não há texto de resposta em
+    notificação.
+  Testes JVM em `AssistantControllerTest` (seção "tela bloqueada"): wake word e invocação
+  bloqueadas sem histórico, continuidade só desde o bloqueio, volta do histórico ao desbloquear,
+  descarte ao fechar o painel/nova invocação, novo período (bloquear → desbloquear sem interagir →
+  bloquear; tela apagada), `stop()`/**Limpar**, limite de 10 trocas, resposta tardia e falha da
+  leitura do bloqueio; `DeviceLockPolicyTest` cobre a regra pura (casos nulos) e os broadcasts.
+  **Merge depende da validação no A32.**
+  Validação no A32: `pendente` (`verificar`).
 - **Testes adicionados no PR #3:** `WakeSurfacePolicyTest`, `AppVisibilityTest`,
   `WakeSurfaceDeviceTest`, `VoiceServiceRebindDeviceTest`, `WakeFollowUpDeviceTest`,
   `WakeMicPolicyDeviceTest` e casos de superfície em `AssistantControllerTest`.

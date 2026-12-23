@@ -153,6 +153,12 @@ notificação (ou direto, se o usuário tiver dado "Aparecer sobre outros apps",
   14+ o full-screen intent pode estar negado e fica só o heads-up). A tela fica acesa só durante
   a interação; com a tela apagada, o painel sai ao fim da resposta para não reaparecer sobre o
   bloqueio. Teste: `WakeSurfaceDeviceTest` (`-e wakeSurface true`, emulador).
+- **Privacidade com o aparelho bloqueado**: com a tela bloqueada (ou apagada), a interação não
+  manda a conversa anterior ao LLM — só as trocas do período de bloqueio atual no mesmo painel;
+  desbloquear ou apagar a tela (mesmo sem falar com o assistente), fechar o painel ou uma nova
+  invocação descarta esse contexto, e desbloqueado o histórico
+  normal (que também guarda o que foi dito bloqueado) volta. Ver
+  [ADR 0008](docs/decisions/0008-assistente-painel-continuidade.md).
 - **Serviço de voz desvinculado**: depois de uma parada forçada (Forçar parada, `am instrument`,
   algumas atualizações) o sistema mantém o app como assistente, mas não religa o serviço de voz
   (`dumpsys voiceinteraction`: `mBound=true mService=null`); sem ele nem a sessão nem o botão de

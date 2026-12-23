@@ -1,11 +1,16 @@
 package com.tiago.androidassistant.core
 
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.audio.AudioCaptureState
 import com.tiago.androidassistant.audio.AudioChunkListener
@@ -424,4 +429,54 @@ class AndroidCpuWakeLock(context: Context, private val maxHoldMs: Long = 10 * 60
     override fun release() {
         runCatching { if (lock?.isHeld == true) lock.release() }
     }
+}
+
+/** Regras puras do [KeyguardDeviceLock] (testáveis na JVM). */
+object DeviceLockPolicy {
+    /**
+     * Bloqueado = keyguard ativo (com ou sem senha), aparelho que exige credencial ou tela
+     * apagada (no prazo de bloqueio automático o aparelho ainda pode estar fora das mãos do
+     * dono). Conservador: valor desconhecido (`null`, serviço do sistema indisponível) conta
+     * como bloqueado.
+     */
+    fun isLocked(keyguardLocked: Boolean?, deviceLocked: Boolean?, interactive: Boolean?): Boolean =
+        keyguardLocked != false || deviceLocked != false || interactive != true
+
+    /** Broadcasts que encerram o período de bloqueio atual (desbloqueio real ou tela apagada). */
+    fun endsLockPeriod(action: String?): Boolean =
+        action == Intent.ACTION_USER_PRESENT || action == Intent.ACTION_SCREEN_OFF
+}
+
+/**
+ * [DeviceLock] pelo `KeyguardManager`/`PowerManager` ([DeviceLockPolicy.isLocked]). O período
+ * de bloqueio é um contador incrementado por `ACTION_USER_PRESENT`/`ACTION_SCREEN_OFF`
+ * (receiver dinâmico, vivo enquanto o processo existir; o histórico também só vive em memória).
+ */
+class KeyguardDeviceLock(context: Context) : DeviceLock {
+    private val appContext = context.applicationContext
+    private val keyguard = appContext.getSystemService(KeyguardManager::class.java)
+    private val power = appContext.getSystemService(PowerManager::class.java)
+    private val period = AtomicLong()
+
+    init {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (DeviceLockPolicy.endsLockPeriod(intent?.action)) period.incrementAndGet()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        // Broadcasts do sistema chegam mesmo com NOT_EXPORTED.
+        ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun isLocked(): Boolean = DeviceLockPolicy.isLocked(
+        keyguardLocked = runCatching { keyguard?.isKeyguardLocked }.getOrNull(),
+        deviceLocked = runCatching { keyguard?.isDeviceLocked }.getOrNull(),
+        interactive = runCatching { power?.isInteractive }.getOrNull(),
+    )
+
+    override fun lockPeriod(): Long = period.get()
 }

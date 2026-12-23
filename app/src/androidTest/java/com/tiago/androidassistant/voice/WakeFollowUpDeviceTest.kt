@@ -20,6 +20,7 @@ import com.tiago.androidassistant.audio.wake.OwwModelStore
 import com.tiago.androidassistant.audio.wake.WakeKeywords
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.DeviceLock
 import com.tiago.androidassistant.core.MessageRole
 import com.tiago.androidassistant.core.MessageStatus
 import com.tiago.androidassistant.core.Microphone
@@ -263,6 +264,8 @@ class WakeFollowUpDeviceTest {
             settings = { AppSettings(baseUrl = "http://fake.local", model = "fake") },
             log = { m, e -> log("controller: $m ${e ?: ""}") },
             surface = SystemAssistantSurface(targetContext),
+            // Continuidade com o aparelho desbloqueado; a regra do bloqueio tem testes JVM.
+            deviceLock = DeviceLock.Unlocked,
         )
         installController(controller)
         val watcher = launch(Dispatchers.Default) { controller.state.collect { log("estado: $it") } }
