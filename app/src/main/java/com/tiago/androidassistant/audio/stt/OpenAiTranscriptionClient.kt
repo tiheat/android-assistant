@@ -115,6 +115,12 @@ class OpenAiTranscriptionClient(
         } catch (e: IOException) {
             throw mapIOException(e)
         }
+        if (response.code in 300..399) {
+            throw LlmException.Protocol(
+                "O servidor de transcrição pediu redirecionamento (HTTP ${response.code}); " +
+                    "configure a URL base final (https://).",
+            )
+        }
         if (!response.isSuccessful) throw LlmException.Http(response.code, errorSummary(body))
         return parseTranscription(body)
     }
@@ -128,8 +134,14 @@ class OpenAiTranscriptionClient(
          * Timeouts curtos: é a fala de um comando (dezenas a centenas de KB, 0,6–1,9 s medidos no
          * LiteLLM) e, se o servidor não responder, ainda há a transcrição no aparelho; o teto total
          * limita a espera antes da reserva (e a pausa de 60 s evita repeti-la).
+         *
+         * Sem redirecionamentos: um 307/308 (inclusive `https://` → `http://`) reenviaria o WAV e a
+         * API key para outro destino, possivelmente em claro, fora da `cleartextPolicy`. A resposta
+         * 3xx vira erro ([LlmException.Protocol]) e o comando cai na transcrição do aparelho.
          */
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
             .writeTimeout(IO_TIMEOUT_S, TimeUnit.SECONDS)
             .readTimeout(IO_TIMEOUT_S, TimeUnit.SECONDS)

@@ -46,6 +46,9 @@ multipart/form-data:
 Texto vazio (`{"text":""}`) é tratado como "sem fala" (não cai na reserva). Resposta em texto
 puro também é aceita. Erros `{"error":{"message":…}}` viram um aviso curto com a 1ª linha.
 Timeouts: conexão 5 s, leitura/escrita 10 s, total 12 s (a latência medida é 0,6–1,9 s).
+Redirecionamentos não são seguidos (`followRedirects`/`followSslRedirects` desligados): um 3xx —
+inclusive `https://` → `http://` — vira erro de protocolo e o comando cai no aparelho, sem
+reenviar o WAV nem a API key a outro destino. Configure a URL base final.
 Cancelar a interação cancela o HTTP.
 
 Validado no LiteLLM do usuário (dez/2026): `openai/gpt-transcribe`, `transcricao` e

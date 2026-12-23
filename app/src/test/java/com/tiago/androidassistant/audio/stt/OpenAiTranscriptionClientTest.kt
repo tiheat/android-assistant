@@ -17,6 +17,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -232,5 +233,47 @@ class OpenAiTranscriptionClientTest {
         assertEquals(10_000, http.readTimeoutMillis)
         assertEquals(10_000, http.writeTimeoutMillis)
         assertEquals(12_000, http.callTimeoutMillis)
+    }
+
+    @Test
+    fun `cliente padrao nao segue redirecionamentos`() {
+        val http = OpenAiTranscriptionClient.defaultHttpClient()
+        assertFalse(http.followRedirects)
+        assertFalse(http.followSslRedirects)
+    }
+
+    @Test
+    fun `307 para http nao reenvia o audio nem a chave e vira erro de protocolo`() = runBlocking {
+        val other = MockWebServer().apply { start() }
+        try {
+            for (code in listOf(307, 308)) {
+                server.enqueue(
+                    MockResponse().setResponseCode(code)
+                        .setHeader("Location", "http://${other.hostName}:${other.port}/v1/audio/transcriptions"),
+                )
+                // Debug (aceita http://) usando o cliente padrão do app: mesmo assim não segue.
+                val debugClient = OpenAiTranscriptionClient(
+                    OpenAiTranscriptionClient.defaultHttpClient(),
+                    CleartextPolicy.AllowCleartext,
+                )
+                try {
+                    debugClient.transcribe(config(), wav)
+                    fail("esperava Protocol para $code")
+                } catch (e: LlmException.Protocol) {
+                    assertTrue(e.message!!.contains("HTTP $code"))
+                    assertFalse("sem host na mensagem", e.message!!.contains(other.hostName + ":"))
+                }
+            }
+            assertEquals(2, server.requestCount)
+            assertEquals("nenhuma segunda requisição para o destino do redirect", 0, other.requestCount)
+        } finally {
+            other.shutdown()
+        }
+    }
+
+    @Test
+    fun `redirecionamento cai na transcricao do aparelho sem pausar o remoto`() {
+        val error = LlmException.Protocol("redirect")
+        assertFalse(RemoteSttCooldown.isOutage(error))
     }
 }

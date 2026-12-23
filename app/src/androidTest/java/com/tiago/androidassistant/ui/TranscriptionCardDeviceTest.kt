@@ -12,7 +12,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.tiago.androidassistant.audio.stt.FallbackSpeechRecognizer
+import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.data.SttMode
+import com.tiago.androidassistant.ui.assistant.AssistantActions
+import com.tiago.androidassistant.ui.assistant.AssistantContent
+import com.tiago.androidassistant.ui.assistant.AssistantUiState
 import com.tiago.androidassistant.ui.designsystem.LumeTheme
 import com.tiago.androidassistant.ui.settings.TranscriptionCard
 import com.tiago.androidassistant.ui.settings.TranscriptionForm
@@ -71,5 +76,25 @@ class TranscriptionCardDeviceTest {
         }
         compose.onNodeWithText("Testando…").assertIsNotEnabled()
         compose.onNodeWithText("Salvar").assertIsNotEnabled()
+    }
+
+    @Test
+    fun avisoDeReservaDoWhisperApareceNaTelaPrincipalSemDetalheTecnico() {
+        compose.setContent {
+            LumeTheme(reducedMotion = true) {
+                AssistantContent(
+                    AssistantUiState(
+                        status = AssistantState.Listening,
+                        configured = true,
+                        notice = FallbackSpeechRecognizer.FALLBACK_NOTICE,
+                    ),
+                    ignoringBattery = true,
+                    actions = AssistantActions(),
+                )
+            }
+        }
+        compose.onNodeWithText("Servidor de transcrição indisponível; usei a do aparelho.").assertExists()
+        compose.onAllNodesWithText("HTTP", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("http://", substring = true).assertCountEquals(0)
     }
 }

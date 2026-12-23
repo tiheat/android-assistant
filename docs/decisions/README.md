@@ -143,8 +143,8 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 
 ### Em andamento
 
-- **TTS via LiteLLM — PR #10 mergeado (`5aa38d7`)** (`feat/tts-litellm`): com HTTPS de release via `OpenAiEndpoints.audioSpeech`/`cleartextPolicy`
-  ([ADR 0014](0014-https-rede.md)) e a seção Voz portada para o DS da Lume. A revisão final não
+- **TTS via LiteLLM — PR #10 mergeado (`5aa38d7`)** (`feat/tts-litellm`): com HTTPS de release via
+  `OpenAiEndpoints.audioSpeech`/`cleartextPolicy` ([ADR 0014](0014-https-rede.md)) e a seção Voz portada para o DS da Lume. A revisão final não
   achou P0/P1; os P2/P3 estão corrigidos, inclusive os redirects que trocam de protocolo, agora
   bloqueados também no cliente do LLM ([ADR 0014](0014-https-rede.md); o PR #12 faz o mesmo no
   cliente de transcrição). Falta a validação no A32. Detalhes no [ADR 0006](0006-tts.md) e em [docs/tts-litellm.md](../tts-litellm.md),
