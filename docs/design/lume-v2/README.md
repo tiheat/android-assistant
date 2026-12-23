@@ -31,7 +31,7 @@ implementados na camada `com.tiago.androidassistant.ui.designsystem`.
    handle/cabeçalho abre o app (folha segue o dedo, ≥ 96 dp ou ≥ 600 dp/s, saída 220 ms, entrada do
    app 240 ms, volta com mola sem quique). O painel mostra só a invocação atual.
 8. **Fonte Nunito empacotada** (`res/font/nunito.ttf`, variável, SIL OFL 1.1 —
-   `app/src/main/assets/licenses/nunito-OFL.txt`), com fallback do sistema.
+   `app/src/main/assets/licenses/OFL-1.1-Nunito.txt`), com fallback do sistema.
 9. **19 ícones vetoriais locais** (`LumeIcons`), sem `material-icons-extended`.
 10. **Escopo:** UI/UX + preferências locais; pipeline de voz/LLM/STT/TTS inalterado.
 

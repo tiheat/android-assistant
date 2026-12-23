@@ -17,6 +17,7 @@ neste PR (pendente na frente do Design System; ver ADR 0015).
 | `EPL-1.0.txt` | Eclipse Public License 1.0 (texto completo) | JUnit 4.13.2 (somente teste) |
 | `Hamcrest-LICENSE.txt` | BSD 3-clause (Hamcrest) | Hamcrest core 1.3 (somente teste, transitiva do JUnit) |
 | `MPL-2.0.txt` | Mozilla Public License 2.0 (texto completo) | Public Suffix List embutida no OkHttp 4.12.0 |
+| `OFL-1.1-Nunito.txt` | SIL Open Font License 1.1 (texto completo, com copyright do Nunito Project) | Fonte Nunito em `res/font/nunito.ttf` (runtime) |
 | `OkHttp-PublicSuffix-NOTICE.txt` | Aviso de MPL-2.0/Public Suffix List do OkHttp 4.12.0 | OkHttp 4.12.0 (runtime) |
 
 Também empacotado no APK: `../third_party_notices.md` (cópia idêntica a

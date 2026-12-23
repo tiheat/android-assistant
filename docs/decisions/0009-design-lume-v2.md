@@ -56,7 +56,7 @@ mensagens de erro. Em 22/12/2026 o usuário aprovou a especificação (snapshot 
    240 ms com fade + slide de 24 dp; abaixo do limite volta com mola sem quique). Abrir encerra a
    invocação e pede desbloqueio se preciso. Privacidade: só a troca da invocação atual.
 9. **Fonte Nunito empacotada** (variável, SIL OFL 1.1, licença em
-   `app/src/main/assets/licenses/nunito-OFL.txt`) com fallback do sistema.
+   `app/src/main/assets/licenses/OFL-1.1-Nunito.txt`) com fallback do sistema.
 10. **Ícones:** 19 vetoriais locais (`LumeIcons`), sem `material-icons-extended`.
 11. **Escopo:** UI/UX + preferências locais; pipeline de voz/LLM/STT/TTS inalterado.
 

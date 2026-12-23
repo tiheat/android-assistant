@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.sp
 import com.tiago.androidassistant.R
 
 /**
- * Nunito (variável, SIL OFL 1.1 — licença em `assets/licenses/nunito-OFL.txt`) empacotada em
+ * Nunito (variável, SIL OFL 1.1 — licença em `assets/licenses/OFL-1.1-Nunito.txt`) empacotada em
  * `res/font/nunito.ttf`, com um peso por instância da fonte variável. Se a fonte não carregar,
  * o Compose cai na fonte padrão do sistema.
  */

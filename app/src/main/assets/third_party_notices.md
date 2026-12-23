@@ -33,6 +33,7 @@ textos listados em `INDEX.md` (pendente de implementação junto do Design Syste
 | **OkHttp** | 4.12.0 — inclui `okhttp3/internal/publicsuffix/publicsuffixes.gz` compilado da **Public Suffix List** | Apache-2.0 (OkHttp); a Public Suffix List embutida é sujeita à **MPL-2.0** | © Square, Inc. Aviso do OkHttp preservado em `licenses/OkHttp-PublicSuffix-NOTICE.txt` (texto original do `NOTICE` do jar); licença MPL-2.0 completa em `licenses/MPL-2.0.txt`; fonte da lista em <https://publicsuffix.org/list/public_suffix_list.dat>. <https://github.com/square/okhttp/blob/main/LICENSE.txt> · `licenses/Apache-2.0.txt` |
 | **Okio** | 3.6.0 (`okio`/`okio-jvm`, transitiva do OkHttp/DataStore) | Apache-2.0 | © Square, Inc. <https://github.com/square/okio/blob/main/LICENSE.txt> · `licenses/Apache-2.0.txt` |
 | **Guava listenablefuture** | 1.0 (`com.google.guava:listenablefuture`, transitiva de `androidx.concurrent:concurrent-futures`) | Apache-2.0 | © The Guava Authors. <https://github.com/google/guava> · `licenses/Apache-2.0.txt` |
+| **Fonte Nunito** | Variável (`wght` 200–1000), arquivo `Nunito[wght].ttf` do repositório google/fonts, empacotado como `app/src/main/res/font/nunito.ttf` (Lume v2, PR #23) | SIL Open Font License 1.1 (OFL-1.1) | Copyright 2014 The Nunito Project Authors (<https://github.com/googlefonts/nunito>). Texto completo em `licenses/OFL-1.1-Nunito.txt`. A fonte não é vendida isoladamente nem renomeada. |
 | **JetBrains annotations** | 23.0.0 (`org.jetbrains:annotations`, transitiva de kotlinx.coroutines) | Apache-2.0 | © JetBrains s.r.o. <https://github.com/JetBrains/java-annotations> · `licenses/Apache-2.0.txt` |
 
 ## Modelos e dados baixados em runtime (não incluídos no repositório nem no APK)
@@ -89,6 +90,7 @@ Consequências:
 | Componente | Versão | Licença | Aviso e texto completo |
 | --- | --- | --- | --- |
 | **AndroidX Compose UI Tooling** | `ui-tooling` 1.7.3 + `ui-tooling-data` 1.7.3 (só debug; não entra no `releaseRuntimeClasspath`) | Apache-2.0 | © Android Open Source Project / Google. <https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt> · `licenses/Apache-2.0.txt` |
+| **AndroidX Compose UI Test Manifest** | `ui-test-manifest` 1.7.3 (Compose BOM 2024.09.03; só debug, para os testes instrumentados de semântica) | Apache-2.0 | © Android Open Source Project / Google. `licenses/Apache-2.0.txt` |
 
 ## Somente teste (`testImplementation` JVM e `androidTestImplementation`)
 
@@ -99,6 +101,7 @@ Consequências:
 | **OkHttp MockWebServer** | 4.12.0 — testes JVM (OkHttp/Okio já listados no runtime) | Apache-2.0 | © Square, Inc. <https://github.com/square/okhttp/blob/main/LICENSE.txt> · `licenses/Apache-2.0.txt` |
 | **ONNX Runtime (JVM)** | `com.microsoft.onnxruntime:onnxruntime` 1.28.0 — testes JVM | MIT | © Microsoft Corporation. `licenses/MIT-ONNX-Runtime.txt` · `licenses/ONNX-Runtime-ThirdPartyNotices.txt` |
 | **kotlinx-coroutines-test** | 1.10.2 — testes JVM | Apache-2.0 | © JetBrains e contribuidores. <https://github.com/Kotlin/kotlinx.coroutines/blob/master/LICENSE.txt> · `licenses/Apache-2.0.txt` |
+| **Compose UI Test / Espresso** | `ui-test-junit4` 1.7.3 (Compose BOM 2024.09.03) e `espresso-core` 3.7.0 — testes instrumentados de semântica (`androidTest`) | Apache-2.0 | © Android Open Source Project / Google. `licenses/Apache-2.0.txt` |
 | **AndroidX Test** | `runner` 1.6.2, `ext:junit` 1.2.1, `core` 1.6.1, `monitor` 1.7.2, `services:storage` 1.5.0 — testes instrumentados (`androidTest`) | Apache-2.0 | © Android Open Source Project / Google. <https://github.com/androidx/androidx/blob/androidx-main/LICENSE.txt> · `licenses/Apache-2.0.txt` |
 
 ## Somente build (não entra no APK)
@@ -146,6 +149,7 @@ Os textos completos exigidos pelas licenças/avisos ficam em `app/src/main/asset
 - `MPL-2.0.txt` — Mozilla Public License 2.0 (Public Suffix List embutida no OkHttp).
 - `OkHttp-PublicSuffix-NOTICE.txt` — aviso original do `publicsuffix/NOTICE` no jar do OkHttp
   4.12.0.
+- `OFL-1.1-Nunito.txt` — SIL Open Font License 1.1 da fonte Nunito (runtime, Lume v2).
 - `INDEX.md` — índice dos assets e regra para a futura tela in-app exibir este arquivo
   (`third_party_notices.md`) e todos os textos acima.
 

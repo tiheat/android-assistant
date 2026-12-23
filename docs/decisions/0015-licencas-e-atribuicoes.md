@@ -137,6 +137,14 @@ nos ADRs do `main` e dos PRs abertos.
 - **Avisos duplicados (raiz + asset):** o teste de consistência evita divergência; toda mudança de
   dependência/modelo deve atualizar raiz, cópia no APK, textos em `licenses/` e `INDEX.md`.
 
+## Atualizações
+
+- **PR #23 (Lume v2):** a fonte **Nunito** (SIL OFL 1.1) entra no runtime do APK com o texto
+  completo em `assets/licenses/OFL-1.1-Nunito.txt`; `ui-test-manifest` (debug) e
+  `ui-test-junit4`/`espresso-core` 3.7.0 (androidTest) entram no inventário de debug/teste de
+  [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md). A tela in-app de licenças continua
+  pendente e deve usar os componentes do Design System ([ADR 0009](0009-design-lume-v2.md)).
+
 ## Links
 
 - [README — Licenças e atribuições](../../README.md#licenças-e-atribuições)

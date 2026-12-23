@@ -83,6 +83,40 @@ class LumeThemeTest {
         }
     }
 
+    @Test
+    fun `cores de estado e acao passam 3 para 1 como elemento nao textual`() {
+        for (id in LumeThemeId.entries) {
+            for (dark in listOf(false, true)) {
+                val c = LumeThemeCatalog.theme(id, dark)
+                val accents = mapOf(
+                    "primary" to c.primary, "secondary" to c.secondary, "tertiary" to c.tertiary,
+                    "success" to c.success, "warning" to c.warning, "error" to c.error,
+                )
+                for ((name, accent) in accents) {
+                    for ((bgName, bg) in mapOf("bg" to c.background, "surface" to c.surface)) {
+                        val ratio = contrast(accent, bg)
+                        assertTrue("$id ${if (dark) "escuro" else "claro"} $name/$bgName = $ratio", ratio >= 3f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `onPrimary sobre secondary e error passa AA e sobre tertiary passa 3 para 1`() {
+        // onSecondary/onError/onTertiary do ColorScheme M3 derivam de onPrimary. O app não
+        // desenha texto sobre tertiary preenchido; Creme claro fica em 4,09 (só ícone/texto grande).
+        for (id in LumeThemeId.entries) {
+            for (dark in listOf(false, true)) {
+                val c = LumeThemeCatalog.theme(id, dark)
+                val tag = "$id ${if (dark) "escuro" else "claro"}"
+                assertTrue("$tag onPrimary/secondary", contrast(c.onPrimary, c.secondary) >= 4.5f)
+                assertTrue("$tag onPrimary/error", contrast(c.onPrimary, c.error) >= 4.5f)
+                assertTrue("$tag onPrimary/tertiary", contrast(c.onPrimary, c.tertiary) >= 3f)
+            }
+        }
+    }
+
     private fun contrast(fg: Color, bg: Color): Float {
         val a = fg.compositeOver(bg).luminance() + 0.05f
         val b = bg.luminance() + 0.05f
