@@ -10,7 +10,9 @@
   [AssistantApplication.kt](../../app/src/main/java/com/tiago/androidassistant/AssistantApplication.kt),
   [SentrySetup.kt](../../app/src/main/java/com/tiago/androidassistant/observability/SentrySetup.kt),
   [SentryScrubber.kt](../../app/src/main/java/com/tiago/androidassistant/observability/SentryScrubber.kt),
-  teste [`SentryScrubberTest`](../../app/src/test/java/com/tiago/androidassistant/observability/SentryScrubberTest.kt),
+  testes [`SentryScrubberTest`](../../app/src/test/java/com/tiago/androidassistant/observability/SentryScrubberTest.kt)
+  e [`SentrySetupTest`](../../app/src/test/java/com/tiago/androidassistant/observability/SentrySetupTest.kt)
+  (taxas, Replay desligado, Data Collection desligada, callbacks),
   guia [docs/sentry.md](../sentry.md)
 
 ## Contexto
@@ -46,8 +48,13 @@ serviço de monitoramento.
   - Sem screenshot e sem view hierarchy; Session Replay com taxas 0 e sem o módulo.
   - `SentryScrubber` em `beforeSend`, `beforeSendTransaction`, `beforeBreadcrumb` e
     `logs.beforeSend`. Troca URLs, `Bearer`/`Basic`, chaves `sk-…`, pares `chave=valor` com nomes
-    sensíveis (`api_key`, `token`, `secret`, `password`, `auth`, `dsn`…), hosts de mensagens de
-    rede, IPv4 e e-mails por marcadores e corta textos em 500 caracteres. Descarta breadcrumbs
+    sensíveis (`api_key`, `token`, `secret`, `password`, `auth`, `dsn`…; o valor de
+    `Authorization` sai com o esquema), hosts de mensagens de rede, host sem esquema com porta
+    (`litellm.lan:4000`) ou com TLD local/comum (`.lan`, `.local`, `.ts.net`, `.com`…), IPv4,
+    IPv6 e e-mails por marcadores e corta textos em 500 caracteres. `Bearer`/`Basic` soltos só
+    caem quando o valor tem cara de credencial (não troca "basic usage"). Vale para mensagem,
+    exceção, tags, extras e contexts livres de eventos e transações; o context `response` sai e o
+    nome do aparelho (`device.name`) é apagado. Descarta breadcrumbs
     HTTP e de console/Logcat e spans cuja descrição tenha conteúdo sensível. Do usuário fica só o
     ID aleatório de instalação do SDK, com `geo` vazio explícito (sem ele o servidor inferia
     cidade/região pelo IP da conexão, visto na verificação); `request` e `server_name` saem do
@@ -112,3 +119,5 @@ serviço de monitoramento.
 - Primeiro build de release com `SENTRY_DSN` pelo job do PR #34 (environment `production`,
   tracing 0.1): `pendente`. Ligar o minify exige conferir o upload do mapping num erro novo.
 - Issue de teste ANDROID-ASSISTANT-1 pode ser resolvida no Sentry.
+- Revisão do PR #35 (P2/P3): tags, extras e contexts limpos; host sem esquema e IPv6 cobertos;
+  `Bearer`/`Basic` sem falso positivo; `SentrySetupTest` adicionado.

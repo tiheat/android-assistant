@@ -100,7 +100,7 @@ class SentryScrubberTest {
     fun `log body and parameters are scrubbed, SDK attributes kept`() {
         val log = SentryLogEvent(SentryId(), 0.0, "chamou https://litellm.example/v1", SentryLogLevel.INFO).apply {
             setAttribute("sentry.release", SentryLogEventAttributeValue("string", "app@0.1.0+1"))
-            setAttribute("sentry.message.parameter.0", SentryLogEventAttributeValue("string", "Bearer abc.def"))
+            setAttribute("sentry.message.parameter.0", SentryLogEventAttributeValue("string", "Bearer abc.def.123"))
         }
 
         val out = SentryScrubber.scrubLog(log)
@@ -108,6 +108,63 @@ class SentryScrubberTest {
         assertEquals("chamou [url]", out.body)
         assertEquals("app@0.1.0+1", out.attributes!!["sentry.release"]!!.value)
         assertEquals("Bearer [Filtered]", out.attributes!!["sentry.message.parameter.0"]!!.value)
+    }
+
+    @Test
+    fun `hosts without scheme and IPv6 are replaced`() {
+        val raw = "timeout em litellm.lan:4000, localhost:8765, nas.local, api.exemplo.com.br e " +
+            "[fe80::1%wlan0]:4000, 2001:db8::8a2e:370:7334, ::1 e ::ffff:192.168.0.10"
+        val out = SentryScrubber.scrub(raw)!!
+        for (leak in listOf("litellm.lan", "localhost", "nas.local", "exemplo", "fe80", "2001", "db8", "7334", "::1", "ffff", "192.168")) {
+            assertFalse("vazou '$leak' em: $out", out.contains(leak))
+        }
+    }
+
+    @Test
+    fun `class names, file lines, times and common words are kept`() {
+        val raw = "java.io.IOException em MainActivity.kt:29 às 14:35:59 (android.net.conn.CONNECTIVITY_CHANGE, " +
+            "basic usage, bearer of bad news, com.android.vending)"
+        assertEquals(raw, SentryScrubber.scrub(raw))
+    }
+
+    @Test
+    fun `authorization header value is filtered with its scheme`() {
+        assertEquals("Authorization: [Filtered]", SentryScrubber.scrub("Authorization: Bearer abcdefgh"))
+        assertEquals("Bearer [Filtered] enviado", SentryScrubber.scrub("Bearer eyJhbGciOi.J9 enviado"))
+    }
+
+    @Test
+    fun `tags, extras and contexts are scrubbed on events and transactions`() {
+        val event = SentryEvent().apply {
+            setTag("base_url", "https://litellm.lan:4000/v1")
+            setTag("installerStore", "com.android.vending")
+            setExtra("detalhe", mapOf("host" to "litellm.lan:4000", "lista" to listOf("token=abc")))
+            contexts.put("custom", mapOf("ip" to "10.0.0.2"))
+            contexts.setResponse(io.sentry.protocol.Response().apply { headers = mapOf("Authorization" to "x") })
+            contexts.setDevice(io.sentry.protocol.Device().apply { name = "Celular do Tiago"; model = "SM-A325M" })
+        }
+
+        val out = SentryScrubber.scrubEvent(event)
+
+        assertEquals("[url]", out.getTag("base_url"))
+        assertEquals("com.android.vending", out.getTag("installerStore"))
+        assertEquals(mapOf("host" to "[host]", "lista" to listOf("token=[Filtered]")), out.getExtra("detalhe"))
+        assertEquals(mapOf("ip" to "[ip]"), out.contexts["custom"])
+        assertNull(out.contexts.response)
+        assertNull(out.contexts.device!!.name)
+        assertEquals("SM-A325M", out.contexts.device!!.model)
+
+        val tx = io.sentry.protocol.SentryTransaction(
+            "MainActivity", 0.0, 1.0, mutableListOf(), mutableMapOf(), io.sentry.protocol.TransactionInfo("component"),
+        ).apply {
+            setTag("host", "nas.local")
+            setExtra("url", "http://192.168.0.10:4000")
+            contexts.put("custom", "ws://litellm.lan/x")
+        }
+        val outTx = SentryScrubber.scrubTransaction(tx)
+        assertEquals("[host]", outTx.getTag("host"))
+        assertEquals("[url]", outTx.getExtra("url"))
+        assertEquals("[url]", outTx.contexts["custom"])
     }
 
     @Test
