@@ -25,6 +25,8 @@ data class LlmConfig(
     val model: String,
     val apiKey: String? = null,
     val systemPrompt: String? = null,
+    /** Teto do turno em ms (ex.: `replyTimeoutMs`): o retry não dorme além dele. Null = padrão da política. */
+    val turnBudgetMs: Long? = null,
 )
 
 /** Erros tipados do cliente LLM. */

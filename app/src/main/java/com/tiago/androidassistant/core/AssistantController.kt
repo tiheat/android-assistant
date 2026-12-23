@@ -34,8 +34,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
@@ -567,6 +569,7 @@ class AssistantController(
             model = current.model,
             apiKey = current.apiKey.ifBlank { null },
             systemPrompt = VoiceSystemPrompt.compose(current.systemPrompt),
+            turnBudgetMs = config.replyTimeoutMs,
         )
         // Lido a cada interação: bloquear no meio de uma conversa já corta o contexto anterior.
         val locked = runCatching { deviceLock.isLocked() }.getOrDefault(true)
@@ -592,9 +595,13 @@ class AssistantController(
         val reply = StringBuilder()
         var completed = false
         var failure: Throwable? = null
+        val spokenRetry = Channel<String>(Channel.UNLIMITED)
         val deltas = chatClient.streamChat(llmConfig, request) { retry ->
             // Espera de retry (ADR 0020): avisa na tela só se for perceptível (> 2 s).
             if (retry.delayMs > RETRY_NOTICE_UI_MS) _notice.value = NOTICE_RETRYING
+            // Voz: só se a espera for longa (> 4 s) e passa pelo mesmo TTS da resposta (fila única,
+            // sem fala concorrente); o texto da resposta na tela/histórico não inclui o aviso.
+            if (speak && retry.delayMs > RETRY_NOTICE_SPOKEN_MS) spokenRetry.trySend(SPOKEN_RETRYING)
         }
             .map { it.delta }
             .onEach { delta ->
@@ -603,6 +610,7 @@ class AssistantController(
                 updateMessage(replyId, reply.toString(), MessageStatus.STREAMING)
             }
             .onCompletion { cause ->
+                spokenRetry.close()
                 if (_notice.value == NOTICE_RETRYING) _notice.value = null
                 when (cause) {
                     null -> completed = true
@@ -629,7 +637,7 @@ class AssistantController(
                                 }
                             }
                         }
-                        val speech = streamingTts.speak(deltas)
+                        val speech = streamingTts.speak(merge(spokenRetry.receiveAsFlow(), deltas))
                         try {
                             speech.join()
                             // Teto por frase estourou (sintetizador sem onDone): além de
@@ -764,6 +772,8 @@ class AssistantController(
         const val NOTICE_EMPTY_REPLY = "O servidor não retornou texto."
         const val NOTICE_RETRYING = "Tentando de novo…"
         private const val RETRY_NOTICE_UI_MS = 2_000L
+        private const val RETRY_NOTICE_SPOKEN_MS = 4_000L
+        internal const val SPOKEN_RETRYING = "Tentando de novo…\n"
         const val NOTICE_REPLY_TIMEOUT = "A resposta demorou demais e foi interrompida."
         const val NOTICE_FOCUS_DENIED =
             "Áudio ocupado por outro app (ligação?): a resposta ficou só na tela."

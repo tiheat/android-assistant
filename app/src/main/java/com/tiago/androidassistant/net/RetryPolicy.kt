@@ -8,6 +8,7 @@ import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import javax.net.ssl.SSLException
 import kotlin.math.min
 import kotlin.random.Random
 
@@ -55,13 +56,21 @@ data class RetryPolicy(
         }
     }
 
-    /** Espera antes de repetir uma falha de conexão [error]; null = não repetir. */
-    fun ioDelayMs(error: java.io.IOException, retryNumber: Int): Long? =
-        if (retryNumber <= maxRetries && isConnectFailure(error)) backoffMs(retryNumber) else null
+    /**
+     * Espera antes de repetir uma falha de I/O [error]; null = não repetir. [requestSent] diz se a
+     * requisição chegou a ser escrita numa conexão (a cadeia de rede do OkHttp foi alcançada): aí
+     * o servidor pode ter começado a gerar e **não** se repete (read timeout, reset depois do
+     * envio). Só falha anterior ao envio (DNS, recusada, sem rota, timeout de connect) repete.
+     */
+    fun ioDelayMs(error: java.io.IOException, retryNumber: Int, requestSent: Boolean): Long? =
+        if (retryNumber <= maxRetries && !requestSent && isRetryableBeforeSend(error)) backoffMs(retryNumber) else null
 
-    /** Há tempo para dormir [waitMs] e ainda tentar de novo (com [attemptMs] para a tentativa)? */
-    fun fitsBudget(startedAtMs: Long, waitMs: Long, attemptMs: Long): Boolean =
-        nowMs() - startedAtMs + waitMs + attemptMs <= totalBudgetMs
+    /**
+     * Há tempo para dormir [waitMs] e ainda tentar de novo (com [attemptMs] para a tentativa)?
+     * [budgetMs] é o teto do turno (ex.: `replyTimeoutMs`); padrão: [totalBudgetMs].
+     */
+    fun fitsBudget(startedAtMs: Long, waitMs: Long, attemptMs: Long, budgetMs: Long = totalBudgetMs): Boolean =
+        nowMs() - startedAtMs + waitMs + attemptMs <= budgetMs
 
     companion object {
         /** Sem retry do app (só o reenvio do transporte). */
@@ -70,11 +79,13 @@ data class RetryPolicy(
         /** Chat: 1 retry antes de qualquer resposta (ADR 0020). */
         val Chat = RetryPolicy()
 
-        /** Falhas em que nada chegou ao servidor: DNS, conexão recusada/sem rota, connect timeout. */
-        internal fun isConnectFailure(e: java.io.IOException): Boolean = when (e) {
-            is UnknownHostException, is ConnectException, is NoRouteToHostException -> true
-            // Read timeout (servidor pode estar gerando) não repete; connect timeout sim.
-            is SocketTimeoutException -> e.message?.contains("connect", ignoreCase = true) == true
+        /**
+         * Falha de I/O que vale repetir **se a requisição não foi enviada**. Erro de TLS
+         * (certificado, handshake) é determinístico e não repete; cancelamento nunca chega aqui.
+         */
+        internal fun isRetryableBeforeSend(e: java.io.IOException): Boolean = when (e) {
+            is SSLException -> false
+            is UnknownHostException, is ConnectException, is NoRouteToHostException, is SocketTimeoutException -> true
             else -> false
         }
 

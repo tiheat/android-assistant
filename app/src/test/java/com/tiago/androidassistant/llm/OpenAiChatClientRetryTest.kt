@@ -162,6 +162,20 @@ class OpenAiChatClientRetryTest {
     }
 
     @Test
+    fun `teto do turno curto impede o retry`() {
+        server.enqueue(MockResponse().setResponseCode(503))
+        val c = client()
+        try {
+            runBlocking { c.streamChat(config.copy(turnBudgetMs = 500), msgs) { }.toList() }
+            fail("esperava erro")
+        } catch (e: LlmException.Http) {
+            assertEquals(503, e.status)
+        }
+        assertEquals(1, server.requestCount)
+        assertTrue(sleeps.isEmpty())
+    }
+
+    @Test
     fun `sem politica nao ha retry do app`() {
         server.enqueue(MockResponse().setResponseCode(503))
         val c = OpenAiChatClient(cleartextPolicy = CleartextPolicy.AllowCleartext)

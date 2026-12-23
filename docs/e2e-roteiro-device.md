@@ -84,11 +84,12 @@ Categorias: **Smoke** (todo PR/push, API 35), **Full** (nightly, API 26/30/35), 
 ### Rede e LLM
 
 Matriz rápida em JVM (`LlmFailureMatrixTest`, cliente real + MockWebServer) e o caminho de voz
-no aparelho (`E2eLlmDeviceTest`, OkHttp do Android). **O app não faz retry automático**: a falha
-vira aviso e a "reconexão" é o próximo turno. Exceção do transporte: o OkHttp reenvia o POST
-**uma vez** se a conexão cai antes de qualquer resposta (`retryOnConnectionFailure`, padrão) —
-o pedido pode chegar duas vezes ao LiteLLM. Mantido por decisão do usuário (ADR 0017); uma política
-de retry mais ampla fica para uma sessão separada.
+no aparelho (`E2eLlmDeviceTest`, OkHttp do Android). Política de retry no
+[ADR 0020](decisions/0020-politica-de-retry.md): **1 retry do app só antes de resposta aproveitável**
+(conexão sem envio, 5xx, 429; `Retry-After` ≤ 10 s), com o aviso "Tentando de novo…" (tela > 2 s,
+voz > 4 s). Nunca repete read timeout, stream cortado, SSE malformado, resposta vazia, 4xx nem 422
+`budget_exceeded`. Além disso o OkHttp reenvia o POST **uma vez** se a conexão cai antes de qualquer
+resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode chegar duas vezes ao LiteLLM.
 
 | ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
 | --- | --- | --- | --- | --- | --- |
@@ -97,15 +98,19 @@ de retry mais ampla fica para uma sessão separada.
 | L-03 | Full | escuta ligada | conexão cai no meio do stream | parcial marcado como falho, "Erro do LLM: Falha de rede…", tom; 1 pedido | `E2eLlmDeviceTest#l03_quedaNoMeioDoStream` |
 | L-04 | Smoke | escuta ligada | HTTP 401/403 | "Chave de API inválida ou sem permissão."; corpo nunca na tela | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
 | L-05 | Smoke | escuta ligada | HTTP 422 `budget_exceeded` (orçamento do LiteLLM) | "Orçamento de uso do LLM esgotado. Aumente o limite (budget) da chave…" (≠ rate limit) | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel`, `LlmFailureMatrixTest` |
-| L-06 | Smoke | escuta ligada | HTTP 429 | "Limite de uso do servidor atingido. Tente novamente em instantes." | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
-| L-07 | Smoke | escuta ligada | HTTP 500/503 | "Erro no servidor do LLM. Tente novamente em instantes." | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
+| L-06 | Smoke | escuta ligada | HTTP 429 | "Limite de uso do servidor atingido. Tente novamente em instantes." (2 pedidos: 1 retry, ADR 0020) | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
+| L-07 | Smoke | escuta ligada | HTTP 500/503 | "Erro no servidor do LLM. Tente novamente em instantes." (2 pedidos: 1 retry, ADR 0020) | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
 | L-08 | JVM | — | HTTP 422 sem `budget_exceeded` | aviso genérico "(HTTP 422)" | `LlmFailureMatrixTest` |
 | L-09 | Smoke | escuta ligada, teto 3 s | servidor aceita e não responde | "A resposta demorou demais…" no teto (não no readTimeout de 60 s); volta a escutar | `E2eLlmDeviceTest#l09_llmTravadoEstouraOTetoEVoltaAEscutar` |
 | L-10 | Full | escuta ligada | só `data: [DONE]` | "O servidor não retornou texto." | `E2eLlmDeviceTest#l10_respostaVaziaAvisa` |
-| L-11 | Full | escuta ligada | 503 e depois resposta boa | 1º turno avisa, 2º responde; 1 pedido por turno | `E2eLlmDeviceTest#l11_reconectaNoProximoTurno`, `LlmFailureMatrixTest` (queda + reenvio do OkHttp) |
+| L-11 | Full | escuta ligada | 503, 503 (retry também falha) e depois resposta boa | 1º turno avisa (2 pedidos), 2º responde | `E2eLlmDeviceTest#l11_reconectaNoProximoTurno`, `LlmFailureMatrixTest` (queda + reenvio do OkHttp) |
 | L-12 | Full | escuta ligada | servidor fora do ar | "Erro do LLM: Falha de rede…" | `E2eLlmDeviceTest#l12_servidorForaDoAr` |
 | L-13 | Full | escuta ligada | URL/modelo vazios | "Configure a URL base e o modelo…", nenhum pedido | `E2eLlmDeviceTest#l13_semConfiguracaoAvisa` |
 | L-14 | JVM | LLM travado | "Cancelar" durante Thinking | aborta a chamada em < 2 s | `LlmFailureMatrixTest` |
+| L-15 | Full | escuta ligada | 503 e depois resposta boa no mesmo turno | responde sem aviso nem tom; 2 pedidos; sem "Tentando de novo" falado (espera < 4 s) | `E2eLlmDeviceTest#l15_retryComSucessoNoMesmoTurno`, `OpenAiChatClientRetryTest` |
+| L-16 | Full | escuta ligada | 429 com `Retry-After: 5` e depois resposta boa | espera ~5 s, fala "Tentando de novo…" e depois a resposta; 2 pedidos | `E2eLlmDeviceTest#l16_retryAfterLongoAvisaFalado`, `OpenAiChatClientRetryTest`, `AssistantControllerTest` |
+| L-17 | Full | escuta ligada | 422 `budget_exceeded` seguido de resposta boa na fila | aviso de orçamento; 1 pedido (sem retry) | `E2eLlmDeviceTest#l17_orcamentoEstouradoNaoRepete`, `OpenAiChatClientRetryTest` |
+| L-18 | Full | escuta ligada, teto 3 s | servidor aceita e não responde (read timeout/travado) | "A resposta demorou demais…"; 1 pedido (sem retry) | `E2eLlmDeviceTest#l18_semRespostaNaoRepete`; JVM: `OpenAiChatClientRetryTest` (read timeout) |
 
 ### Serviço e ciclo de vida
 

@@ -44,10 +44,23 @@ import java.util.concurrent.atomic.AtomicReference
  * [CleartextPolicy.AllowCleartext] para LiteLLM local.
  */
 class OpenAiChatClient(
-    private val httpClient: OkHttpClient = defaultHttpClient(),
+    httpClient: OkHttpClient = defaultHttpClient(),
     private val cleartextPolicy: CleartextPolicy = CleartextPolicy.HttpsOnly,
     private val retryPolicy: RetryPolicy = RetryPolicy.None,
 ) : ChatClient {
+
+    /** Marca na requisição se ela chegou a ser escrita numa conexão (ver [RetryPolicy.ioDelayMs]). */
+    private class SendMark {
+        @Volatile var sent = false
+    }
+
+    private val httpClient: OkHttpClient = httpClient.newBuilder()
+        .addNetworkInterceptor { chain ->
+            // A cadeia de rede só roda com conexão estabelecida: daqui em diante o servidor pode ter o pedido.
+            chain.request().tag(SendMark::class.java)?.sent = true
+            chain.proceed(chain.request())
+        }
+        .build()
 
     override fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk> =
         streamChat(config, messages) { }
@@ -85,7 +98,7 @@ class OpenAiChatClient(
                 }
             }
             try {
-                streamResponse(request, current, onRetry)
+                streamResponse(request, current, onRetry, config.turnBudgetMs)
             } finally {
                 canceller.cancel()
             }
@@ -96,8 +109,9 @@ class OpenAiChatClient(
         request: Request,
         current: AtomicReference<Call?>,
         onRetry: (RetryNotice) -> Unit,
+        budgetMs: Long?,
     ) {
-        val response = executeWithRetry(request, current, onRetry)
+        val response = executeWithRetry(request, current, onRetry, budgetMs)
         response.use { resp ->
             if (!resp.isSuccessful) {
                 val body = try {
@@ -140,12 +154,15 @@ class OpenAiChatClient(
         request: Request,
         current: AtomicReference<Call?>,
         onRetry: (RetryNotice) -> Unit,
+        budgetMs: Long?,
     ): Response {
+        val budget = budgetMs ?: retryPolicy.totalBudgetMs
         val startedAt = retryPolicy.nowMs()
         val attemptMs = httpClient.connectTimeoutMillis.toLong()
         var retries = 0
         while (true) {
-            val call = httpClient.newCall(request)
+            val mark = SendMark()
+            val call = httpClient.newCall(request.newBuilder().tag(SendMark::class.java, mark).build())
             current.set(call)
             // Cancelado entre uma tentativa e outra: o canceller já passou, cancela aqui.
             currentCoroutineContext().ensureActive()
@@ -154,13 +171,13 @@ class OpenAiChatClient(
                 val response = call.execute()
                 if (response.isSuccessful) return response
                 val delayMs = retryPolicy.httpDelayMs(response.code, response.header("Retry-After"), retries + 1)
-                if (delayMs == null || !retryPolicy.fitsBudget(startedAt, delayMs, attemptMs)) return response
+                if (delayMs == null || !retryPolicy.fitsBudget(startedAt, delayMs, attemptMs, budget)) return response
                 response.close()
                 waitMs = delayMs
             } catch (e: IOException) {
                 currentCoroutineContext().ensureActive()
-                val delayMs = retryPolicy.ioDelayMs(e, retries + 1)
-                if (delayMs == null || !retryPolicy.fitsBudget(startedAt, delayMs, attemptMs)) {
+                val delayMs = retryPolicy.ioDelayMs(e, retries + 1, mark.sent)
+                if (delayMs == null || !retryPolicy.fitsBudget(startedAt, delayMs, attemptMs, budget)) {
                     throw mapIOException(e)
                 }
                 waitMs = delayMs

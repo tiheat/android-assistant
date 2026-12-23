@@ -9,6 +9,7 @@ import java.io.EOFException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import javax.net.ssl.SSLHandshakeException
 
 class RetryPolicyTest {
     private val full = RetryPolicy(random = { 1.0 })
@@ -52,14 +53,24 @@ class RetryPolicyTest {
     }
 
     @Test
-    fun `so falhas de conexao sem envio repetem`() {
-        assertTrue(RetryPolicy.isConnectFailure(UnknownHostException("x")))
-        assertTrue(RetryPolicy.isConnectFailure(ConnectException("refused")))
-        assertTrue(RetryPolicy.isConnectFailure(SocketTimeoutException("connect timed out")))
-        assertFalse("read timeout nunca repete", RetryPolicy.isConnectFailure(SocketTimeoutException("timeout")))
-        assertFalse(RetryPolicy.isConnectFailure(EOFException()))
-        assertNull(full.ioDelayMs(EOFException(), 1))
-        assertNull(full.ioDelayMs(ConnectException(), 2))
+    fun `Retry-After no passado repete na hora e em 5xx e respeitado`() {
+        val past = "Wed, 21 Oct 2015 07:28:00 GMT"
+        assertEquals(0L, RetryPolicy.parseRetryAfterMs(past, 2_000_000_000_000L))
+        assertEquals(0L, full.httpDelayMs(429, past, 1))
+        assertEquals(7_000L, full.httpDelayMs(503, "7", 1))
+        assertEquals(7_000L, full.httpDelayMs(500, "7", 1))
+        assertNull(full.httpDelayMs(502, "60", 1))
+    }
+
+    @Test
+    fun `so falha anterior ao envio repete`() {
+        assertEquals(1_000L, full.ioDelayMs(UnknownHostException("x"), 1, requestSent = false))
+        assertEquals(1_000L, full.ioDelayMs(ConnectException("refused"), 1, requestSent = false))
+        assertEquals(1_000L, full.ioDelayMs(SocketTimeoutException("timeout"), 1, requestSent = false))
+        assertNull("read timeout depois do envio nunca repete", full.ioDelayMs(SocketTimeoutException("timeout"), 1, requestSent = true))
+        assertNull(full.ioDelayMs(EOFException(), 1, requestSent = false))
+        assertNull("TLS é determinístico", full.ioDelayMs(SSLHandshakeException("x"), 1, requestSent = false))
+        assertNull(full.ioDelayMs(ConnectException(), 2, requestSent = false))
     }
 
     @Test
@@ -69,5 +80,6 @@ class RetryPolicyTest {
         now = 5_000
         assertTrue(p.fitsBudget(0, 2_000, 2_000))
         assertFalse(p.fitsBudget(0, 4_000, 2_000))
+        assertTrue("teto do turno informado vale mais que o padrão", p.fitsBudget(0, 4_000, 2_000, budgetMs = 20_000))
     }
 }

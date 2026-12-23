@@ -42,8 +42,8 @@ import com.tiago.androidassistant.data.SettingsRepository
 import com.tiago.androidassistant.data.settingsDataStore
 import com.tiago.androidassistant.llm.ChatClient
 import com.tiago.androidassistant.llm.OpenAiChatClient
-import com.tiago.androidassistant.net.RetryPolicy
 import com.tiago.androidassistant.net.CleartextPolicy
+import com.tiago.androidassistant.net.RetryPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

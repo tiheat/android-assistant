@@ -88,26 +88,33 @@ class E2eLlmDeviceTest {
         assertEquals(1, h.llm.requestCount)
     }
 
-    /** L-04..L-08: HTTP de erro com aviso amigável (sem corpo), tom e volta a escutar. */
+    /**
+     * L-04..L-08: HTTP de erro com aviso amigável (sem corpo), tom e volta a escutar. 429/5xx têm
+     * 1 retry do app (ADR 0020), então o servidor recebe 2 pedidos nesses casos (a fila repete o
+     * erro); 401 e 422 `budget_exceeded` nunca repetem.
+     */
     @Smoke
     @Test
     fun l04_errosHttpComAvisoAmigavel() {
         val h = listening()
+        // (resposta, aviso, pedidos esperados no turno)
         val cases = listOf(
-            FakeLlmServer.http(401) to "Erro do LLM: Chave de API inválida ou sem permissão.",
-            FakeLlmServer.budgetExceeded() to "Erro do LLM: ${LlmException.Http.BUDGET_EXCEEDED_MESSAGE}",
-            FakeLlmServer.http(429) to "Erro do LLM: Limite de uso do servidor atingido. Tente novamente em instantes.",
-            FakeLlmServer.http(500) to "Erro do LLM: Erro no servidor do LLM. Tente novamente em instantes.",
-            FakeLlmServer.http(503) to "Erro do LLM: Erro no servidor do LLM. Tente novamente em instantes.",
+            Triple({ FakeLlmServer.http(401) }, "Erro do LLM: Chave de API inválida ou sem permissão.", 1),
+            Triple({ FakeLlmServer.budgetExceeded() }, "Erro do LLM: ${LlmException.Http.BUDGET_EXCEEDED_MESSAGE}", 1),
+            Triple({ FakeLlmServer.http(429) }, "Erro do LLM: Limite de uso do servidor atingido. Tente novamente em instantes.", 2),
+            Triple({ FakeLlmServer.http(500) }, "Erro do LLM: Erro no servidor do LLM. Tente novamente em instantes.", 2),
+            Triple({ FakeLlmServer.http(503) }, "Erro do LLM: Erro no servidor do LLM. Tente novamente em instantes.", 2),
         )
-        cases.forEachIndexed { i, (response, expected) ->
-            h.llm.enqueue(response)
+        cases.forEachIndexed { i, (response, expected, requests) ->
+            repeat(requests) { h.llm.enqueue(response()) }
+            val requestsBefore = h.llm.requestCount
             val errorsBefore = h.cues.errors.get()
             assertEquals("caso ${i + 1}", expected, h.ask("pergunta ${i + 1}"))
             assertTrue("tom de erro no caso ${i + 1}", h.cues.errors.get() > errorsBefore)
             assertFalse("corpo vazou na tela", h.controller.notice.value.orEmpty().contains("Budget has been exceeded"))
+            assertEquals("pedidos no caso ${i + 1}", requests, h.llm.requestCount - requestsBefore)
         }
-        assertEquals("um pedido por turno (sem retry)", cases.size, h.llm.requestCount)
+        assertEquals("1 retry só em 429/5xx", cases.sumOf { it.third }, h.llm.requestCount)
         assertTrue("nada falado em erro", h.tts.spoken.isEmpty())
     }
 
@@ -121,6 +128,7 @@ class E2eLlmDeviceTest {
         assertEquals(AssistantController.NOTICE_REPLY_TIMEOUT, h.ask("trava"))
         val ms = System.currentTimeMillis() - t0
         assertTrue("demorou $ms ms (teto de 3 s)", ms < 15_000)
+        assertEquals("sem resposta nunca repete (ADR 0020)", 1, h.llm.requestCount)
     }
 
     /** L-10: resposta vazia avisa. */
@@ -131,16 +139,73 @@ class E2eLlmDeviceTest {
         assertEquals(AssistantController.NOTICE_EMPTY_REPLY, h.ask("nada"))
     }
 
-    /** L-11: depois de falhas, o próximo turno reconecta e responde (o app não refaz pedidos sozinho). */
+    /**
+     * L-11: depois de uma falha (503 que também falha no retry do mesmo turno), o próximo turno
+     * reconecta e responde.
+     */
     @Test
     fun l11_reconectaNoProximoTurno() {
         val h = listening()
         h.llm.enqueue(FakeLlmServer.http(503))
+        h.llm.enqueue(FakeLlmServer.http(503)) // o retry do mesmo turno também falha
         h.llm.enqueueSse("Voltei.")
         assertTrue(h.ask("um").orEmpty().contains("Erro no servidor"))
         assertEquals(null, h.ask("dois"))
         assertEquals("Voltei.", h.lastReply()?.text)
+        assertEquals(3, h.llm.requestCount)
+    }
+
+    /** L-15: 503 e depois resposta boa no MESMO turno (1 retry silencioso, ADR 0020). */
+    @Test
+    fun l15_retryComSucessoNoMesmoTurno() {
+        val h = listening()
+        h.llm.enqueue(FakeLlmServer.http(503))
+        h.llm.enqueueSse("Voltei logo.")
+        assertEquals(null, h.ask("tenta"))
+        assertEquals("Voltei logo.", h.lastReply()?.text)
         assertEquals(2, h.llm.requestCount)
+        assertEquals(0, h.cues.errors.get())
+        assertTrue(h.tts.spoken.joinToString(" ").contains("Voltei logo"))
+        assertFalse("espera curta não fala o aviso", h.tts.spoken.joinToString(" ").contains("Tentando de novo"))
+    }
+
+    /** L-16: 429 com Retry-After de 5 s: espera, avisa falado ("Tentando de novo…") e responde. */
+    @Test
+    fun l16_retryAfterLongoAvisaFalado() {
+        val h = listening()
+        h.llm.enqueue(FakeLlmServer.http(429).setHeader("Retry-After", "5"))
+        h.llm.enqueueSse("Agora foi.")
+        val t0 = System.currentTimeMillis()
+        assertEquals(null, h.ask("limite"))
+        val ms = System.currentTimeMillis() - t0
+        assertTrue("esperou o Retry-After ($ms ms)", ms >= 4_500)
+        assertEquals(2, h.llm.requestCount)
+        assertEquals("Agora foi.", h.lastReply()?.text)
+        val spoken = h.tts.spoken.joinToString(" ")
+        assertTrue("aviso falado: $spoken", spoken.contains("Tentando de novo"))
+        assertTrue(spoken.contains("Agora foi"))
+    }
+
+    /** L-17: 422 `budget_exceeded` nunca repete (não passa com o tempo). */
+    @Test
+    fun l17_orcamentoEstouradoNaoRepete() {
+        val h = listening()
+        h.llm.enqueue(FakeLlmServer.budgetExceeded())
+        h.llm.enqueueSse("não deveria ser pedido")
+        assertEquals("Erro do LLM: ${LlmException.Http.BUDGET_EXCEEDED_MESSAGE}", h.ask("orçamento"))
+        assertEquals(1, h.llm.requestCount)
+        assertTrue(h.tts.spoken.none { it.contains("Tentando de novo") })
+    }
+
+    /** L-18: servidor sem resposta corta no teto do turno, sem retry (JVM cobre o read timeout de 60 s). */
+    @Test
+    fun l18_semRespostaNaoRepete() {
+        val h = listening(AssistantConfig(replyTimeoutMs = 3_000))
+        h.llm.enqueue(FakeLlmServer.noResponse())
+        h.llm.enqueueSse("não deveria ser pedido")
+        assertEquals(AssistantController.NOTICE_REPLY_TIMEOUT, h.ask("trava"))
+        assertEquals(1, h.llm.requestCount)
+        assertTrue(h.tts.spoken.none { it.contains("Tentando de novo") })
     }
 
     /** L-12: servidor fora do ar (conexão recusada) vira aviso de rede. */

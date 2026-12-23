@@ -47,7 +47,7 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
    em `127.0.0.1` (cleartext só no debug). Nenhum LLM real nem segredo nos testes.
 5. **Sem barge-in por voz** (mantido): o microfone fica fechado durante a fala (eco no KWS); o
    cenário de barge-in testa a interrupção explícita (invocação/"Cancelar").
-6. **Sem retry automático no app** (mantido; testado contando pedidos): a falha vira aviso e o
+6. **Sem retry automático no app** (**superado pelo [ADR 0020](0020-politica-de-retry.md)**: 1 retry só antes de resposta aproveitável; a decisão de `retryOnConnectionFailure=true` abaixo continua; texto original abaixo): a falha vira aviso e o
    próximo turno reconecta. Registrado o comportamento do transporte: o OkHttp reenvia o POST
    **uma vez** quando a conexão cai antes de qualquer resposta (`retryOnConnectionFailure`
    padrão), então um pedido pode chegar duas vezes ao LiteLLM. **Decisão do usuário (aprovada,
@@ -55,7 +55,7 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
    de rede no celular) e o risco de pedido duplicado é aceito. `LlmFailureMatrixTest` trava a
    decisão (teste dedicado) e conta os pedidos com o reenvio. Uma política de retry mais ampla
    (onde pode e onde **não** deve haver retry: LLM, STT, TTS, download de modelos) será proposta
-   numa sessão/PR separados.
+   numa sessão/PR separados (feita: [ADR 0020](0020-politica-de-retry.md); cenários L-15..L-18).
 7. **Orçamento do LiteLLM:** HTTP 422 com `"type": "budget_exceeded"` (spike do LiteLLM) vira aviso
    próprio ("Orçamento de uso do LLM esgotado… aumente o limite (budget) da chave…"), distinto do
    429; detectado pelo tipo no corpo, que nunca vai para a tela (`LlmException.Http.isBudgetExceeded`).
@@ -128,8 +128,8 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
   `VoiceInteractionManifestDeviceTest` e o release R-01..R-04. Corrigido no mesmo PR: o run [51392956692](https://github.com/tiheat/android-assistant/actions/runs/51392956692) (`a91f59e`) ficou **verde** (smoke + permissão negada + release).
 - **Completo em matriz 26/30/35:** depois do merge, `gh workflow run android-instrumented.yml -f suite=full`
   (o lead dispara); até lá só o API 37 local e o smoke do 35 no CI têm evidência.
-- **Política de retry ampla** (LLM, STT, TTS, modelos; onde não deve haver retry): proposta numa
-  sessão separada. O reenvio do OkHttp em queda de conexão já foi decidido (mantido, decisão 6).
+- **Política de retry ampla** (LLM, STT, TTS, modelos; onde não deve haver retry): [ADR 0020](0020-politica-de-retry.md)
+  (PR #36). O reenvio do OkHttp em queda de conexão já foi decidido (mantido, decisão 6).
 - Calibração dos tetos de métrica com dados reais do CI e do A32 (`verificar`).
 - Roteiro no A32: D-01/D-02 (áudio real), D-03 (LiteLLM real, inclusive L-05 com orçamento
   baixo), C-05 (reboot real), M-03 (bateria).
