@@ -386,14 +386,19 @@ não traz o Android SDK/emulador do GitHub.
 `.github/workflows/release.yml` gera APK e/ou AAB de release **só por `workflow_dispatch`** (não
 roda em PR, nem de fork, nem em push); decisões e limitações no
 [ADR 0019](docs/decisions/0019-build-de-release.md). O workflow precisa estar na `main` para
-aparecer no GitHub.
+aparecer no GitHub e só pode ser disparado **a partir da `main`** (política do environment).
 
 ```sh
-gh workflow run release.yml --repo tiheat/android-assistant \
+gh workflow run release.yml --repo tiheat/android-assistant --ref main \
   -f artifact=both -f version_name=0.2.0 -f version_code=2 -f signing=auto
 gh run watch --repo tiheat/android-assistant
 gh run download --repo tiheat/android-assistant <run-id>   # artifact release-<formato>-<sha>-<assinatura>, 14 dias
 ```
+
+O run tem dois jobs: **`plan`** (sem secrets) valida os inputs, fixa o commit e escreve no resumo
+o que vai ser compilado; **`release`** roda no environment **`release`** e fica *Waiting* até
+alguém aprovar em *Review deployments* na página do run. Confira no resumo do `plan` o ref, o
+commit e os inputs antes de aprovar: o `ref` pode apontar para qualquer branch, tag ou SHA.
 
 Inputs: `ref` (branch/tag/SHA; vazio = a branch do disparo), `artifact` (`apk`, `aab`, `both`),
 `version_name`, `version_code`, `signing` (`auto` usa o keystore se os 4 secrets existirem, senão
@@ -401,7 +406,42 @@ a chave de debug; `release` exige o keystore; `debug` força a chave de debug), 
 (falha sem `SENTRY_DSN`, e sem `SENTRY_AUTH_TOKEN` quando houver minify) e `dry_run` (compila e
 valida sem enviar mapping ao Sentry nem publicar artefato).
 
-Secrets (Settings → Secrets and variables → Actions; todos opcionais, nunca no git):
+**Versão:** sem input, o build usa `versionCode = 1` e `versionName = 0.1.0` do
+`build.gradle.kts`, o que só serve para builds manuais de teste. Com keystore de produção o job
+exige `version_code` explícito, e ele precisa ser **maior que o do último build enviado à Play**
+(o job não consulta a Play; controle manual até a [issue #29](https://github.com/tiheat/android-assistant/issues/29)).
+
+### Environment `release` (já configurado)
+
+Configurado via API em 23/12/2026; confira em *Settings → Environments → release* antes de
+cadastrar o keystore real:
+
+- **Required reviewers:** `tiheat` (o próprio autor pode aprovar; *prevent self-review* desligado,
+  porque o repositório tem um mantenedor só).
+- **Deployment branches:** só `main` (*Selected branches*). **Allow administrators to bypass:**
+  desligado.
+
+Para recriar ou conferir pela linha de comando:
+
+```sh
+gh api -X PUT repos/tiheat/android-assistant/environments/release --input - <<'EOF'
+{"wait_timer":0,"prevent_self_review":false,"reviewers":[{"type":"User","id":48189090}],
+ "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true},
+ "can_admins_bypass":false}
+EOF
+gh api -X POST repos/tiheat/android-assistant/environments/release/deployment-branch-policies \
+  -f name=main -f type=branch
+gh api repos/tiheat/android-assistant/environments/release --jq '.protection_rules'
+```
+
+A aprovação protege contra disparo acidental e contra código não revisado de outra branch, mas
+qualquer pessoa ou agente com o token do dono consegue aprovar pela API: não deixe sessões de
+agente aprovarem deployments do `release`.
+
+### Secrets
+
+Cadastre **no environment `release`** (`--env release`), não no nível do repositório: assim só o
+job aprovado os recebe. Todos são opcionais e nunca vão para o git.
 
 | Secret | Uso |
 | --- | --- |
@@ -417,24 +457,38 @@ linha de comando; guarde o keystore e as senhas fora do repositório):
 keytool -genkeypair -v -keystore ~/keys/android-assistant-upload.keystore -storetype PKCS12 \
   -alias upload -keyalg RSA -keysize 4096 -validity 10000
 base64 -i ~/keys/android-assistant-upload.keystore | tr -d '\n' \
-  | gh secret set ANDROID_KEYSTORE_BASE64 --repo tiheat/android-assistant
-gh secret set KEYSTORE_PASSWORD --repo tiheat/android-assistant   # pede o valor
-gh secret set KEY_ALIAS --repo tiheat/android-assistant --body upload
-gh secret set KEY_PASSWORD --repo tiheat/android-assistant
-gh secret set SENTRY_DSN --repo tiheat/android-assistant
-gh secret set SENTRY_AUTH_TOKEN --repo tiheat/android-assistant
+  | gh secret set ANDROID_KEYSTORE_BASE64 --env release --repo tiheat/android-assistant
+gh secret set KEYSTORE_PASSWORD --env release --repo tiheat/android-assistant   # pede o valor
+gh secret set KEY_ALIAS --env release --repo tiheat/android-assistant --body upload
+gh secret set KEY_PASSWORD --env release --repo tiheat/android-assistant
+gh secret set SENTRY_DSN --env release --repo tiheat/android-assistant
+gh secret set SENTRY_AUTH_TOKEN --env release --repo tiheat/android-assistant
 ```
+
+O job confere o keystore antes do build: base64 válido, `KEYSTORE_PASSWORD` + `KEY_ALIAS` com
+`keytool` e `KEY_PASSWORD` assinando um JAR descartável com `jarsigner` (em PKCS12 o `keytool`
+ignora a senha da chave; o `jarsigner` não).
 
 O `SENTRY_AUTH_TOKEN` é um *Organization Auth Token* criado no Sentry (Settings → Auth Tokens),
 com o escopo mínimo de upload de debug files/releases do projeto.
 
-Sem o keystore, o artefato sai assinado com a **chave de debug gerada no runner** (aviso no run):
-serve para instalar e testar, não para a Play, e não atualiza a instalação de outro run nem de um
-build debug local (desinstale antes). Localmente: `mise run release` (variáveis
-`RELEASE_ARTIFACT`, `RELEASE_VERSION_CODE`, `RELEASE_VERSION_NAME`, `RELEASE_DEBUG_SIGNING=true`
-ou `ANDROID_KEYSTORE_PATH` + `KEYSTORE_PASSWORD` + `KEY_ALIAS` + `KEY_PASSWORD`); sem nenhuma, o
-`assembleRelease` segue sem assinatura. `mise run release-inspect` mostra se o minify e o plugin
-do Sentry estão ativos.
+### Artefato, mapping e limitações
+
+- O artifact traz só o APK/AAB e o `SHA256SUMS`. **O `mapping.txt` do R8 nunca vai para o
+  artifact** (em repositório público qualquer usuário logado baixa artifacts): com minify ligado,
+  ele é enviado ao Sentry ou, sem token/plugin, descartado com aviso (os stack traces desse build
+  ficam sem desofuscação); o checksum dele aparece no resumo. O APK leva o DSN do Sentry, como
+  qualquer APK distribuído.
+- Sem o keystore, o artefato sai assinado com a **chave de debug gerada no runner** (aviso no
+  run): serve para instalar e testar, não para a Play, e não atualiza a instalação de outro run
+  nem de um build debug local (desinstale antes).
+- Envio à Play (faixas, Play App Signing) e upload de símbolos nativos (`ndk.debugSymbolLevel`, para
+  os `.so` do sherpa/ORT) ficam para a [issue #29](https://github.com/tiheat/android-assistant/issues/29).
+
+Localmente: `mise run release` (variáveis `RELEASE_ARTIFACT`, `RELEASE_VERSION_CODE`,
+`RELEASE_VERSION_NAME`, `RELEASE_DEBUG_SIGNING=true` ou `ANDROID_KEYSTORE_PATH` +
+`KEYSTORE_PASSWORD` + `KEY_ALIAS` + `KEY_PASSWORD`); sem nenhuma, o `assembleRelease` segue sem
+assinatura. `mise run release-inspect` mostra se o minify e o plugin do Sentry estão ativos.
 
 ## Tasks
 
