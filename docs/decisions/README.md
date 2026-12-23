@@ -48,7 +48,7 @@ versionado junto do código.
 | [0006](0006-tts.md) | TTS Android + sanitização e frente via LiteLLM | Android/sanitização validada (A32); LiteLLM implementado (PR #10 mergeado em `5aa38d7`, seção Voz no DS; A32 pendente) |
 | [0007](0007-sempre-ouvindo.md) | Modo Sempre ouvindo (FGS, wake lock, restauração) | validada (A32) |
 | [0008](0008-assistente-painel-continuidade.md) | Assistente padrão, painel, wake surface e continuidade | validada (A32)¹; confirmação da tela bloqueada no A32 pendente; sem histórico anterior com o aparelho bloqueado mergeado ([PR #15](https://github.com/tiheat/android-assistant/pull/15), `0dc0c0e`; A32 pendente) |
-| [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | aprovada; implementada no PR #23 (merge `b902890`); A32 pendente; contraste de `outlineStrong`/`onPrimary` sobre `tertiary` aceito pelo usuário |
+| [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | aprovada; implementada no PR #23 (merge `b902890`); cor única do Lume em todas as fases (23/12/2026, `fix/lume-color`); A32 pendente; contraste de `outlineStrong`/`onPrimary` sobre `tertiary` aceito pelo usuário |
 | [0010](0010-design-system-guardrails.md) | Design System: tokens, guardrails e previews | aprovada; DS + migração com baseline vazia no PR #23 (merge `b902890`) |
 | [0011](0011-ci-e-fluxo-pr.md) | CI GitHub Actions e fluxo de PR | aprovada; falha intermitente corrigida no PR #16 (`1ba0f8a`); CI da `main` pós-#16 verde; CI instrumentado (wake surface) mergeado no PR #22 (`f884372`) |
 | [0012](0012-modelos-e-binarios.md) | Modelos e binários fora do git | aprovada |

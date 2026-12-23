@@ -32,9 +32,7 @@ data class LumeColors(
     val orb: LumeOrbColors,
 )
 @Immutable data class LumeOrbColors(
-    val idleA: Color, val idleB: Color, val listenA: Color, val listenB: Color,
-    val captureA: Color, val captureB: Color, val processA: Color, val processB: Color,
-    val speakA: Color, val speakB: Color, val errorA: Color, val errorB: Color,
+    val lumeA: Color, val lumeB: Color, // cor única do Lume: igual em TODAS as fases (ADR 0009, 23/12/2026)
     val foreground: Color, val face: Color,
 )
 @Immutable data class LumeSpacing(
@@ -80,7 +78,7 @@ data class LumeColors(
 | `scrim` | `scrim` | Fundo escurecido atrás do painel do assistente |
 | `glow-a` / `glow-b` | `glowA` / `glowB` | Brilhos decorativos de fundo (vinheta orgânica) e do papel de parede do painel |
 
-**Regras:** texto sobre `primary`/`secondary`/`tertiary`/`success`/`warning`/`error` usa sempre o `on-*` correspondente; fundos tonais (`*-soft`) usam seu `on-*-soft`. Estados do orbe: `idle` (neutro quente), `listen` (primary), `capture` (success), `process` (secondary), `speak` (tertiary), `error` (error). O orbe usa tokens próprios (`orb-*`) para garantir gradiente e contraste do rosto/ondas nos dois modos.
+**Regras:** texto sobre `primary`/`secondary`/`tertiary`/`success`/`warning`/`error` usa sempre o `on-*` correspondente; fundos tonais (`*-soft`) usam seu `on-*-soft`. **Cor do Lume (invariável):** o Lume tem uma única cor por tema/modo, `orb.lumeA`→`orb.lumeB` (o antigo gradiente `listen`, família `primary`), idêntica em todas as fases: desligado, baixando, ouvindo, capturando, transcrevendo, pensando, falando, erro e sem permissão. Orbe, anéis, brilho, arco de download, selo de estado do painel (`primaryContainer`/`onPrimaryContainer`) e barra de progresso seguem essa cor; nenhuma fase troca token. O estado é comunicado só por expressão, movimento, texto do selo e selo de alerta/microfone cortado.
 
 ### Tabelas de tokens (valores exatos)
 
@@ -230,17 +228,19 @@ Pares adicionais verificados no script de paleta: `on-tertiary-soft` sobre `tert
 
 ## 4. Orbe e estados
 
+> **Cor fixa (23/12/2026):** a coluna “Orbe (gradiente)” é a mesma em todas as linhas: `orb-lume-a/b`. A coluna “Selo” descreve o texto/ícone do estado; no painel e na tela principal o selo usa sempre `primary-soft`/`on-primary-soft` (cor do Lume), não a cor por fase. Erro/sem permissão não ficam vermelhos: usam sobrancelhas/boca e o selo de alerta/microfone cortado.
+
 | Estado (`AssistantState`/UI) | `data-st` | Selo (fundo/texto) | Orbe (gradiente) | Carinha (expressão sempre presente) | Movimento sutil / fallback estático |
 |---|---|---|---|---|---|
-| Desligado | `idle` | `surface2` / `muted` | `orb-idle-a/b` | olhos fechados em linha + sorriso pequeno (dormindo) | estático |
-| Baixando/carregando | `download` | `tertiary-soft` / `on-tertiary-soft` | `orb-speak-a/b` | olhos fechados + sorriso + anel de progresso real | estático (só o anel reflete o progresso real) |
-| Ouvindo “Hey Jarvis” | `listen` | `primary-soft` / `on-primary-soft` | `orb-listen-a/b` | olhos abertos + sorriso + **orelhas** atentas | piscar (1 evento a cada 4,8 s) + orelhas inclinam ±6–10° no mesmo ciclo; sem piscar: olhos abertos, orelhas paradas |
-| Ouvindo comando | `capture` | `success-soft` / `on-success-soft` | `orb-capture-a/b` | olhos atentos (maiores) + **boca em ondas** (5 barras) + orelhas | boca em barras 0,9 s (amplitude 4–11 dp) + orelhas 3,4 s; sem animação: olhos atentos + barras na altura base |
-| Transcrevendo | `transcribe` | `secondary-soft` / `on-secondary-soft` | `orb-process-a/b` | olhar para cima + **3 pontinhos** acima dos olhos + sorriso pequeno | pontinhos 1,3 s (subida 3 dp); sem animação: olhar para cima + 3 pontos estáticos |
-| Pensando (streaming) | `think` | `secondary-soft` / `on-secondary-soft` | `orb-process-a/b` | mesma carinha de transcrição (olhar para cima + 3 pontinhos) | pontinhos 1,3 s; fallback estático igual |
-| Falando | `speak` | `tertiary-soft` / `on-tertiary-soft` | `orb-speak-a/b` | olhos abertos + **boca animada** (5 barras) | boca em barras 0,8 s; sem animação: olhos abertos + barras na altura base |
-| Erro | `error` | `error-soft` / `on-error-soft` | `orb-error-a/b` | sobrancelhas inclinadas + olhos abertos + boca virada para baixo + selo de alerta | estático (expressão abatida é legível sem movimento) |
-| Sem permissão | `denied` | `error-soft` / `on-error-soft` | `orb-error-a/b` | olhos abertos + boca neutra/reta + selo de microfone cortado | estático |
+| Desligado | `idle` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos fechados em linha + sorriso pequeno (dormindo) | estático |
+| Baixando/carregando | `download` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos fechados + sorriso + anel de progresso real | estático (só o anel reflete o progresso real) |
+| Ouvindo “Hey Jarvis” | `listen` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos abertos + sorriso + **orelhas** atentas | piscar (1 evento a cada 4,8 s) + orelhas inclinam ±6–10° no mesmo ciclo; sem piscar: olhos abertos, orelhas paradas |
+| Ouvindo comando | `capture` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos atentos (maiores) + **boca em ondas** (5 barras) + orelhas | boca em barras 0,9 s (amplitude 4–11 dp) + orelhas 3,4 s; sem animação: olhos atentos + barras na altura base |
+| Transcrevendo | `transcribe` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhar para cima + **3 pontinhos** acima dos olhos + sorriso pequeno | pontinhos 1,3 s (subida 3 dp); sem animação: olhar para cima + 3 pontos estáticos |
+| Pensando (streaming) | `think` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | mesma carinha de transcrição (olhar para cima + 3 pontinhos) | pontinhos 1,3 s; fallback estático igual |
+| Falando | `speak` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos abertos + **boca animada** (5 barras) | boca em barras 0,8 s; sem animação: olhos abertos + barras na altura base |
+| Erro | `error` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | sobrancelhas inclinadas + olhos abertos + boca virada para baixo + selo de alerta | estático (expressão abatida é legível sem movimento) |
+| Sem permissão | `denied` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos abertos + boca neutra/reta + selo de microfone cortado | estático |
 
 **Onde a carinha aparece:** tela principal (orbe hero/compacto do estado, inclusive dentro do cabeçalho de conversa em “pensando” e “falando”, via orbe compacto de 96 dp), tela de transcrição, tela de erro/permissão, painel do assistente (orbe de 48 dp em todos os 5 estados), galeria de temas e prévias. O glifo de ondas/pontos antigo dentro do orbe foi **substituído** pela boca/pontinhos da própria carinha; o corpo (blob) não é mais “vazio”.
 

@@ -50,18 +50,9 @@ data class AppearanceSettings(
 
 @Immutable
 data class LumeOrbColors(
-    val idleA: Color,
-    val idleB: Color,
-    val listenA: Color,
-    val listenB: Color,
-    val captureA: Color,
-    val captureB: Color,
-    val processA: Color,
-    val processB: Color,
-    val speakA: Color,
-    val speakB: Color,
-    val errorA: Color,
-    val errorB: Color,
+    /** Cor única do Lume por tema/modo: igual em TODAS as fases (ADR 0009); o estado nunca troca a cor. */
+    val lumeA: Color,
+    val lumeB: Color,
     val foreground: Color,
     val face: Color,
 )

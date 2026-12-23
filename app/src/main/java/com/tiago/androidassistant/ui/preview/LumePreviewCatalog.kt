@@ -37,7 +37,6 @@ import com.tiago.androidassistant.ui.designsystem.LumeStatusChip
 import com.tiago.androidassistant.ui.designsystem.LumeSystemBars
 import com.tiago.androidassistant.ui.designsystem.LumeTheme
 import com.tiago.androidassistant.ui.designsystem.LumeThemeId
-import com.tiago.androidassistant.ui.designsystem.tone
 import com.tiago.androidassistant.ui.settings.AlwaysListeningCard
 import com.tiago.androidassistant.ui.settings.AppearanceSection
 import com.tiago.androidassistant.ui.settings.AssistantRoleCard
@@ -210,7 +209,7 @@ object LumePreviewCatalog {
                     for (phase in LumeOrbPhase.entries) {
                         Column {
                             LumeOrb(phase, AppTheme.sizes.orbHeader, ringed = false, progress = if (phase == LumeOrbPhase.DOWNLOAD) 0.42f else null)
-                            LumeStatusChip(phase.name.lowercase(), phase.tone)
+                            LumeStatusChip(phase.name.lowercase())
                         }
                     }
                 }

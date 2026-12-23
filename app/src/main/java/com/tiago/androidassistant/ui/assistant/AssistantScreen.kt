@@ -62,7 +62,6 @@ import com.tiago.androidassistant.ui.designsystem.LumeSwitchRow
 import com.tiago.androidassistant.ui.designsystem.LumeText
 import com.tiago.androidassistant.ui.designsystem.LumeTextAction
 import com.tiago.androidassistant.ui.designsystem.LumeTone
-import com.tiago.androidassistant.ui.designsystem.tone
 import com.tiago.androidassistant.ui.settings.BatteryOptimization
 import com.tiago.androidassistant.ui.settings.rememberIgnoringBatteryOptimizations
 
@@ -252,7 +251,7 @@ private fun Hero(ui: AssistantUiState, phase: LumeOrbPhase, actions: AssistantAc
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
-            LumeStatusChip(chip, phase.tone, waves = copy.waves)
+            LumeStatusChip(chip, waves = copy.waves)
             Spacer(Modifier.padding(top = spacing.sm))
             LumeText(
                 stringResource(copy.title),
@@ -320,7 +319,7 @@ private fun CompactHeader(ui: AssistantUiState, phase: LumeOrbPhase) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
-            LumeStatusChip(chip, phase.tone, waves = copy.waves)
+            LumeStatusChip(chip, waves = copy.waves)
             if (phase == LumeOrbPhase.SPEAK) {
                 copy.body?.let {
                     Spacer(Modifier.padding(top = AppTheme.spacing.xs))

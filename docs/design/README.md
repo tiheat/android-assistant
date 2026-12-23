@@ -20,6 +20,7 @@ Configurações extensíveis e prints.
 API dos tokens (implementada no Lume v2):
 
 - cores: `AppTheme.colors.*` (`LumeColors`: superfícies, texto, ações, estados, erro, scrim, glows e `orb`)
+- cor do Lume: `AppTheme.colors.orb.lumeA/lumeB`, **uma só por tema/modo**, igual em todas as fases; nunca escolha cor do orbe, do selo de estado ou do progresso por fase/estado (estado = expressão, movimento, texto e selo)
 - tipografia: `AppTheme.typography.*` (`LumeTypography`, Nunito)
 - espaçamento/tamanhos: `AppTheme.spacing.*` / `AppTheme.sizes.*`
 - raios/formas: `AppTheme.shapes.*` (e `AppTheme.radii.*`)

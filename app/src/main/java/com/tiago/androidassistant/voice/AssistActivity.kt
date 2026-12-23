@@ -63,7 +63,6 @@ import com.tiago.androidassistant.ui.designsystem.LumeStatusChip
 import com.tiago.androidassistant.ui.designsystem.LumeText
 import com.tiago.androidassistant.ui.designsystem.LumeTone
 import com.tiago.androidassistant.ui.designsystem.LumeVSpace
-import com.tiago.androidassistant.ui.designsystem.tone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -312,7 +311,7 @@ internal fun AssistPanel(
                         .weight(1f)
                         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 ) {
-                    LumeStatusChip(stringResource(header.chip), header.orb.tone, waves = header.waves)
+                    LumeStatusChip(stringResource(header.chip), waves = header.waves)
                     LumeVSpace(AppTheme.spacing.xxs)
                     LumeText(stringResource(header.hint), AppTheme.typography.bodySmall, color = AppTheme.colors.muted)
                 }
