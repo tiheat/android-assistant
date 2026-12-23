@@ -6,9 +6,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.tiago.androidassistant.audio.log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -105,7 +108,7 @@ class SecretStoreDeviceTest {
             assertTrue(raw.contains("https://llm.example/v1"))
             log("SettingsRepository com Keystore real: ${file.length()} bytes")
         } finally {
-            scope.cancel()
+            withContext(NonCancellable) { scope.coroutineContext.job.cancelAndJoin() }
             dir.deleteRecursively()
         }
     }

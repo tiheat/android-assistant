@@ -67,7 +67,9 @@ registrada nas notas — `verificar` qualidade/desempenho no aparelho ([ADR 0005
   22/12/2026, PR #3 e [ADR 0008](0008-assistente-painel-continuidade.md).
 - **Testes:** a nota de estado de 22/12/2026 cita 238 testes JVM + instrumentados; o número atual
   não foi reconferido nesta consulta (`verificar`). CI e guardrails de Design System passaram nos
-  PRs recentes e na `main`.
+  PRs recentes; o push da `main` em `0174211` falhou uma vez em `SettingsRepositoryTest` por flake
+  de DataStore (`FileStorage.kt:52`), corrigido no [PR #16](https://github.com/tiheat/android-assistant/pull/16)
+  ([ADR 0011](0011-ci-e-fluxo-pr.md)).
 
 ### Em andamento
 
@@ -125,6 +127,8 @@ PR #11.
 | [#8](https://github.com/tiheat/android-assistant/pull/8) | ci: roda workflows em PR para main e push apenas na main | mergeado |
 | [#9](https://github.com/tiheat/android-assistant/pull/9) | test(audio): corrige flake do fan-out no AudioCaptureTest | mergeado |
 | [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | **aberto** (em andamento) |
+| [#11](https://github.com/tiheat/android-assistant/pull/11) | docs(decisions): cria registro versionado de decisões e estado atual | mergeado |
+| [#16](https://github.com/tiheat/android-assistant/pull/16) | test(data): corrige flake de FileStorage no SettingsRepositoryTest | **aberto** |
 
 ## Como manter o registro vivo
 
