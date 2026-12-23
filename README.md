@@ -184,14 +184,21 @@ baixos, e falsos positivos em frases pt). No mesmo conjunto offline (3 falas rea
 ≤ 0,21. O KWS sherpa continua no código como `WakeEngine.SHERPA_KWS` (troca de uma linha no
 `AppContainer`). Plano B: microWakeWord `hey_jarvis` (Apache-2.0; 2/3 reais, negativos ≤ 0,004).
 
-**Licença e atribuição do modelo**: `hey_jarvis_v0.1.onnx` é © David Scripka, sob
-**[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**: só **uso não
-comercial**, com atribuição, e derivados sob a mesma licença. `melspectrogram.onnx` e
-`embedding_model.onnx` derivam do modelo speech_embedding do Google (Apache-2.0), e o código do
-openWakeWord é Apache-2.0. Por isso **nenhum modelo vai no repositório nem no APK**: o app baixa
-os 3 arquivos em runtime de `github.com/dscripka/openWakeWord/releases/download/v0.5.1/`
-para `filesDir/models/oww-0.5.1/`, com URL, tamanho e SHA-256 fixados em `OwwModelCatalog`.
-Uso comercial do app exigiria treinar um modelo próprio ou trocar pelo microWakeWord.
+**Licença e atribuição do modelo**: os três modelos pré-treinados do openWakeWord v0.5.1 usados
+pelo app (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`) são
+© David Scripka, sob **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**:
+só **uso não comercial**, com atribuição, e derivados sob a mesma licença — o README oficial
+licencia **todos os modelos pré-treinados incluídos** sob CC BY-NC-SA 4.0
+([License](https://github.com/dscripka/openWakeWord/blob/v0.5.1/README.md#license)). O código do
+openWakeWord é Apache-2.0; `OpenWakeWordDetector`/`OnnxOwwInference` são adaptação/reimplementação
+em Kotlin do pipeline de inferência, com crédito preservado em `OpenWakeWord.kt`. Por isso
+**nenhum modelo vai no repositório nem no APK**: o app baixa os 3 arquivos em runtime de
+`github.com/dscripka/openWakeWord/releases/download/v0.5.1/` para `filesDir/models/oww-0.5.1/`,
+com URL, tamanho e SHA-256 fixados em `OwwModelCatalog`. Uso comercial do app exigiria treinar
+modelos próprios ou trocar por modelos de licença permissiva (ex.: microWakeWord, Apache-2.0).
+Avisos, textos completos e atribuições consolidados em
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), `app/src/main/assets/licenses/` e
+[ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md).
 
 **Como roda** (igual ao `AudioFeatures` da biblioteca Python, com scores idênticos aos da
 referência no WAV real): a cada 1280 amostras (80 ms), mel-espectrograma das últimas
@@ -199,16 +206,20 @@ referência no WAV real): a cada 1280 amostras (80 ms), mel-espectrograma das ú
 embeddings (~1,3 s). Dispara com score ≥ `OwwConfig.threshold` (0,5) e tem refratário de 1,5 s.
 Alimentado pelo mesmo `AudioRecord` (fan-out do `AudioCapture`).
 
-**ONNX Runtime**: os 3 modelos rodam no ORT Java oficial (`com.microsoft.onnxruntime:onnxruntime-android`
-1.28.0; nos testes JVM, `onnxruntime` desktop com a mesma API). Para não haver dois
-`libonnxruntime.so` no APK, o sherpa-onnx (VAD/Whisper) passou para a variante do AAR com ORT
-**linkado estático** (`sherpa-onnx-static-link-onnxruntime-2.0.4.aar`, `mise run deps`); o AAR
-ainda traz um `lib/x86/libonnxruntime.so`, excluído em `packaging.jniLibs` (x86/armv7 já ficam
-fora do `abiFilters`). Alternativa descartada: reaproveitar o `libonnxruntime.so` 1.28.2 do AAR
-dinâmico do sherpa com o JNI do ORT Java 1.28.0 (economizaria ~12 MB por ABI, mas mistura builds
-de ORT diferentes). **Tamanho**: APK debug ~131 MB (arm64 ~55 MB de `.so` + x86_64 ~65 MB,
-sem compressão); antes ~90 MB (estimativa pela soma das `.so`: +18 MB em arm64). Se pesar,
-tirar `x86_64` do `abiFilters` (só serve a emulador x86; o emulador local é arm64) corta ~65 MB.
+**ONNX Runtime**: os 3 modelos do openWakeWord rodam no ORT Java oficial
+(`com.microsoft.onnxruntime:onnxruntime-android` **1.28.0**; nos testes JVM, `onnxruntime` desktop
+com a mesma API). Para não haver dois `libonnxruntime.so` no APK, o sherpa-onnx (VAD/Whisper)
+passou para a variante do AAR com ORT **linkado estático**
+(`sherpa-onnx-static-link-onnxruntime-2.0.4.aar`, `mise run deps`); essa variante embute
+**ONNX Runtime 1.28.2** dentro de `libsherpa-onnx-jni.so` (o ORT Java do openWakeWord continua
+1.28.0; as duas versões ficam separadas em `THIRD_PARTY_NOTICES.md` — evidência: `strings` do AAR
+com `1.28.2` e `VERS_1.28.2`), e ainda traz um `lib/x86/libonnxruntime.so`, excluído em
+`packaging.jniLibs` (x86/armv7 já ficam fora do `abiFilters`). Alternativa descartada:
+reaproveitar o `libonnxruntime.so` 1.28.2 do AAR dinâmico do sherpa com o JNI do ORT Java 1.28.0
+(economizaria ~12 MB por ABI, mas mistura builds de ORT diferentes). **Tamanho**: APK debug
+~131 MB (arm64 ~55 MB de `.so` + x86_64 ~65 MB, sem compressão); antes ~90 MB (estimativa pela
+soma das `.so`: +18 MB em arm64). Se pesar, tirar `x86_64` do `abiFilters` (só serve a emulador
+x86; o emulador local é arm64) corta ~65 MB.
 
 **Diagnóstico e calibração** (só build debuggable, logcat `Assistant`):
 
@@ -320,6 +331,13 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   - `VoiceInteractionManifestDeviceTest`: serviço de voz, permissão e `voice-interaction-service` como o sistema lê.
   - `SttInferenceDeviceTest`, `ModelDownloadDeviceTest`: Whisper/VAD e download dos modelos.
 
+**WAVs de teste (vozes do macOS):** os WAVs em `app/src/androidTest/assets/`
+(`wake/hey_jarvis_*.wav` e `stt/frase*.wav`) foram sintetizados com vozes do macOS
+(`say -v Samantha|Daniel|Eddy|Luciana` → `afconvert`). A licença/contrato de redistribuição das
+vozes do macOS não está registrado nem confirmado no repositório; a pendência está no
+[ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md) (confirmar o contrato das vozes macOS ou
+substituir os arquivos por gravações próprias/síntese com licença explícita).
+
 ## Teste manual (Galaxy A32, Android 13)
 
 1. `ANDROID_SERIAL=RX8T802MFAH mise run install` e abra o app.
@@ -346,3 +364,30 @@ Serve); `http://` é recusado com “HTTP sem criptografia não é permitido. Us
 ## Versões
 
 As bibliotecas AndroidX estão fixadas em versões compatíveis com `compileSdk 35` (ver `gradle/libs.versions.toml`). Ao subir o `compileSdk`, atualize Compose BOM, `activity-compose`, `core-ktx` e `lifecycle` em conjunto.
+
+## Licenças e atribuições
+
+- **Código próprio:** ainda **sem arquivo `LICENSE`**; a licença está pendente de decisão e
+  aprovação do proprietário ([ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)).
+  Provisoriamente, não há licença de uso concedida além do permitido por lei (todos os direitos
+  reservados), sujeito a definição futura.
+- **Terceiros:** avisos, versões/origens e links em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+  — sherpa-onnx (Apache-2.0) com ONNX Runtime estático 1.28.2 (MIT), `onnxruntime-android`/JVM
+  1.28.0 (MIT), openWakeWord (código Apache-2.0; adaptação/reimplementação em Kotlin no app),
+  AndroidX/Compose/Material 3, Kotlin/kotlinx, OkHttp (Public Suffix List em MPL-2.0) e Okio,
+  listenablefuture, JetBrains annotations, Whisper (MIT), Silero VAD (MIT), JUnit (EPL-1.0, só
+  teste), Hamcrest (BSD, só teste), Gradle/AGP (build), entre outros. Os textos completos
+  obrigatórios (Apache-2.0, MIT, EPL-1.0, CC BY-NC-SA 4.0, MPL-2.0, `ThirdPartyNotices.txt` do ONNX
+  Runtime e avisos) ficam em `app/src/main/assets/licenses/` (índice em `licenses/INDEX.md`),
+  empacotados no APK; links não substituem os textos.
+- **Modelos openWakeWord (CC BY-NC-SA 4.0):** os três modelos pré-treinados usados
+  (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`) são © David Scripka,
+  licenciados sob [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (uso não
+  comercial, com atribuição, derivados sob a mesma licença). Nenhum modelo vai no
+  repositório/APK; o app baixa em runtime ([ADR 0004](docs/decisions/0004-wake-word.md)).
+- **Tela in-app de licenças:** pendente; será implementada na camada do Design System depois da
+  migração das telas ([ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)), exibindo
+  `third_party_notices.md` e todos os textos listados em `licenses/INDEX.md`.
+- **WAVs de teste:** os arquivos em `app/src/androidTest/assets/` foram sintetizados com vozes do
+  macOS (`say`); a licença/contrato de redistribuição das vozes macOS não está confirmado
+  (pendência registrada em **Testes** e no [ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)).

@@ -11,8 +11,9 @@
 
 ## Contexto
 
-Os modelos de voz são grandes (Whisper + VAD ~104 MB; openWakeWord ~3,7 MB; KWS sherpa ~6 MB), o
-modelo `hey_jarvis_v0.1` tem licença **CC BY-NC-SA 4.0** (não comercial), e o AAR do sherpa-onnx
+Os modelos de voz são grandes (Whisper + VAD ~104 MB; openWakeWord ~3,7 MB; KWS sherpa ~6 MB), os
+três modelos pré-treinados do openWakeWord (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e
+`embedding_model.onnx`) têm licença **CC BY-NC-SA 4.0** (não comercial), e o AAR do sherpa-onnx
 2.0.4 não está publicado no Maven Central. Versionar isso no git ou no APK deixaria o repositório
 pesado, com binários de licença restritiva e builds lentos.
 
@@ -33,9 +34,10 @@ pesado, com binários de licença restritiva e builds lentos.
   o `OpenWakeWordOnnxTest` é pulado. `app/build` não é versionado; o CI cacheia
   `app/build/oww-models`.
 - **AAR do sherpa-onnx fora do git:** `mise run deps` baixa
-  `sherpa-onnx-static-link-onnxruntime-2.0.4.aar` (variante com ONNX Runtime **linkado estático**)
-  para `app/libs/`, confere o SHA-256 e as outras tasks dependem dela. `app/libs/*.aar` está no
-  `.gitignore`. O AAR estático evita dois `libonnxruntime.so` no APK (ver [ADR 0004](0004-wake-word.md));
+  `sherpa-onnx-static-link-onnxruntime-2.0.4.aar` (variante com ONNX Runtime **1.28.2 linkado
+  estático**; evidência `1.28.2`/`VERS_1.28.2` no AAR) para `app/libs/`, confere o SHA-256 e as
+  outras tasks dependem dela. `app/libs/*.aar` está no `.gitignore`. O AAR estático evita dois
+  `libonnxruntime.so` no APK (ver [ADR 0004](0004-wake-word.md));
   `packaging.jniLibs` exclui `lib/x86/**` e `lib/armeabi-v7a/**`; `abiFilters` = `arm64-v8a` +
   `x86_64`.
 - **Tamanho:** APK debug ~131 MB (arm64 ~55 MB de `.so` + x86_64 ~65 MB sem compressão; antes ~90 MB).
