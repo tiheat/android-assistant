@@ -5,7 +5,7 @@
 #   C-02 processo morto (kill -9) -> serviço sticky volta e restaura
 #   C-03 tela apagada por 30 s com a escuta ligada: serviço e processo seguem vivos
 #   C-04 boot simulado (BOOT_COMPLETED via adb root; só emulador/userdebug) restaura ou avisa
-#   C-05 reboot real (só com REAL_REBOOT=true; manual no A32)
+#   C-05 reboot real (só com REAL_REBOOT=true; no A32 a pessoa só desbloqueia quando ligar)
 #
 # Pré-requisito: APKs debug e de teste instalados e modelos semeados (run-instrumented.sh).
 # Resultado em $ARTIFACTS_DIR/lifecycle.txt; sai != 0 se algum cenário falhar.
@@ -86,16 +86,30 @@ if ! service_running "$PKG"; then
   sleep 5
 fi
 
+# adb root (emulador google_apis/userdebug) uma vez para C-02 e C-04; o cleanup desfaz.
+if grep -qiE "restarting|already running as root" <<<"$("$ADB" root 2>&1)"; then
+  rooted=true
+  sleep 3
+  "$ADB" wait-for-device
+fi
+echo "adb root: $rooted" >> "$report"
+
 # C-02: processo morto
 if service_running "$PKG"; then
   pid="$(adb_sh pidof "$PKG" | tr -d '\r')"
   adb_sh logcat -c
-  adb_sh run-as "$PKG" kill -9 "$pid"
+  # Com root, kill direto; sem root, pelo uid do app (run-as). No emulador API 30 o run-as kill
+  # respondeu "unknown pid" sem matar nada: por isso o pid novo é conferido abaixo.
+  if [ "$rooted" = "true" ]; then adb_sh kill -9 "$pid"; else adb_sh run-as "$PKG" kill -9 "$pid"; fi
   if wait_log "Restaurando a escuta sempre ligada|startForeground falhou" 90; then
     newpid="$(adb_sh pidof "$PKG" | tr -d '\r')"
-    detail="$(restore_outcome 30)" && result C-02 PASS "pid $pid -> $newpid; $detail" || result C-02 FAIL "$detail"
+    if [ -z "$newpid" ] || [ "$newpid" = "$pid" ]; then
+      result C-02 FAIL "kill -9 não derrubou o processo (pid $pid -> '${newpid}')"
+    else
+      detail="$(restore_outcome 30)" && result C-02 PASS "pid $pid -> $newpid; $detail" || result C-02 FAIL "$detail"
+    fi
   else
-    result C-02 FAIL "serviço sticky não voltou em 90 s depois do kill -9"
+    result C-02 FAIL "serviço sticky não voltou em 90 s depois do kill -9 (pid $pid -> '$(adb_sh pidof "$PKG" | tr -d '\r')')"
   fi
 else
   result C-02 FAIL "serviço não estava de pé para matar o processo"
@@ -116,18 +130,24 @@ else
   result C-03 SKIP "serviço não estava de pé"
 fi
 
-# C-04: boot simulado (precisa de adb root: emulador google_apis/userdebug)
-if grep -qiE "restarting|already running as root" <<<"$("$ADB" root 2>&1)"; then
-  rooted=true
-  sleep 3
-  "$ADB" wait-for-device
+# C-04: boot simulado (precisa de adb root: só root envia o broadcast protegido BOOT_COMPLETED)
+if [ "$rooted" = "true" ]; then
+  # force-stop zera processo e serviço sticky (como depois de desligar), mas deixa o pacote em
+  # "stopped" e o sistema não entrega broadcast a pacote parado (receiversSize:0; no boot real o
+  # app não está parado). --include-stopped-packages (FLAG_INCLUDE_STOPPED_PACKAGES) entrega
+  # mesmo assim, e a entrega tira o pacote de "stopped" como num boot normal.
   adb_sh am force-stop "$PKG"
+  stopped="$(adb_sh dumpsys package "$PKG" | grep -oE 'stopped=(true|false)' | head -1)"
   adb_sh logcat -c
-  adb_sh am broadcast -a android.intent.action.BOOT_COMPLETED -p "$PKG" >/dev/null
-  if wait_log "BOOT_COMPLETED: restaurando" 30; then
-    detail="$(restore_outcome 30)" && result C-04 PASS "BOOT_COMPLETED -> $detail" || result C-04 FAIL "$detail"
+  sent="$(adb_sh am broadcast -a android.intent.action.BOOT_COMPLETED --include-stopped-packages -p "$PKG" | tr -d '\r' | tail -1)"
+  if wait_log "BOOT_COMPLETED: (restaurando|nada a restaurar)" 30; then
+    if wait_log "BOOT_COMPLETED: restaurando" 1; then
+      detail="$(restore_outcome 30)" && result C-04 PASS "BOOT_COMPLETED -> $detail" || result C-04 FAIL "$detail"
+    else
+      result C-04 FAIL "receiver recebeu, mas achou o sempre ouvindo desligado"
+    fi
   else
-    result C-04 FAIL "receiver não reagiu ao BOOT_COMPLETED"
+    result C-04 FAIL "receiver não reagiu ao BOOT_COMPLETED ($stopped; $sent)"
   fi
   "$ADB" unroot >/dev/null 2>&1 || true
   rooted=false

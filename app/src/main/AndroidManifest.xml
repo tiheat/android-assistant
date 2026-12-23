@@ -24,6 +24,17 @@
     <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!--
+      Visibilidade de pacotes (Android 11+, targetSdk >= 30): sem isto o TextToSpeech não enxerga o
+      motor do sistema (AppsFilter bloqueia o bind, onInit volta ERROR) e a resposta fica sem voz.
+      Visto no emulador API 30; no API 35 o bind passou pelo system_server e funcionou sem isto.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".AssistantApplication"
         android:allowBackup="false"

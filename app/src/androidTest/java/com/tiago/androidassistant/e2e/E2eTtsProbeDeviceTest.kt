@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit
  * T-01/T-02: sondagem do TTS do sistema na imagem atual. O smoke usa TTS fake; aqui fica
  * registrado se a imagem tem motor e voz pt-BR (as imagens `google_apis` do emulador variam; não
  * há doc oficial por API). A sondagem nunca falha por falta de pt-BR — só registra
- * (`adb logcat -s E2E | grep TTS_PROBE`); a fala real roda quando há pt-BR.
+ * (`adb logcat -s E2E | grep TTS_PROBE`); a fala real roda quando há pt-BR. Falha, sim, quando a
+ * imagem tem motor instalado e o app não o enxerga (visibilidade de pacotes, Android 11+).
  */
 @Full
 @RunWith(AndroidJUnit4::class)
@@ -64,8 +65,35 @@ class E2eTtsProbeDeviceTest {
             TextToSpeech.LANG_MISSING_DATA -> "falta baixar dados"
             else -> "indisponível (${p.ptBr})"
         }
-        e2eLog("TTS_PROBE api=${android.os.Build.VERSION.SDK_INT} init=${p.initOk} engine=${p.engine} ptBR=$ptBr")
+        val installed = installedTtsServices()
+        val visible = visibleTtsServices()
+        e2eLog(
+            "TTS_PROBE api=${android.os.Build.VERSION.SDK_INT} init=${p.initOk} engine=${p.engine} ptBR=$ptBr " +
+                "motores(sistema)=$installed motores(app)=$visible",
+        )
+        // Imagem com motor que o app não enxerga = falta o <queries> TTS_SERVICE no manifest
+        // (Android 11+); sem isto o t02 só pularia e a falta de voz passaria despercebida.
+        assertTrue(
+            "o sistema tem motor TTS $installed mas o app não enxerga nenhum (visibilidade de pacotes)",
+            installed.isEmpty() || visible.isNotEmpty(),
+        )
     }
+
+    private fun visibleTtsServices(): List<String> =
+        targetContext.packageManager
+            .queryIntentServices(android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
+            .map { it.serviceInfo.packageName }
+            .distinct()
+
+    /** Pelo shell, que enxerga todos os pacotes: o que a imagem tem instalado. */
+    private fun installedTtsServices(): List<String> =
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("pm query-services --brief -a ${TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE}")
+            .use { pfd -> android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().readLines() }
+            .map { it.trim() }
+            .filter { '/' in it && ' ' !in it }
+            .map { it.substringBefore('/') }
+            .distinct()
 
     /**
      * No aparelho físico, fala de verdade pelo `AndroidTtsSynthesizer` (até `Completed`). No
