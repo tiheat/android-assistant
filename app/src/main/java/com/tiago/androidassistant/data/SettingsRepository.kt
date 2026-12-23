@@ -41,6 +41,7 @@ data class AppSettings(
     val model: String = "",
     val systemPrompt: String = "",
     val apiKey: String = "",
+    val voice: VoiceSettings = VoiceSettings(),
 ) {
     val hasApiKey: Boolean get() = apiKey.isNotEmpty()
     val isConfigured: Boolean get() = baseUrl.isNotBlank() && model.isNotBlank()
@@ -153,6 +154,16 @@ class SettingsRepository(
         }
     }
 
+    /** Salva as preferências de voz (motor, modelo, voz e instruções de tom). */
+    suspend fun saveVoice(voice: VoiceSettings) {
+        dataStore.edit { prefs ->
+            prefs[Keys.TTS_ENGINE] = voice.engine.name
+            prefs[Keys.TTS_MODEL] = voice.model.trim()
+            prefs[Keys.TTS_VOICE] = voice.voice.trim()
+            prefs[Keys.TTS_INSTRUCTIONS] = voice.instructions.trim()
+        }
+    }
+
     suspend fun clearApiKey() {
         dataStore.edit { prefs -> prefs.remove(Keys.API_KEY_ENCRYPTED) }
     }
@@ -164,6 +175,12 @@ class SettingsRepository(
         apiKey = this[Keys.API_KEY_ENCRYPTED]
             ?.let { encrypted -> runCatching { secretStore.decrypt(encrypted) }.getOrNull() }
             .orEmpty(),
+        voice = VoiceSettings(
+            engine = TtsEngine.fromKey(this[Keys.TTS_ENGINE]),
+            model = this[Keys.TTS_MODEL]?.takeIf { it.isNotBlank() } ?: VoiceSettings.DEFAULT_TTS_MODEL,
+            voice = this[Keys.TTS_VOICE]?.takeIf { it.isNotBlank() } ?: VoicePresets.DEFAULT.voice,
+            instructions = this[Keys.TTS_INSTRUCTIONS] ?: VoicePresets.DEFAULT.instructions,
+        ),
     )
 
     private object Keys {
@@ -174,6 +191,10 @@ class SettingsRepository(
         val ALWAYS_LISTENING = booleanPreferencesKey("always_listening")
         val THEME_ID = stringPreferencesKey("theme_id")
         val APPEARANCE_MODE = stringPreferencesKey("appearance_mode")
+        val TTS_ENGINE = stringPreferencesKey("tts_engine")
+        val TTS_MODEL = stringPreferencesKey("tts_model")
+        val TTS_VOICE = stringPreferencesKey("tts_voice")
+        val TTS_INSTRUCTIONS = stringPreferencesKey("tts_instructions")
     }
 }
 

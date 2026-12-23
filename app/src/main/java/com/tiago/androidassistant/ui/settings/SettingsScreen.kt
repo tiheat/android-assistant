@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,13 +49,19 @@ import com.tiago.androidassistant.ui.designsystem.LumeThemeId
 import com.tiago.androidassistant.ui.designsystem.LumeTone
 import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.R
+import com.tiago.androidassistant.audio.tts.remoteTtsUserMessage
+import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.data.SettingsFieldError
+import com.tiago.androidassistant.data.TtsEngine
+import com.tiago.androidassistant.data.VoiceSettings
+import com.tiago.androidassistant.data.remoteTtsConfig
 import com.tiago.androidassistant.data.SettingsValidator
 import com.tiago.androidassistant.llm.ChatMessage
 import com.tiago.androidassistant.net.CleartextPolicy
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -87,12 +94,18 @@ fun SettingsScreen(
     var isTesting by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<Feedback?>(null) }
 
+    var voice by remember { mutableStateOf(VoiceSettings()) }
+    var voiceFeedback by remember { mutableStateOf<Feedback?>(null) }
+    var isSavingVoice by remember { mutableStateOf(false) }
+    var previewJob by remember { mutableStateOf<Job?>(null) }
+
     LaunchedEffect(Unit) {
         val saved = container.settingsRepository.read()
         baseUrl = saved.baseUrl
         model = saved.model
         systemPrompt = saved.systemPrompt
         hasStoredKey = saved.hasApiKey
+        voice = saved.voice
         // URL http:// salva por build debug/versão anterior: sinaliza já ao abrir em release.
         baseUrlError = SettingsValidator.validateBaseUrl(saved.baseUrl, cleartextPolicy)
             .takeUnless { it == SettingsFieldError.REQUIRED }
@@ -177,6 +190,65 @@ fun SettingsScreen(
         }
     }
 
+    fun saveVoice() {
+        if (isSavingVoice) return
+        voiceFeedback = null
+        scope.launch {
+            isSavingVoice = true
+            try {
+                container.settingsRepository.saveVoice(voice)
+                container.onVoiceSettingsChanged()
+                voiceFeedback = Feedback(context.getString(R.string.settings_voice_saved), isError = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                voiceFeedback = Feedback(settingsErrorMessage(e), isError = true)
+            } finally {
+                isSavingVoice = false
+            }
+        }
+    }
+
+    /** Toca a voz da tela (sem salvar) com a URL/chave atuais de Conexão; tocar de novo para. */
+    fun previewVoice() {
+        previewJob?.let { job ->
+            job.cancel()
+            container.stopVoicePreview()
+            return
+        }
+        voiceFeedback = null
+        previewJob = scope.launch {
+            try {
+                val storedKey = container.settingsRepository.read().apiKey
+                val key = apiKeyInput.trim().ifEmpty { storedKey }
+                val config = AppSettings(
+                    baseUrl = baseUrl,
+                    model = model,
+                    apiKey = key,
+                    voice = voice.copy(engine = TtsEngine.LITELLM),
+                ).remoteTtsConfig(cleartextPolicy)
+                if (config == null) {
+                    voiceFeedback = Feedback(context.getString(R.string.settings_voice_preview_needs_url), isError = true)
+                } else {
+                    container.previewVoice(config, context.getString(R.string.settings_voice_preview_text))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                voiceFeedback = Feedback(
+                    context.getString(R.string.settings_voice_preview_failed, remoteTtsUserMessage(e).resolve(context)),
+                    isError = true,
+                )
+            } finally {
+                previewJob = null
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { container.stopVoicePreview() }
+    }
+
     fun removeStoredKey() {
         if (isSaving || isTesting) return
         feedback = null
@@ -218,8 +290,23 @@ fun SettingsScreen(
             AlwaysListeningSection()
         }
 
-        // Pós-merge dos PRs #10 (Voz do assistente) e #12 (Transcrição da fala): cada um entra aqui
-        // como LumeSettingsSection + LumeCard, antes de Conexão (ver LumeSettings.kt).
+        VoiceSettingsSection(
+            form = VoiceForm(
+                voice = voice,
+                busy = isSavingVoice,
+                previewing = previewJob != null,
+                feedback = voiceFeedback,
+            ),
+            onChange = {
+                voice = it
+                voiceFeedback = null
+            },
+            onSave = ::saveVoice,
+            onPreview = ::previewVoice,
+        )
+
+        // Pós-merge do PR #12 (Transcrição da fala): entra aqui como LumeSettingsSection +
+        // LumeCard, antes de Conexão (ver LumeSettings.kt).
 
         LumeSettingsSection(stringResource(R.string.settings_section_connection)) {
             ConnectionCard(
