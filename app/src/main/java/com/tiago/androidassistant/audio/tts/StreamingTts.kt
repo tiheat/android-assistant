@@ -46,6 +46,7 @@ class StreamingTts(
     private val synthesizer: SpeechSynthesizer,
     private val scope: CoroutineScope,
     private val chunker: SentenceChunker = SentenceChunker(),
+    private val timeoutPolicy: TtsTimeoutPolicy = TtsTimeouts.Default,
 ) {
     private class Run {
         val stopRequested = AtomicBoolean(false)
@@ -145,7 +146,7 @@ class StreamingTts(
                 // Teto por trecho: cada frase enfileirada soma o seu prazo (proporcional ao
                 // tamanho); se o sintetizador não emitir onDone/onError, não espera os 120 s
                 // do controlador. O teto total de Thinking+Speaking continua valendo.
-                val budgetMs = speechBudgetMs.coerceAtLeast(TtsTimeouts.MIN_UTTERANCE_TIMEOUT_MS)
+                val budgetMs = speechBudgetMs.coerceAtLeast(timeoutPolicy.minUtteranceTimeoutMs)
                 val drained = withTimeoutOrNull(budgetMs) { synthesizer.isSpeaking.first { !it } }
                 if (drained == null) {
                     timeoutSpeech(run)
@@ -201,11 +202,15 @@ class StreamingTts(
         if (active) synthesizer.stop()
     }
 
-    /** Sanitiza o trecho e só enfileira se sobrar algo falável; devolve o prazo do trecho. */
+    /** Sanitiza, divide trechos longos e enfileira; devolve o prazo somado dos trechos. */
     private fun speakSanitized(raw: String): Long {
         val text = SpeechTextSanitizer.sanitize(raw)
         if (text.isEmpty()) return 0L
-        synthesizer.speak(text)
-        return TtsTimeouts.utteranceTimeoutMs(text)
+        var budgetMs = 0L
+        for (chunk in timeoutPolicy.splitForSpeech(text)) {
+            synthesizer.speak(chunk)
+            budgetMs += timeoutPolicy.utteranceTimeoutMs(chunk)
+        }
+        return budgetMs
     }
 }

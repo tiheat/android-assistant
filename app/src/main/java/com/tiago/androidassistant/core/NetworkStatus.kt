@@ -17,10 +17,19 @@ fun interface NetworkStatus {
     }
 }
 
-class AndroidNetworkStatus(context: Context) : NetworkStatus {
-    private val connectivityManager =
-        context.applicationContext.getSystemService(ConnectivityManager::class.java)
+class AndroidNetworkStatus internal constructor(
+    private val readMetered: () -> Boolean?,
+) : NetworkStatus {
 
+    constructor(context: Context) : this({
+        context.applicationContext.getSystemService(ConnectivityManager::class.java)
+            ?.isActiveNetworkMetered
+    })
+
+    /**
+     * Fail-closed: só considera rede não medida com confirmação positiva (`false`). Sem
+     * ConnectivityManager, sem permissão ou exceção, trata como medida e não baixa sozinho.
+     */
     override fun isActiveNetworkMetered(): Boolean =
-        runCatching { connectivityManager?.isActiveNetworkMetered == true }.getOrDefault(false)
+        runCatching { readMetered() }.getOrNull() != false
 }

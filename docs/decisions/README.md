@@ -126,7 +126,7 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   frase além dos 120 s totais) e download automático de modelos adiado em rede medida (aviso +
   retry), sem bloquear o uso manual na UI. Atualiza [ADR 0006](0006-tts.md),
   [ADR 0007](0007-sempre-ouvindo.md), [ADR 0012](0012-modelos-e-binarios.md) e este índice;
-  `mise run check` e `compileDebugAndroidTestKotlin` passaram (266 testes JVM); **falta validação
+  `mise run check` e `compileDebugAndroidTestKotlin` passaram (277 testes JVM); **falta validação
   no A32** com o TTS real morrendo/atualizando e troca 4G→Wi-Fi — `verificar`.
 - **Outros PRs abertos que também tocam `docs/decisions/`** (rebase após o #18): **#13**
   ([ADR 0004](0004-wake-word.md): dump de áudio de diagnóstico opt-in), **#15**

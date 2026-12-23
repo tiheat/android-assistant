@@ -130,12 +130,16 @@ class ModelFileSet(
      * Baixa o que falta; [onProgress] recebe (bytes prontos, total) a cada bloco.
      * Cancelar a coroutine apaga o `.part` do arquivo em curso.
      */
-    suspend fun downloadMissing(onProgress: (downloaded: Long, total: Long) -> Unit) {
+    suspend fun downloadMissing(
+        guard: (() -> Unit)? = null,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
+    ) {
         val total = totalBytes
         var done = presentBytes()
         for (file in missing()) {
+            guard?.invoke()
             val base = done
-            download(file) { written -> onProgress(base + written, total) }
+            download(file, guard) { written -> onProgress(base + written, total) }
             done += file.sizeBytes
             onProgress(done, total)
         }
@@ -162,7 +166,7 @@ class ModelFileSet(
         dirs.sortedByDescending { it.path.length }.forEach { it.delete() }
     }
 
-    private suspend fun download(model: ModelFile, onProgress: (Long) -> Unit) {
+    private suspend fun download(model: ModelFile, guard: (() -> Unit)?, onProgress: (Long) -> Unit) {
         val target = fileOf(model)
         target.parentFile?.mkdirs()
         val part = File(target.path + ".part")
@@ -175,6 +179,9 @@ class ModelFileSet(
                     val buffer = ByteArray(BUFFER_SIZE)
                     while (true) {
                         currentCoroutineContext().ensureActive()
+                        // Recheca a rede a cada bloco: Wi-Fi→4G no meio do download aborta,
+                        // o catch apaga o .part e o loader devolve ModelLoadException.
+                        guard?.invoke()
                         val n = body.stream.read(buffer)
                         if (n < 0) break
                         out.write(buffer, 0, n)
@@ -251,14 +258,16 @@ class ModelStore(
      * Garante os modelos no disco, baixando o que faltar. Chamadas concorrentes
      * esperam o mesmo download. Lança a falha depois de publicá-la em [state].
      */
-    suspend fun ensureReady(): SttModelPaths = mutex.withLock {
+    suspend fun ensureReady(downloadGuard: (() -> Unit)? = null): SttModelPaths = mutex.withLock {
         withContext(ioDispatcher) {
             if (fileSet.allPresent()) {
                 return@withContext paths().also { _state.value = ModelState.Ready(it) }
             }
             _state.value = ModelState.Downloading(fileSet.presentBytes(), fileSet.totalBytes)
             try {
-                fileSet.downloadMissing { done, total -> _state.value = ModelState.Downloading(done, total) }
+                fileSet.downloadMissing(downloadGuard) { done, total ->
+                    _state.value = ModelState.Downloading(done, total)
+                }
                 paths().also { _state.value = ModelState.Ready(it) }
             } catch (e: CancellationException) {
                 _state.value = ModelState.NotDownloaded

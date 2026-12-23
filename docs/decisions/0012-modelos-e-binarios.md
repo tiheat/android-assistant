@@ -24,11 +24,12 @@ pesado, com binários de licença restritiva e builds lentos.
   tamanhos e hashes:
   - **Rede medida (P2-8):** o download automático (restauração do modo sempre ouvindo no
     boot/atualização/sticky/retry) só acontece em rede não medida
-    (`ConnectivityManager.isActiveNetworkMetered` via `NetworkStatus`/`AndroidNetworkStatus`); em
-    4G/5G o serviço adia com notificação de espera e retry (30 s … 10 min). O
-    `SherpaVoiceEngineLoader.ensureModels`
-    recebe `ModelDownloadMode`: `UNMETERED_ONLY` nos caminhos automáticos (não baixa e lança
-    aviso se faltar modelo em rede medida) e `ALLOW_METERED` no uso manual pela UI, que não é
+    (`ConnectivityManager.isActiveNetworkMetered` via `NetworkStatus`/`AndroidNetworkStatus`,
+    fail-closed quando desconhecido/com erro); em 4G/5G o serviço adia com notificação de espera
+    e retry (30 s … 10 min). O `SherpaVoiceEngineLoader.ensureModels` recebe
+    `ModelDownloadMode`: `UNMETERED_ONLY` nos caminhos automáticos (não baixa e lança aviso se
+    faltar modelo em rede medida; a rede é rechecada a cada arquivo/bloco e a troca para 4G no
+    meio aborta apagando o `.part`) e `ALLOW_METERED` no uso manual pela UI, que não é
     bloqueado. Modelos já no disco restauram sem rede. Requer `ACCESS_NETWORK_STATE` no
     manifesto.
   - **openWakeWord v0.5.1** (`hey_jarvis_v0.1` + `melspectrogram.onnx` + `embedding_model.onnx`,

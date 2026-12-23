@@ -23,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -80,7 +81,10 @@ class SherpaVoiceEngineLoaderTest {
     private fun file(path: String) = ModelFile(path, "http://nao.usar/$path", 3, "00")
 
     /** Stores com modelos minúsculos já "baixados" (só existência + tamanho contam). */
-    private fun loader(recognizerFactory: () -> SpeechRecognizer = { recognizer }): SherpaVoiceEngineLoader {
+    private fun loader(
+        networkStatus: NetworkStatus = NetworkStatus.Unmetered,
+        recognizerFactory: () -> SpeechRecognizer = { recognizer },
+    ): SherpaVoiceEngineLoader {
         val dir = tmp.newFolder("models")
         val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
         val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
@@ -95,6 +99,7 @@ class SherpaVoiceEngineLoaderTest {
             wakeFactory = { wake },
             vadFactory = { VoiceActivityDetector(vad) },
             recognizerFactory = { recognizerFactory() },
+            networkStatus = networkStatus,
         )
     }
 
@@ -198,6 +203,70 @@ class SherpaVoiceEngineLoaderTest {
         val (l, requested) = meteredLoader(NetworkStatus.Unmetered)
         l.ensureModels({}, ModelDownloadMode.UNMETERED_ONLY)
         assertTrue(requested.isNotEmpty())
+        assertFalse(l.requiresDownload())
+    }
+
+    @Test
+    fun `rede que vira medida no meio do download aborta e apaga o part`() = runBlocking {
+        val dir = tmp.newFolder("mid-download")
+        val payload = ByteArray(3) { 7 }
+        val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        fun real(path: String) = ModelFile(path, "http://x/$path", 3, sha)
+        val stt = SttModelCatalog(real("w/enc"), real("w/dec"), real("w/tok"), real("v/vad"))
+        val kws = KwsModelCatalog(real("k/enc"), real("k/dec"), real("k/join"), real("k/tok"))
+        var metered = false
+        val network = NetworkStatus { metered }
+        var requests = 0
+        val http = ModelHttpClient {
+            requests++
+            val stream = object : java.io.InputStream() {
+                private var sent = false
+                override fun read(): Int = -1
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (sent) return -1
+                    sent = true
+                    metered = true // Wi-Fi caiu para 4G depois do primeiro bloco
+                    val n = minOf(len, payload.size)
+                    payload.copyInto(b, off, 0, n)
+                    return n
+                }
+            }
+            DownloadBody(stream, payload.size.toLong())
+        }
+        val l = SherpaVoiceEngineLoader(
+            sttModels = ModelStore(dir, http, stt),
+            kwsModels = KwsModelStore(dir, http, kws),
+            keywordsFile = { File(dir, "keywords.txt") },
+            kwsBytes = kws.totalBytes,
+            sttBytes = stt.totalBytes,
+            wakeFactory = { wake },
+            vadFactory = { VoiceActivityDetector(vad) },
+            recognizerFactory = { recognizer },
+            networkStatus = network,
+        )
+        try {
+            l.ensureModels({}, ModelDownloadMode.UNMETERED_ONLY)
+            fail("esperava ModelLoadException ao virar rede medida")
+        } catch (e: ModelLoadException) {
+            assertTrue("mensagem de adiamento: ${e.message}", e.message!!.contains("adiado"))
+        }
+        assertEquals(1, requests)
+        assertTrue(
+            "nenhum .part pode sobrar",
+            dir.walkTopDown().none { it.name.endsWith(".part") },
+        )
+        assertTrue(
+            "nenhum modelo completo pode sobrar",
+            dir.walkTopDown().none { it.isFile },
+        )
+        assertTrue(l.requiresDownload())
+    }
+
+    @Test
+    fun `modelos presentes restauram em rede medida sem baixar`() = runBlocking {
+        val l = loader(networkStatus = NetworkStatus.Metered)
+        assertFalse(l.requiresDownload())
+        l.ensureModels({}, ModelDownloadMode.UNMETERED_ONLY)
         assertFalse(l.requiresDownload())
     }
 

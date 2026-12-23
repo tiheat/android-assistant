@@ -135,14 +135,16 @@ class KwsModelStore(
     fun readyFiles(): KwsModelFiles? = (refresh() as? KwsModelState.Ready)?.files
 
     /** Garante o modelo no disco, baixando o que faltar; lança a falha depois de publicá-la. */
-    suspend fun ensureReady(): KwsModelFiles = mutex.withLock {
+    suspend fun ensureReady(downloadGuard: (() -> Unit)? = null): KwsModelFiles = mutex.withLock {
         withContext(ioDispatcher) {
             if (fileSet.allPresent()) {
                 return@withContext files().also { _state.value = KwsModelState.Ready(it) }
             }
             _state.value = KwsModelState.Downloading(fileSet.presentBytes(), fileSet.totalBytes)
             try {
-                fileSet.downloadMissing { done, total -> _state.value = KwsModelState.Downloading(done, total) }
+                fileSet.downloadMissing(downloadGuard) { done, total ->
+                    _state.value = KwsModelState.Downloading(done, total)
+                }
                 files().also { _state.value = KwsModelState.Ready(it) }
             } catch (e: CancellationException) {
                 _state.value = KwsModelState.NotDownloaded

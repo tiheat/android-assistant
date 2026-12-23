@@ -107,14 +107,16 @@ class OwwModelStore(
         return _state.value
     }
 
-    suspend fun ensureReady(): OwwModelFiles = mutex.withLock {
+    suspend fun ensureReady(downloadGuard: (() -> Unit)? = null): OwwModelFiles = mutex.withLock {
         withContext(ioDispatcher) {
             if (fileSet.allPresent()) {
                 return@withContext files().also { _state.value = OwwModelState.Ready(it) }
             }
             _state.value = OwwModelState.Downloading(fileSet.presentBytes(), fileSet.totalBytes)
             try {
-                fileSet.downloadMissing { done, total -> _state.value = OwwModelState.Downloading(done, total) }
+                fileSet.downloadMissing(downloadGuard) { done, total ->
+                    _state.value = OwwModelState.Downloading(done, total)
+                }
                 files().also { _state.value = OwwModelState.Ready(it) }
             } catch (e: CancellationException) {
                 _state.value = OwwModelState.NotDownloaded

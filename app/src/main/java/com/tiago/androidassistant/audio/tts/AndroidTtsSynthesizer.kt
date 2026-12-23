@@ -11,8 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
@@ -22,6 +21,7 @@ internal interface TtsProgressCallbacks {
     fun onDone(utteranceId: String?)
     fun onError(utteranceId: String?, errorCode: Int)
     fun onStop(utteranceId: String?, interrupted: Boolean)
+    fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int)
 }
 
 /** Fino sobre o `TextToSpeech` nativo; o fake nos testes JVM implementa esta porta. */
@@ -41,18 +41,27 @@ internal fun interface ScheduledTimeout {
     fun cancel()
 }
 
-internal fun interface TimeoutScheduler {
+internal interface TimeoutScheduler {
     fun schedule(delayMs: Long, task: () -> Unit): ScheduledTimeout
+    fun shutdown() {}
 }
 
-private object DefaultTimeoutScheduler : TimeoutScheduler {
-    private val executor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
+/** Executor próprio de cada sintetizador; cancela tarefas removidas para não prender a fila. */
+private class DefaultTimeoutScheduler : TimeoutScheduler {
+    private val executor = ScheduledThreadPoolExecutor(1) { r ->
         Thread(r, "AndroidTtsWatchdog").apply { isDaemon = true }
+    }.apply {
+        removeOnCancelPolicy = true
+        executeExistingDelayedTasksAfterShutdownPolicy = false
     }
 
     override fun schedule(delayMs: Long, task: () -> Unit): ScheduledTimeout {
         val future = executor.schedule(task, delayMs, TimeUnit.MILLISECONDS)
         return ScheduledTimeout { future.cancel(false) }
+    }
+
+    override fun shutdown() {
+        executor.shutdownNow()
     }
 }
 
@@ -83,6 +92,9 @@ private class AndroidTtsEngine(private val tts: TextToSpeech) : TtsEngine {
 
                 override fun onStop(utteranceId: String?, interrupted: Boolean) =
                     callbacks.onStop(utteranceId, interrupted)
+
+                override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) =
+                    callbacks.onRangeStart(utteranceId, start, end, frame)
             },
         )
     }
@@ -105,18 +117,22 @@ private class AndroidTtsEngine(private val tts: TextToSpeech) : TtsEngine {
  * - Inicializa de forma assíncrona (`OnInitListener`); textos falados antes da
  *   inicialização concluir ficam num buffer curto e são enfileirados em seguida.
  * - Tenta `pt-BR` e cai para `pt`; se nenhum estiver disponível, emite
- *   [TtsEvent.Error] e ignora falas sem crashar.
+ *   [TtsEvent.Error]. Em falha de init o motor é desligado e a próxima fala tenta
+ *   inicializar de novo (sem travar para sempre em `initFailed`).
  * - Enfileira com [TextToSpeech.QUEUE_ADD] e usa um `utteranceId` único por
  *   trecho; [isSpeaking] e [TtsEvent.Completed] sinalizam o fim da fila.
- * - Cada trecho tem um watchdog proporcional ao tamanho do texto ([TtsTimeouts]).
- *   Se o serviço TTS morrer/atualizar e o `onDone` não chegar, ou o motor reportar
- *   erro, o motor antigo é desligado (`shutdown`) e um novo `TextToSpeech` é criado:
- *   a fila é encerrada com [TtsEvent.Error] + [TtsEvent.Completed] e o microfone do
- *   controlador é liberado no prazo em vez de esperar os 120 s do teto total.
+ * - Frases longas são divididas em trechos ([TtsTimeoutPolicy.splitForSpeech]);
+ *   cada trecho tem um watchdog proporcional ao tamanho ([TtsTimeoutPolicy]).
+ *   O watchdog é armado só para a cabeça da fila e não é reiniciado ao
+ *   adicionar/remover frases que não são a cabeça; `onRangeStart` renova o prazo
+ *   de um TTS lento que está progredindo. Em erro/timeout (ou `speak` que falha)
+ *   o motor antigo é desligado (`shutdown`) e um novo `TextToSpeech` é criado.
  */
 class AndroidTtsSynthesizer internal constructor(
     private val engineFactory: TtsEngineFactory,
-    private val scheduler: TimeoutScheduler = DefaultTimeoutScheduler,
+    private val scheduler: TimeoutScheduler = DefaultTimeoutScheduler(),
+    private val timeoutPolicy: TtsTimeoutPolicy = TtsTimeouts.Default,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
 ) : SpeechSynthesizer {
 
     constructor(context: Context) : this(
@@ -136,6 +152,8 @@ class AndroidTtsSynthesizer internal constructor(
     private val pending = LinkedHashMap<String, Long>()
     private val pendingBeforeInit = ArrayDeque<String>()
     private var activeTimeout: ScheduledTimeout? = null
+    private var armedHeadId: String? = null
+    private var armedHeadDeadlineMs: Long? = null
     private var tts: TtsEngine? = null
     private var pendingInitStatus: Int? = null
     private var generation = 0L
@@ -153,32 +171,41 @@ class AndroidTtsSynthesizer internal constructor(
     private val _isSpeaking = MutableStateFlow(false)
     override val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
-    private val progressCallbacks = object : TtsProgressCallbacks {
-        override fun onStart(utteranceId: String?) {
-            if (utteranceId == null) return
-            _events.tryEmit(TtsEvent.UtteranceStarted(utteranceId))
-        }
-
-        override fun onDone(utteranceId: String?) {
-            if (utteranceId == null) return
-            finishUtterance(utteranceId)
-        }
-
-        override fun onError(utteranceId: String?, errorCode: Int) {
-            failUtterance(utteranceId, errorCode)
-        }
-
-        override fun onStop(utteranceId: String?, interrupted: Boolean) {
-            if (utteranceId == null) return
-            synchronized(lock) { removePendingLocked(utteranceId) }
-        }
-    }
-
     init {
         startEngine()
     }
 
-    /** Cria um motor novo (primeira vez ou recriação depois de erro/timeout). */
+    /**
+     * Callbacks ligados a uma geração do motor: callbacks atrasados do motor antigo
+     * (inclusive `onError(null)`) são ignorados depois de shutdown/recriação.
+     */
+    private fun callbacksFor(expectedGeneration: Long): TtsProgressCallbacks = object : TtsProgressCallbacks {
+        private fun current(): Boolean = synchronized(lock) { !released && generation == expectedGeneration }
+
+        override fun onStart(utteranceId: String?) {
+            if (utteranceId != null && current()) _events.tryEmit(TtsEvent.UtteranceStarted(utteranceId))
+        }
+
+        override fun onDone(utteranceId: String?) {
+            if (utteranceId != null && current()) finishUtterance(utteranceId)
+        }
+
+        override fun onError(utteranceId: String?, errorCode: Int) {
+            if (current()) failUtterance(utteranceId, errorCode)
+        }
+
+        override fun onStop(utteranceId: String?, interrupted: Boolean) {
+            if (utteranceId != null && current()) {
+                synchronized(lock) { removePendingLocked(utteranceId) }
+            }
+        }
+
+        override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+            if (utteranceId != null && current()) renewHeadTimeout(utteranceId)
+        }
+    }
+
+    /** Cria um motor novo (primeira vez, recriação depois de erro/timeout ou retry de init). */
     private fun startEngine() {
         val gen: Long
         synchronized(lock) {
@@ -193,17 +220,25 @@ class AndroidTtsSynthesizer internal constructor(
         val engine: TtsEngine? = try {
             engineFactory.create(listener)
         } catch (e: Exception) {
+            var dead: TtsEngine? = null
+            var hadBuffered = false
             synchronized(lock) {
                 if (!released && generation == gen) {
                     initFinished = true
                     initFailed = true
+                    hadBuffered = pendingBeforeInit.isNotEmpty()
                     pendingBeforeInit.clear()
                     _isReady.value = false
                     _isSpeaking.value = false
+                    dead = tts
+                    tts = null
+                    generation++
                 }
             }
+            if (dead != null) runCatching { dead.shutdown() }
             _events.tryEmit(TtsEvent.Error("Falha ao criar o motor TTS", cause = e))
-            null
+            if (hadBuffered) _events.tryEmit(TtsEvent.Completed)
+            return
         }
 
         if (engine != null) {
@@ -240,52 +275,53 @@ class AndroidTtsSynthesizer internal constructor(
     }
 
     private fun onInit(gen: Long, status: Int) {
-        val buffered: List<String>
+        val buffered = mutableListOf<String>()
+        var failure: String? = null
+        var dead: TtsEngine? = null
+        var hadBuffered = false
         synchronized(lock) {
             if (released || gen != generation || initFinished) return
             initFinished = true
-            if (status != TextToSpeech.SUCCESS) {
-                initFailed = true
-                languageAvailable = false
-                pendingBeforeInit.clear()
-                _isReady.value = false
-                _isSpeaking.value = false
-                _events.tryEmit(TtsEvent.Error("Falha ao inicializar o TTS (status=$status)"))
-                return
-            }
             val engine = tts
-            if (engine == null) {
-                initFailed = true
-                pendingBeforeInit.clear()
-                _isReady.value = false
-                _isSpeaking.value = false
-                _events.tryEmit(TtsEvent.Error("Motor TTS indisponível"))
-                return
+            when {
+                status != TextToSpeech.SUCCESS -> {
+                    failure = "Falha ao inicializar o TTS (status=$status)"
+                    dead = engine
+                    tts = null
+                }
+                engine == null -> failure = "Motor TTS indisponível"
+                !selectLanguage(engine) -> {
+                    failure = "Idioma pt-BR/pt indisponível no TTS"
+                    dead = engine
+                    tts = null
+                }
+                runCatching { engine.setProgressCallbacks(callbacksFor(gen)) }.isFailure -> {
+                    failure = "Falha ao configurar o TTS"
+                    dead = engine
+                    tts = null
+                }
+                else -> {
+                    languageAvailable = true
+                    _isReady.value = true
+                    buffered.addAll(pendingBeforeInit)
+                    pendingBeforeInit.clear()
+                    _isSpeaking.value = pending.isNotEmpty() || buffered.isNotEmpty()
+                }
             }
-            languageAvailable = selectLanguage(engine)
-            if (!languageAvailable) {
-                pendingBeforeInit.clear()
-                _isReady.value = false
-                _isSpeaking.value = false
-                _events.tryEmit(TtsEvent.Error("Idioma pt-BR/pt indisponível no TTS"))
-                return
-            }
-            val configured = runCatching { engine.setProgressCallbacks(progressCallbacks) }.isSuccess
-            if (!configured) {
+            if (failure != null) {
                 initFailed = true
                 languageAvailable = false
+                hadBuffered = pendingBeforeInit.isNotEmpty()
                 pendingBeforeInit.clear()
                 _isReady.value = false
                 _isSpeaking.value = false
-                _events.tryEmit(TtsEvent.Error("Falha ao configurar o TTS"))
-                return
+                generation++ // callbacks atrasados do motor que falhou não valem mais
+                _events.tryEmit(TtsEvent.Error(failure!!))
+                if (hadBuffered) _events.tryEmit(TtsEvent.Completed)
             }
-            _isReady.value = true
-            buffered = pendingBeforeInit.toList()
-            pendingBeforeInit.clear()
-            _isSpeaking.value = pending.isNotEmpty() || buffered.isNotEmpty()
         }
-        buffered.forEach { speakNow(it) }
+        if (dead != null) runCatching { dead.shutdown() }
+        if (failure == null) buffered.forEach { speakNow(it) }
     }
 
     private fun selectLanguage(engine: TtsEngine): Boolean {
@@ -303,23 +339,35 @@ class AndroidTtsSynthesizer internal constructor(
         // Última defesa: mesmo um chamador direto nunca enfileira markdown/emojis/URLs.
         val speakable = SpeechTextSanitizer.sanitize(text)
         if (speakable.isEmpty()) return
+        val chunks = timeoutPolicy.splitForSpeech(speakable)
+        if (chunks.isEmpty()) return
 
         var bufferFull = false
         var notReady = false
-        var toSpeak: String? = null
+        var retryInit = false
+        var toSpeak: List<String> = emptyList()
         synchronized(lock) {
             if (released) return
-            if (!initFinished) {
-                if (pendingBeforeInit.size >= MAX_PENDING_BEFORE_INIT) {
-                    bufferFull = true
-                } else {
-                    pendingBeforeInit.addLast(speakable)
-                    _isSpeaking.value = true
+            when {
+                initFailed && initFinished -> {
+                    if (pendingBeforeInit.size + chunks.size > MAX_PENDING_BEFORE_INIT) {
+                        bufferFull = true
+                    } else {
+                        chunks.forEach(pendingBeforeInit::addLast)
+                        _isSpeaking.value = true
+                        retryInit = true
+                    }
                 }
-            } else if (initFailed || !languageAvailable) {
-                notReady = true
-            } else {
-                toSpeak = speakable
+                !initFinished -> {
+                    if (pendingBeforeInit.size + chunks.size > MAX_PENDING_BEFORE_INIT) {
+                        bufferFull = true
+                    } else {
+                        chunks.forEach(pendingBeforeInit::addLast)
+                        _isSpeaking.value = true
+                    }
+                }
+                !languageAvailable -> notReady = true
+                else -> toSpeak = chunks
             }
         }
 
@@ -331,7 +379,8 @@ class AndroidTtsSynthesizer internal constructor(
             _events.tryEmit(TtsEvent.Error("TTS indisponível"))
             return
         }
-        if (toSpeak != null) speakNow(toSpeak)
+        if (retryInit) startEngine()
+        toSpeak.forEach { speakNow(it) }
     }
 
     private fun speakNow(text: String) {
@@ -340,7 +389,7 @@ class AndroidTtsSynthesizer internal constructor(
         synchronized(lock) {
             if (released || !initFinished || initFailed || !languageAvailable) return
             engine = tts ?: return
-            pending[utteranceId] = TtsTimeouts.utteranceTimeoutMs(text)
+            pending[utteranceId] = timeoutPolicy.utteranceTimeoutMs(text)
             armHeadTimeoutLocked()
             _isSpeaking.value = true
         }
@@ -358,22 +407,53 @@ class AndroidTtsSynthesizer internal constructor(
         }
     }
 
-    /** Arma o watchdog só para a cabeça da fila (o TTS fala em sequência). */
+    /**
+     * Arma o watchdog só para a cabeça da fila. Se a cabeça continua a mesma (frase nova
+     * adicionada atrás ou remoção de não-cabeça), mantém o prazo original sem reiniciar.
+     */
     private fun armHeadTimeoutLocked() {
+        val headId = pending.keys.firstOrNull()
+        if (headId == null) {
+            cancelArmedTimeoutLocked()
+            return
+        }
+        if (headId == armedHeadId && activeTimeout != null) return
+        cancelArmedTimeoutLocked()
+        val timeoutMs = pending.getValue(headId)
+        val expectedGeneration = generation
+        armedHeadId = headId
+        armedHeadDeadlineMs = clockMs() + timeoutMs
+        activeTimeout = scheduler.schedule(timeoutMs) {
+            onUtteranceTimeout(expectedGeneration, headId)
+        }
+    }
+
+    /** `onRangeStart` do motor: o trecho está progredindo, então renova o prazo da cabeça. */
+    private fun renewHeadTimeout(utteranceId: String) {
+        synchronized(lock) {
+            if (released || armedHeadId != utteranceId || armedHeadDeadlineMs == null) return
+            val timeoutMs = pending[utteranceId] ?: return
+            activeTimeout?.cancel()
+            val expectedGeneration = generation
+            armedHeadDeadlineMs = clockMs() + timeoutMs
+            activeTimeout = scheduler.schedule(timeoutMs) {
+                onUtteranceTimeout(expectedGeneration, utteranceId)
+            }
+        }
+    }
+
+    /** Deve ser chamado com [lock] adquirido. */
+    private fun cancelArmedTimeoutLocked() {
         activeTimeout?.cancel()
         activeTimeout = null
-        if (released || pending.isEmpty()) return
-        val head = pending.entries.first()
-        val expectedGeneration = generation
-        activeTimeout = scheduler.schedule(head.value) {
-            onUtteranceTimeout(expectedGeneration, head.key)
-        }
+        armedHeadId = null
+        armedHeadDeadlineMs = null
     }
 
     private fun onUtteranceTimeout(expectedGeneration: Long, utteranceId: String) {
         val shouldRecover = synchronized(lock) {
             if (released || generation != expectedGeneration) return
-            pending.containsKey(utteranceId)
+            armedHeadId == utteranceId && pending.containsKey(utteranceId)
         }
         if (shouldRecover) {
             recoverEngine(utteranceId, "Tempo esgotado ao falar trecho no TTS")
@@ -411,8 +491,7 @@ class AndroidTtsSynthesizer internal constructor(
         val hadPending: Boolean
         synchronized(lock) {
             if (released) return
-            activeTimeout?.cancel()
-            activeTimeout = null
+            cancelArmedTimeoutLocked()
             hadPending = pending.isNotEmpty()
             pending.clear()
             _isReady.value = false
@@ -451,8 +530,7 @@ class AndroidTtsSynthesizer internal constructor(
     override fun stop() {
         val engine: TtsEngine?
         synchronized(lock) {
-            activeTimeout?.cancel()
-            activeTimeout = null
+            cancelArmedTimeoutLocked()
             pendingBeforeInit.clear()
             pending.clear()
             _isSpeaking.value = false
@@ -470,8 +548,7 @@ class AndroidTtsSynthesizer internal constructor(
         synchronized(lock) {
             if (released) return
             released = true
-            activeTimeout?.cancel()
-            activeTimeout = null
+            cancelArmedTimeoutLocked()
             generation++
             pendingBeforeInit.clear()
             pending.clear()
@@ -492,6 +569,7 @@ class AndroidTtsSynthesizer internal constructor(
             } catch (_: Exception) {
             }
         }
+        scheduler.shutdown()
     }
 
     private companion object {

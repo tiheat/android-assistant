@@ -36,7 +36,7 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Foco de áudio | `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`) da wake word até voltar a escutar: música de outros apps abaixa. Perder o foco (ligação) cancela a interação. Foco **recusado** (ligação em curso): sem bipe, tom nem fala — a resposta fica só na tela, com aviso. |
 | Wake lock | `PARTIAL_WAKE_LOCK` (`AndroidAssistant:listening`) durante a sessão inteira, inclusive em Listening, para a escuta seguir com a tela apagada. Renovado a cada 5 min (o lock tem teto de 10 min) e solto em todos os caminhos (parar, erro, invocação atendida). |
 | Sinais sonoros | Bipe curto depois da wake word; tom grave de erro (`TONE_PROP_NACK`, 350 ms) quando a interação de voz falha (nada ouvido, texto vazio, sem configuração, LLM, resposta vazia, sem voz, teto de tempo) ou a sessão para por falha. Texto digitado sem sessão não toca. |
-| Teto da resposta | `replyTimeoutMs` = 120 s para Thinking + Speaking (LLM travado, TTS sem fim): para a fala e volta a escutar com aviso. Além do teto total, cada trecho do TTS tem teto proporcional ao texto (15–30 s); se o TTS morrer/atualizar sem `onDone`, o watchdog para a fala, desliga e recria o `TextToSpeech` e o microfone reabre bem antes de 120 s. O TTS usa `USAGE_ASSISTANT`/`CONTENT_TYPE_SPEECH`. |
+| Teto da resposta | `replyTimeoutMs` = 120 s para Thinking + Speaking (LLM travado, TTS sem fim): para a fala e volta a escutar com aviso. Além do teto total, cada trecho do TTS tem teto proporcional ao texto (15–60 s, parametrizável; frases longas são divididas em trechos de até 240 caracteres e o `onRangeStart` renova o watchdog de um TTS lento que progride); o timer vale só para a cabeça da fila e não reinicia ao enfileirar/remover frases atrás. Se o TTS morrer/atualizar sem `onDone`, ou der erro, o watchdog para a fala, desliga e recria o `TextToSpeech` e o microfone reabre bem antes de 120 s; falha de inicialização também é tentada de novo na próxima fala. O TTS usa `USAGE_ASSISTANT`/`CONTENT_TYPE_SPEECH`. |
 | Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações (acrescido do prompt base de voz). A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
 | Voz e markdown | O prompt base (`VoiceSystemPrompt`) pede português natural em texto simples, sem markdown, emojis ou links. Na defesa extra, `SpeechTextSanitizer` limpa markdown, emojis, símbolos decorativos e URLs antes do TTS (em `StreamingTts` e `AndroidTtsSynthesizer`), sem alterar o texto exibido nem o histórico. |
 | Captura | Desiste se ninguém falar em 6 s depois da wake word; teto de 25 s por comando (o VAD já corta em 20 s de fala contínua). |
@@ -68,10 +68,13 @@ Ligado, o app ouve "Hey Jarvis" com a tela apagada e o app fechado:
   serviço) não baixa os modelos (~110 MB) sem o usuário ver. Ela consulta
   `ConnectivityManager.isActiveNetworkMetered`; se faltar modelo e a rede estiver medida, adia,
   mostra "Aguardando Wi-Fi para baixar os modelos de voz (~110 MB)…" na notificação e tenta de
-  novo com espera crescente (30 s … 10 min). Quando os modelos já estão no disco, restaura
-  normalmente mesmo em 4G. O uso manual na UI (**Iniciar escuta**/invocação) não é bloqueado e
-  pode baixar na rede atual. O mesmo guarda existe em `SherpaVoiceEngineLoader.ensureModels`
-  (`ModelDownloadMode.UNMETERED_ONLY` nos caminhos automáticos, `ALLOW_METERED` no manual).
+  novo com espera crescente (30 s … 10 min). A rede é rechecada a cada arquivo/bloco do
+  download: se o Wi-Fi cair para 4G no meio, o download automático aborta, apaga o `.part` e
+  adia; estado de rede desconhecido/exceção conta como medida (fail-closed). Quando os modelos
+  já estão no disco, restaura normalmente mesmo em 4G. O uso manual na UI (**Iniciar
+  escuta**/invocação) não é bloqueado e pode baixar na rede atual. O mesmo guarda existe em
+  `SherpaVoiceEngineLoader.ensureModels` (`ModelDownloadMode.UNMETERED_ONLY` nos caminhos
+  automáticos, `ALLOW_METERED` no manual).
 - **Parar** (notificação ou botão "Parar escuta") desliga também o modo, senão ele voltaria
   no boot. "Forçar parada" nos ajustes do Android também desliga até o app ser aberto de novo:
   o sistema não reinicia nada de um app parado à força.

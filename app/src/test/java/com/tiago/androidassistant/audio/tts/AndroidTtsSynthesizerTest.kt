@@ -44,7 +44,8 @@ class AndroidTtsSynthesizerTest {
     private class FakeEngine : TtsEngine {
         var callbacks: TtsProgressCallbacks? = null
         val spoken = mutableListOf<String>()
-        var lastUtteranceId: String? = null
+        val utteranceIds = mutableListOf<String>()
+        val lastUtteranceId: String? get() = utteranceIds.lastOrNull()
         var speakResult = 0
         var shutdowns = 0
 
@@ -56,7 +57,7 @@ class AndroidTtsSynthesizerTest {
 
         override fun speak(text: String, queueMode: Int, utteranceId: String): Int {
             spoken += text
-            lastUtteranceId = utteranceId
+            utteranceIds += utteranceId
             return speakResult
         }
 
@@ -69,12 +70,17 @@ class AndroidTtsSynthesizerTest {
 
     private class FakeFactory : TtsEngineFactory {
         val engines = mutableListOf<FakeEngine>()
+        private val queuedInitStatuses = ArrayDeque<Int>()
         var initStatus = 0 // SUCCESS
+
+        fun enqueueInitStatus(status: Int) {
+            queuedInitStatuses.addLast(status)
+        }
 
         override fun create(onInit: (Int) -> Unit): TtsEngine {
             val engine = FakeEngine()
             engines += engine
-            onInit(initStatus)
+            onInit(queuedInitStatuses.removeFirstOrNull() ?: initStatus)
             return engine
         }
     }
@@ -89,6 +95,79 @@ class AndroidTtsSynthesizerTest {
         assertTrue(typical > short)
         assertTrue(long > typical)
         assertEquals(TtsTimeouts.MAX_UTTERANCE_TIMEOUT_MS, huge)
+    }
+
+    @Test
+    fun `frase longa e dividida em trechos limitados e cada trecho entra na fila`() {
+        val policy = TtsTimeoutPolicy(maxUtteranceChars = 40)
+        val text = "Primeira parte da frase bem comprida para dividir em varios trechos falaveis."
+        val chunks = policy.splitForSpeech(text)
+        assertTrue("deve dividir em mais de um trecho: $chunks", chunks.size > 1)
+        assertTrue(chunks.all { it.length <= policy.maxUtteranceChars })
+        assertEquals(text.replace(" ", ""), chunks.joinToString("").replace(" ", ""))
+
+        val factory = FakeFactory()
+        val scheduler = FakeScheduler()
+        val synth = AndroidTtsSynthesizer(factory, scheduler, policy)
+        try {
+            synth.speak(text)
+            val engine = factory.engines.single()
+            assertEquals(chunks, engine.spoken)
+            // Watchdog só para a cabeça (primeiro trecho); os demais entram na fila.
+            assertEquals(listOf(policy.utteranceTimeoutMs(chunks.first())), scheduler.activeDelays)
+        } finally {
+            synth.release()
+        }
+    }
+
+    @Test
+    fun `adicionar segunda frase nao reinicia o watchdog da cabeca`() {
+        val factory = FakeFactory()
+        val scheduler = FakeScheduler()
+        val synth = AndroidTtsSynthesizer(factory, scheduler)
+        try {
+            synth.speak("Primeira frase.")
+            val firstTimeout = TtsTimeouts.utteranceTimeoutMs("Primeira frase.")
+            assertEquals(listOf(firstTimeout), scheduler.activeDelays)
+
+            scheduler.advance(5_000)
+            synth.speak("Segunda frase bem maior para nao reiniciar o timer da primeira.")
+
+            // Continua só o prazo original da cabeça (não foi cancelado/rearmado).
+            assertEquals(listOf(firstTimeout), scheduler.activeDelays)
+            scheduler.advance(firstTimeout - 5_000 - 1)
+            assertEquals(1, factory.engines.size)
+            scheduler.advance(2) // passou o prazo original da 1ª frase
+            assertEquals(2, factory.engines.size)
+            assertEquals(1, factory.engines[0].shutdowns)
+            assertFalse(synth.isSpeaking.value)
+        } finally {
+            synth.release()
+        }
+    }
+
+    @Test
+    fun `watchdog passa para a segunda frase depois do onDone da primeira`() {
+        val factory = FakeFactory()
+        val scheduler = FakeScheduler()
+        val synth = AndroidTtsSynthesizer(factory, scheduler)
+        try {
+            synth.speak("Primeira.")
+            synth.speak("Segunda.")
+            val engine = factory.engines.single()
+            val firstId = engine.utteranceIds[0]
+            val secondId = engine.utteranceIds[1]
+            engine.callbacks?.onDone(firstId)
+            val secondTimeout = TtsTimeouts.utteranceTimeoutMs("Segunda.")
+            assertEquals(listOf(secondTimeout), scheduler.activeDelays)
+            scheduler.advance(secondTimeout)
+            assertTrue(engine.callbacks != null)
+            assertEquals(2, factory.engines.size) // segunda estourou e recriou o motor
+            assertTrue(synth.isSpeaking.value.not())
+            assertTrue(engine.utteranceIds.contains(secondId))
+        } finally {
+            synth.release()
+        }
     }
 
     @Test
@@ -145,6 +224,107 @@ class AndroidTtsSynthesizerTest {
             val expected = TtsTimeouts.utteranceTimeoutMs(longText)
             assertEquals(expected, scheduler.activeDelays.single())
             assertTrue(expected > TtsTimeouts.utteranceTimeoutMs("Oi"))
+        } finally {
+            synth.release()
+        }
+    }
+
+    @Test
+    fun `onRangeStart renova watchdog e fala lenta completa sem recriar motor`() {
+        val factory = FakeFactory()
+        val scheduler = FakeScheduler()
+        val synth = AndroidTtsSynthesizer(factory, scheduler)
+        try {
+            val text = "Uma frase que o TTS fala devagar."
+            val timeout = TtsTimeouts.utteranceTimeoutMs(text)
+            synth.speak(text)
+            val engine = factory.engines.single()
+
+            scheduler.advance(timeout - 1_000)
+            engine.callbacks?.onRangeStart(engine.lastUtteranceId, 0, 4, 0)
+            scheduler.advance(2_000) // passou do prazo original, mas o watchdog foi renovado
+            assertTrue(synth.isSpeaking.value)
+            assertEquals(1, factory.engines.size)
+
+            scheduler.advance(timeout - 3_000)
+            engine.callbacks?.onRangeStart(engine.lastUtteranceId, 4, 8, 10)
+            scheduler.advance(timeout - 1_000)
+            engine.callbacks?.onDone(engine.lastUtteranceId)
+
+            assertFalse(synth.isSpeaking.value)
+            assertEquals(1, factory.engines.size)
+            assertEquals(0, engine.shutdowns)
+        } finally {
+            synth.release()
+        }
+    }
+
+    @Test
+    fun `falha de init desliga motor e proxima fala tenta de novo`() {
+        val factory = FakeFactory().apply { enqueueInitStatus(-1) } // ERROR
+        val scheduler = FakeScheduler()
+        val synth = AndroidTtsSynthesizer(factory, scheduler)
+        try {
+            assertFalse(synth.isReady.value)
+            assertEquals(1, factory.engines.size)
+            assertEquals(1, factory.engines[0].shutdowns)
+            assertFalse(synth.isSpeaking.value)
+
+            synth.speak("Olá de novo")
+            assertEquals(2, factory.engines.size)
+            assertTrue(synth.isReady.value)
+            assertEquals(listOf("Olá de novo"), factory.engines[1].spoken)
+            assertTrue(synth.isSpeaking.value)
+        } finally {
+            synth.release()
+        }
+    }
+
+    @Test
+    fun `callbacks do motor antigo nao derrubam o motor novo`() {
+        val factory = FakeFactory()
+        val scheduler = FakeScheduler()
+        val synth = AndroidTtsSynthesizer(factory, scheduler)
+        try {
+            synth.speak("Oi")
+            val old = factory.engines.single()
+            scheduler.advance(TtsTimeouts.utteranceTimeoutMs("Oi"))
+            assertEquals(2, factory.engines.size)
+            val newEngine = factory.engines[1]
+
+            old.callbacks?.onError(null, -1)
+            assertTrue(synth.isReady.value)
+            assertEquals(2, factory.engines.size)
+            assertEquals(0, newEngine.shutdowns)
+            synth.speak("Ainda vivo")
+            assertEquals(listOf("Ainda vivo"), newEngine.spoken)
+        } finally {
+            synth.release()
+        }
+    }
+
+    @Test
+    fun `stop e release cancelam watchdog sem recriar motor`() {
+        val factory = FakeFactory()
+        val scheduler = FakeScheduler()
+        val synth = AndroidTtsSynthesizer(factory, scheduler)
+        val timeout = TtsTimeouts.utteranceTimeoutMs("Oi")
+        try {
+            synth.speak("Oi")
+            synth.stop()
+            assertTrue(scheduler.activeDelays.isEmpty())
+            scheduler.advance(timeout + 1)
+            assertEquals(1, factory.engines.size)
+            assertEquals(0, factory.engines[0].shutdowns)
+            assertFalse(synth.isSpeaking.value)
+
+            synth.speak("De novo")
+            assertEquals(listOf(timeout), scheduler.activeDelays)
+            synth.release()
+            assertTrue(scheduler.activeDelays.isEmpty())
+            scheduler.advance(timeout + 1)
+            assertEquals(1, factory.engines.size)
+            assertEquals(1, factory.engines[0].shutdowns)
         } finally {
             synth.release()
         }

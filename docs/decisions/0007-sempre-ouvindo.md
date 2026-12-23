@@ -46,9 +46,11 @@ de bateria. Android 14/15 restringem iniciar FGS de microfone pelo background.
   devolve `WAIT_FOR_UNMETERED_NETWORK`, o serviço mantém a notificação "Aguardando Wi-Fi para
   baixar os modelos de voz (~110 MB)…" e tenta de novo com espera crescente (30 s … 10 min). Com
   os modelos já no disco, restaura normalmente mesmo em 4G. O caminho `UNMETERED_ONLY` também é
-  reforçado em `SherpaVoiceEngineLoader.ensureModels`, que lança `ModelLoadException` com aviso
-  em vez de baixar; o uso manual na UI (Iniciar escuta/invocação) usa `ALLOW_METERED` e não é
-  bloqueado. A permissão `ACCESS_NETWORK_STATE` foi adicionada ao manifesto.
+  reforçado em `SherpaVoiceEngineLoader.ensureModels`, que recheca a rede a cada arquivo/bloco
+  do download: se o Wi-Fi cair para 4G no meio, lança `ModelLoadException` e apaga o `.part`;
+  estado desconhecido/exceção conta como rede medida (fail-closed em `AndroidNetworkStatus`); o
+  uso manual na UI (Iniciar escuta/invocação) usa `ALLOW_METERED` e não é bloqueado. A permissão
+  `ACCESS_NETWORK_STATE` foi adicionada ao manifesto.
 - **Bateria:** a tela avisa se o app está sob otimização e pede isenção
   (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`); em Samsung, passos para tirar de "Apps em
   suspensão"/"suspensão profunda", Bateria "Sem restrições" e "Manter aberto" nos recentes também

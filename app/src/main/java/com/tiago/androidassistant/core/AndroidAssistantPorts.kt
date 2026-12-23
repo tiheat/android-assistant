@@ -165,15 +165,22 @@ class SherpaVoiceEngineLoader(
         WakeEngine.SHERPA_KWS -> kwsModels.refresh() is KwsModelState.Ready
     }
 
-    private suspend fun ensureWakeModels() {
+    private suspend fun ensureWakeModels(downloadGuard: (() -> Unit)?) {
         when (wakeEngine) {
-            WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).ensureReady()
-            WakeEngine.SHERPA_KWS -> kwsModels.ensureReady()
+            WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).ensureReady(downloadGuard)
+            WakeEngine.SHERPA_KWS -> kwsModels.ensureReady(downloadGuard)
         }
     }
 
     override fun requiresDownload(): Boolean =
         !wakeReady() || sttModels.refresh() !is ModelState.Ready
+
+    /** Guard chamado a cada arquivo/bloco: aborta se a rede virar medida no meio do download. */
+    private fun meteredGuard(): () -> Unit = {
+        if (networkStatus.isActiveNetworkMetered()) {
+            throw ModelLoadException(METERED_DOWNLOAD_DEFERRED_MESSAGE)
+        }
+    }
 
     override suspend fun ensureModels(onProgress: (Float?) -> Unit, downloadMode: ModelDownloadMode) {
         // O progresso mede só o que falta: conjuntos já no disco não contam.
@@ -181,13 +188,13 @@ class SherpaVoiceEngineLoader(
         val sttPresent = sttModels.refresh() is ModelState.Ready
         val alreadyPresent = (if (wakePresent) wakeBytes else 0L) +
             (if (sttPresent) sttBytes else 0L)
+        val needsDownload = !wakePresent || !sttPresent
         // P2-8: restauração automática (boot/sticky/retry) não gasta ~108 MB em rede medida.
         // Modelos já presentes seguem sem rede; o uso manual passa ALLOW_METERED.
-        if (downloadMode == ModelDownloadMode.UNMETERED_ONLY &&
-            (!wakePresent || !sttPresent) &&
-            networkStatus.isActiveNetworkMetered()
-        ) {
-            throw ModelLoadException(METERED_DOWNLOAD_DEFERRED_MESSAGE)
+        val downloadGuard = if (downloadMode == ModelDownloadMode.UNMETERED_ONLY && needsDownload) {
+            meteredGuard().also { it() }
+        } else {
+            null
         }
         coroutineScope {
             val progress = launch {
@@ -196,8 +203,8 @@ class SherpaVoiceEngineLoader(
                 }
             }
             try {
-                ensureWakeModels()
-                sttModels.ensureReady()
+                ensureWakeModels(downloadGuard)
+                sttModels.ensureReady(downloadGuard)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
