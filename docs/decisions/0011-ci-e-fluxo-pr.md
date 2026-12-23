@@ -32,7 +32,10 @@ pull_request).
   README: ~3–6 min com cache frio, ~2–4 min com cache.
 - **`design-guardrails.yml`:** mesmos gatilhos; roda `mise run design-check` (guardrail do Design
   System, ver [ADR 0010](0010-design-system-guardrails.md)).
-- **`android-instrumented.yml`:** roda em **`pull_request` para `main`** e **`push` na `main`**
+- **`android-instrumented.yml`:** reorganizado pelo [ADR 0017](0017-testes-e2e-ci.md) (smoke em
+  PR/push, nightly diário em matriz API 26/30/35, ciclo de vida, release e artefatos de falha); o
+  texto a seguir descreve a versão anterior (PR #22), que segue valendo para seed/cache/verificação
+  dos XMLs. Roda em **`pull_request` para `main`** e **`push` na `main`**
   (filtro `paths`: `app/**`, `gradle/**`, workflow/scripts, `mise.toml` e build raiz), **semanalmente**
   (segunda, 06:23 UTC) e manualmente (**`workflow_dispatch`**), com input `test_class` (validado
   por regex) e input `wake_surface` (padrão `true`); concorrência só cancela PR. Sobe emulador

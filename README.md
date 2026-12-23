@@ -342,29 +342,23 @@ Não precisa de secrets. Os workflows ficam em `.github/workflows/`:
   run (cache frio) e ~2–4 min com cache.
 - **`design-guardrails.yml`** — mesmos gatilhos do CI principal: **pull_request** para `main`,
   **push** só na `main` e `workflow_dispatch`; roda `mise run design-check`.
-- **`android-instrumented.yml`** — roda em **pull_request** para `main` e **push** na `main`
-  (com filtro `paths` para `app/**`, `gradle/**`, workflow/scripts, `mise.toml` e build raiz),
-  **semanalmente** (segunda, 06:23 UTC) e manualmente (`workflow_dispatch`); a concorrência só
-  cancela runs de PR. Sobe um emulador API 35 (`google_apis`, `x86_64`, perfil `pixel_6`) com KVM,
-  com cache do AVD (`~/.android/avd`) e dos modelos de voz (~114 MB: Whisper/VAD, openWakeWord e
-  KWS em `app/build/device-models`, baixados por `mise run device-models`). O script
-  `.github/scripts/run-instrumented.sh` (chamado em uma linha pelo runner) instala o APK debug,
-  semeia os modelos em `filesDir/models` via `adb shell run-as` (confere os tamanhos e falha
-  explicitamente se o seed não aplicar), usa
-  `-Pandroid.experimental.testOptions.uninstallIncompatibleApks=true` para o reinstall do
-  connected test preservar os dados e roda `connectedDebugAndroidTest`; o runner
-  `DeviceModelsAndroidJUnitRunner` confere o seed (STT/VAD + openWakeWord + KWS) antes dos testes.
-  O input `wake_surface` (padrão `true`) repassa
-  `-Pandroid.testInstrumentationRunnerArguments.wakeSurface=true`; o input `test_class` (validado
-  por regex) filtra classes. Depois do Gradle, `.github/scripts/check-instrumented-results.py` lê
-  os XMLs e **falha se uma classe inteira tiver sido pulada** (não só em “0 failures”); com
-  `wake_surface` ligado e sem `test_class`, exige as quatro classes críticas
-  (`WakeSurfaceDeviceTest`, `VoiceServiceRebindDeviceTest`, `WakeFollowUpDeviceTest`,
-  `WakeMicPolicyDeviceTest`); com `test_class`, exige a classe escolhida. A única classe manual
-  liberada explicitamente é `AlwaysListeningControlDeviceTest`, que só roda com argumentos
-  próprios. Ainda depende de rede para o que não estiver em cache e é mais demorado. Primeiro
-  run no PR #22 (run 51221949430) verde: seed OK com 11 arquivos, 34 testes executados, 3 pulados
-  permitidos e 0 falhas.
+- **`android-instrumented.yml`** (E2E no emulador; estratégia no
+  [ADR 0017](docs/decisions/0017-testes-e2e-ci.md), cenários em
+  [docs/e2e-roteiro-device.md](docs/e2e-roteiro-device.md)) — em **pull_request** para `main` e
+  **push** na `main` (filtro `paths` para `app/**`, `gradle/**`, workflow/scripts, `mise.toml` e
+  build raiz) roda o **smoke** (`@Smoke`) num emulador API 35 (`google_apis`, `x86_64`, `pixel_6`)
+  com KVM e AVD em cache, o passe de **permissão negada** e o **smoke de release**, na mesma sessão
+  do emulador (`.github/scripts/ci-emulator-session.sh`). **Nightly** (todo dia, 06:23 UTC) e
+  manual (`workflow_dispatch`, `suite=full`): **suíte completa** (tudo menos `@DeviceOnly`) +
+  **ciclo de vida** (`install -r`, `kill -9`, tela apagada, boot simulado) em **matriz API
+  26/30/35** (release no 35; só o AVD do 35 em cache). Modelos de voz (~114 MB) em cache
+  (`mise run device-models`) e semeados em `filesDir/models` via `run-as` (só o que falta);
+  `DeviceModelsAndroidJUnitRunner` confere o seed. `.github/scripts/ci-check-results.sh` falha se
+  uma classe inteira foi pulada, com exceções explícitas por suíte/API (`wakeSurface` só no 35).
+  Artefatos `e2e-smoke-api35`/`e2e-full-api<N>`: relatórios, XMLs, logcat, métricas
+  (`E2E_METRIC`), sondagem do TTS e, por teste que falhou, screenshot/pilha/logcat/dumpsys; o
+  resumo aparece na página do job. Inputs do dispatch: `suite`, `test_class` (validado por
+  regex) e `wake_surface`.
 
 Validação local do YAML e como disparar:
 
@@ -372,9 +366,9 @@ Validação local do YAML e como disparar:
 actionlint .github/workflows/*.yml
 # Depois de publicar o workflow (na main ou abrindo PR de uma branch para main):
 gh workflow run ci.yml
-gh workflow run android-instrumented.yml \
-  -f wake_surface=true \
-  -f test_class=com.tiago.androidassistant.voice.VoiceInteractionManifestDeviceTest
+gh workflow run android-instrumented.yml -f suite=full   # nightly sob demanda (matriz 26/30/35)
+gh workflow run android-instrumented.yml -f suite=smoke \
+  -f test_class=com.tiago.androidassistant.e2e.E2eLlmDeviceTest
 gh run watch
 ```
 
@@ -391,6 +385,11 @@ mise run lint         # Android lint
 mise run check        # testDebugUnitTest + assembleDebug + lintDebug (antes de commitar)
 mise run install      # instala no device (ANDROID_SERIAL=<serial> escolhe o device)
 mise run device-test  # testes instrumentados sem desinstalar o app (mantém os ~110 MB de modelos)
+mise run e2e-smoke    # e2e @Smoke (o mesmo dos PRs) + permissão negada; artefatos em app/build/e2e-artifacts
+mise run e2e-full     # e2e completo do emulador (nightly) + ciclo de vida
+mise run e2e-device   # e2e no Galaxy A32, inclusive áudio real (@DeviceOnly); roteiro em docs/e2e-roteiro-device.md
+mise run e2e-lifecycle  # só install -r / kill -9 / tela apagada / boot simulado (REAL_REBOOT=true reinicia)
+mise run release-smoke  # APK release (chave de debug, só para instalar): libs nativas, abre, escuta, invoca
 mise run device-models  # baixa os modelos de voz (~114 MB, inclui KWS) para os testes instrumentados (cache do CI)
 mise run wake-diag-pull  # puxa files/diag (WAVs de diagnóstico) do app debug
 mise run wake-score      # picos de score do openWakeWord nos WAVs puxados (WAV=… escolhe)
@@ -398,6 +397,9 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
 ```
 
 ## Testes
+
+E2E (instrumentados, emulador/A32): catálogo de cenários com IDs, categorias (`@Smoke`, `@Full`,
+`@DeviceOnly`) e roteiro manual em [docs/e2e-roteiro-device.md](docs/e2e-roteiro-device.md).
 
 - **JVM** (`app/src/test`): `AssistantControllerTest` cobre a máquina de estados com fakes
   (microfone, KWS, VAD, Whisper, LLM, TTS): fluxo feliz, histórico, texto vazio, sem fala,

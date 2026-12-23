@@ -56,6 +56,7 @@ versionado junto do código.
 | [0014](0014-https-rede.md) | Rede: HTTPS obrigatório em release, cleartext só em debug | aprovada (PR #17 mergeado em `0ce39c6`) |
 | [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0) | em andamento — licença própria Apache-2.0 com `LICENSE` (PR #24 mergeado em `e00cfa9`); avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); WAVs de teste agora sintetizados por TTS da OpenAI (pendência do macOS resolvida); tela in-app pendente |
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
+| [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no emulador local; 1º run do CI `verificar`; roteiro no A32 pendente |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -143,6 +144,14 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 
 ### Em andamento
 
+- **Testes e2e e CI em emulador (issue #30)** — [ADR 0017](0017-testes-e2e-ci.md): categorias
+  `@Smoke`/`@Full`/`@DeviceOnly`, `TestHooks` só no debug, servidor LLM fake (SSE) no aparelho,
+  cenários de voz/rede/ciclo de vida/UI/TTS/release com IDs no
+  [catálogo e roteiro](../e2e-roteiro-device.md), smoke em todo PR e nightly em matriz API
+  26/30/35. Mensagem própria para orçamento estourado do LiteLLM (422 `budget_exceeded`) e
+  correção do cancelamento do cliente do LLM travado. Primeiro run do CI `verificar`; roteiro no
+  A32 pendente.
+
 - **TTS via LiteLLM — PR #10 mergeado (`5aa38d7`)** (`feat/tts-litellm`): com HTTPS de release via
   `OpenAiEndpoints.audioSpeech`/`cleartextPolicy` ([ADR 0014](0014-https-rede.md)) e a seção Voz portada para o DS da Lume. A revisão final não
   achou P0/P1; os P2/P3 estão corrigidos, inclusive os redirects que trocam de protocolo, agora
@@ -188,7 +197,13 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   Android 11 ou, no futuro, subir `minSdk`/implementar reconhecedor real? Calibrar a carência de
   30 s com os logs do A32 — [ADR 0016](0016-assistente-android-12-voice-service.md).
 
+- **Reenvio do OkHttp em queda de conexão:** manter o `retryOnConnectionFailure` padrão (pode
+  duplicar um pedido ao LiteLLM) ou desligar no cliente do chat? [ADR 0017](0017-testes-e2e-ci.md).
+
 ### Validações pendentes (não são decisões de produto)
+
+- Roteiro e2e no A32 (D-01/D-02/D-03, reboot real C-05, bateria M-03) —
+  [docs/e2e-roteiro-device.md](../e2e-roteiro-device.md), [ADR 0017](0017-testes-e2e-ci.md).
 
 - Confirmação no A32 da tela bloqueada no wake surface e da qualidade/desempenho do Whisper e do
   openWakeWord no aparelho ([ADR 0004](0004-wake-word.md), [ADR 0005](0005-stt.md),
