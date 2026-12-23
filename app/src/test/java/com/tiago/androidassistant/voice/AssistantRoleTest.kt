@@ -28,4 +28,10 @@ class AssistantRoleTest {
             AssistantRole.pickerSteps(sdkInt = 26, roleAvailable = true),
         )
     }
+
+    @Test
+    fun `assistente digital so a partir do Android 12 (api 31)`() {
+        for (sdk in 26..30) assertEquals("api $sdk", false, AssistantRole.isSupported(sdk))
+        for (sdk in 31..36) assertEquals("api $sdk", true, AssistantRole.isSupported(sdk))
+    }
 }

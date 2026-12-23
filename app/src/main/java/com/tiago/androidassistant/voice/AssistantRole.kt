@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
+import com.tiago.androidassistant.R
 
 /** Um jeito de levar o usuário a escolher o assistente digital, em ordem de preferência. */
 enum class RolePickerStep {
@@ -24,6 +25,16 @@ enum class RolePickerStep {
 object AssistantRole {
 
     /**
+     * O app só se oferece como assistente digital no Android 12+ (`@bool/voice_assistant_supported`,
+     * `values-v31`): até o 11 o `recognitionService` do assistente vira o reconhecedor padrão do
+     * sistema e o stub quebraria o ditado por voz dos outros apps.
+     */
+    fun isSupported(context: Context): Boolean = context.resources.getBoolean(R.bool.voice_assistant_supported)
+
+    /** Mesma regra do recurso, para testes e decisões sem `Context`. */
+    fun isSupported(sdkInt: Int): Boolean = sdkInt >= Build.VERSION_CODES.S
+
+    /**
      * Passos a tentar, do mais direto ao mais genérico. O pedido pelo RoleManager vem
      * primeiro quando o papel existe; se o sistema não mostrar o diálogo (o papel de
      * assistente costuma não ser "requestable") ou o usuário recusar, a tela abre os ajustes.
@@ -38,6 +49,7 @@ object AssistantRole {
 
     /** Este app é o assistente digital (serviço de voz ativo ou papel concedido). */
     fun isDefault(context: Context): Boolean {
+        if (!isSupported(context)) return false
         if (runCatching { VoiceInteractionService.isActiveService(context, component(context)) }.getOrDefault(false)) {
             return true
         }

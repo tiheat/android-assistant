@@ -56,9 +56,14 @@
           Assistente digital (RoleManager.ROLE_ASSISTANT): schema em
           platforms/android-35/data/res/values/attrs.xml (VoiceInteractionService).
           BIND_VOICE_INTERACTION é de assinatura: só o sistema vincula.
+          Só no Android 12+ (@bool/voice_assistant_supported, values-v31): até o 11 o
+          recognitionService do assistente vira o reconhecedor padrão e o stub quebraria o ditado
+          por voz dos outros apps. Wake word, escuta (FGS) e o painel por notificação continuam
+          em todas as versões.
         -->
         <service
             android:name=".voice.AssistantInteractionService"
+            android:enabled="@bool/voice_assistant_supported"
             android:exported="true"
             android:label="@string/voice_service_label"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
@@ -72,15 +77,18 @@
 
         <service
             android:name=".voice.AssistantSessionService"
+            android:enabled="@bool/voice_assistant_supported"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
         <!--
-          Exigido pelo schema (recognitionService); responde erro, não é selecionável como padrão.
+          Exigido pelo schema (recognitionService); responde erro, não é selecionável como padrão
+          (selectableAsDefault=false, 31+). Desligado até o Android 11, junto com o assistente.
           Exportado sem permissão como todo RecognitionService (clientes de SpeechRecognizer).
         -->
         <service
             android:name=".voice.AssistantRecognitionService"
+            android:enabled="@bool/voice_assistant_supported"
             android:exported="true"
             android:label="@string/voice_service_label"
             tools:ignore="ExportedService">

@@ -52,19 +52,59 @@ object WakeSurfacePolicy {
         if (canStartActivity) WakeSurfaceAction.START_ACTIVITY else WakeSurfaceAction.FULL_SCREEN_NOTIFICATION
 }
 
+/** Resultado da política de religamento do serviço de voz (também vai para o log de diagnóstico). */
+enum class VoiceRebindDecision {
+    /** Pedir o religamento (alternar o estado declarado do componente). */
+    REQUEST,
+
+    /** Android sem suporte ao app como assistente digital (< 12): o componente fica desligado. */
+    SKIP_UNSUPPORTED,
+
+    /** Serviço de voz já vinculado: nada a religar. */
+    SKIP_ACTIVE,
+
+    /** O app não é o assistente digital: religar não adianta. */
+    SKIP_NOT_ASSISTANT,
+
+    /** Tela do app ou painel visível: religar derrubaria a sessão aberta. */
+    SKIP_SESSION_VISIBLE,
+
+    /** Processo subiu há pouco: o sistema ainda pode estar vinculando sozinho (boot lento). */
+    SKIP_STARTUP_GRACE,
+
+    /** Já houve um pedido há menos de [VoiceRebindPolicy.MIN_INTERVAL_MS]. */
+    SKIP_RATE_LIMIT,
+}
+
 /**
- * Quando pedir ao sistema para religar o serviço de voz: só sendo o assistente, sem serviço
- * ativo, e no máximo um pedido por [minIntervalMs] (cada pedido derruba e refaz a conexão).
+ * Quando pedir ao sistema para religar o serviço de voz. Só sob evidência: a wake word disparou,
+ * o app é o assistente, o serviço segue sem vínculo depois de [STARTUP_GRACE_MS] do processo no
+ * ar, nenhuma tela do app/painel está visível e no máximo um pedido por [MIN_INTERVAL_MS] (cada
+ * pedido gera `PACKAGE_CHANGED` e derruba/refaz a conexão).
  */
 object VoiceRebindPolicy {
     const val MIN_INTERVAL_MS = 15_000L
 
-    fun shouldRequest(
+    /** Tempo que o sistema tem para vincular o serviço sozinho depois de o processo subir. */
+    const val STARTUP_GRACE_MS = 30_000L
+
+    fun decide(
+        supported: Boolean,
         voiceServiceActive: Boolean,
         assistantRoleHeld: Boolean,
+        sessionVisible: Boolean,
+        processUptimeMs: Long,
         nowMs: Long,
         lastRequestMs: Long?,
+        startupGraceMs: Long = STARTUP_GRACE_MS,
         minIntervalMs: Long = MIN_INTERVAL_MS,
-    ): Boolean = !voiceServiceActive && assistantRoleHeld &&
-        (lastRequestMs == null || nowMs - lastRequestMs >= minIntervalMs)
+    ): VoiceRebindDecision = when {
+        !supported -> VoiceRebindDecision.SKIP_UNSUPPORTED
+        voiceServiceActive -> VoiceRebindDecision.SKIP_ACTIVE
+        !assistantRoleHeld -> VoiceRebindDecision.SKIP_NOT_ASSISTANT
+        sessionVisible -> VoiceRebindDecision.SKIP_SESSION_VISIBLE
+        processUptimeMs < startupGraceMs -> VoiceRebindDecision.SKIP_STARTUP_GRACE
+        lastRequestMs != null && nowMs - lastRequestMs < minIntervalMs -> VoiceRebindDecision.SKIP_RATE_LIMIT
+        else -> VoiceRebindDecision.REQUEST
+    }
 }

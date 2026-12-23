@@ -18,12 +18,12 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.R
+import com.tiago.androidassistant.voice.LegacyAssistantCleanup
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ModelDownloadMode
 import com.tiago.androidassistant.core.isTurnActive
-import com.tiago.androidassistant.voice.VoiceServiceBinding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,9 +71,7 @@ class AssistantService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannel(this)
-        // Escuta restaurada depois de uma parada forçada: o sistema pode não ter religado o
-        // serviço de voz, e sem ele a wake word não abre o painel.
-        VoiceServiceBinding.checkSoon(this)
+        LegacyAssistantCleanup.run(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

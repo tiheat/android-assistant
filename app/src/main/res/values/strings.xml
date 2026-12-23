@@ -52,6 +52,9 @@
     <string name="settings_assistant_role_title">Assistente padrão do Android</string>
     <string name="settings_assistant_role_on">Este app é o assistente digital: o botão ou gesto de assistente do sistema abre o painel e já escuta o pedido, inclusive com a tela bloqueada.</string>
     <string name="settings_assistant_role_off">Este app não é o assistente digital. Escolha “Assistente” em Assistente digital (na Samsung: Aplic. auxílio aparelho) para abri-lo pelo botão ou gesto de assistente.</string>
+    <string name="settings_assistant_role_unsupported">Neste Android (11 ou anterior) o app não pode ser o assistente digital sem quebrar a digitação por voz dos outros apps. “Hey Jarvis” continua funcionando; fora do app, o painel abre pela notificação (ou direto, se “Aparecer sobre outros apps” estiver permitido).</string>
+    <string name="settings_assistant_role_stub_recognizer">Neste Android (11 ou anterior) o app não pode ser o assistente digital. A digitação por voz ainda aponta para este app, que não reconhece fala: escolha outro serviço em Entrada de voz.</string>
+    <string name="settings_assistant_role_voice_input_button">Abrir Entrada de voz</string>
     <string name="settings_assistant_role_button">Escolher assistente digital</string>
     <string name="settings_base_url_label">URL base</string>
     <string name="settings_base_url_hint">https://host (com ou sem /v1); http://host:port só em debug</string>

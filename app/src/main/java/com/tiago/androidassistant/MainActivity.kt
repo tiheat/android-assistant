@@ -7,11 +7,12 @@ import androidx.activity.enableEdgeToEdge
 import com.tiago.androidassistant.ui.AppNavHost
 import com.tiago.androidassistant.ui.theme.AndroidAssistantTheme
 import com.tiago.androidassistant.voice.AppVisibility
-import com.tiago.androidassistant.voice.VoiceServiceBinding
+import com.tiago.androidassistant.voice.LegacyAssistantCleanup
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LegacyAssistantCleanup.run(this)
         enableEdgeToEdge()
         setContent {
             AndroidAssistantTheme {
@@ -24,7 +25,6 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.onStart()
-        VoiceServiceBinding.checkSoon(this)
     }
 
     override fun onStop() {
