@@ -121,8 +121,12 @@ escolher o app quebraria a digitação/ditado por voz dos outros apps. Por isso 
 `AssistantInteractionService`, a `AssistantSessionService` e o `AssistantRecognitionService`
 ficam desligados no manifest por `@bool/voice_assistant_supported` (`values` = false,
 `values-v31` = true); o app nem aparece em *Assistente digital* até o 11 e a seção das
-Configurações só explica isso. Wake word, escuta em primeiro plano, restauração e o painel pela
-notificação continuam em todas as versões (minSdk 26). Ver
+Configurações só explica isso. Estado gravado por versões antigas (`ENABLED` explícito deixado pelo
+religamento) venceria o manifest: `LegacyAssistantCleanup` volta esses componentes a `DEFAULT`
+(`DONT_KILL_APP`) ao abrir o app, ao subir a escuta e no boot/atualização. Se o reconhecedor padrão
+ainda for o stub (o app não pode mudar `voice_recognition_service`), a seção orienta e abre
+*Entrada de voz*. Wake word, escuta em primeiro plano, restauração e o painel pela
+notificação (ou direto, se o usuário tiver dado "Aparecer sobre outros apps", até o Android 14) continuam em todas as versões (minSdk 26). Ver
 [ADR 0016](docs/decisions/0016-assistente-android-12-voice-service.md).
 
 - **Escolher**: Configurações do app → *Assistente padrão do Android* → **Escolher assistente
@@ -160,7 +164,14 @@ notificação continuam em todas as versões (minSdk 26). Ver
   em ~1 s. No máximo um pedido a cada 15 s; não há mais verificação ao abrir o app ou ao subir a
   escuta. Cada decisão vai para o log com a contagem (`adb logcat -s WakeSurface`:
   `religar serviço de voz (wake word): REQUEST #1; acumulado={…}`). Dentro da carência, a wake
-  word espera até 3 s o sistema vincular sozinho e, se não vier, usa a notificação.
+  word espera até 3 s o sistema vincular sozinho e, se não vier, usa o fallback: painel direto
+  com "Aparecer sobre outros apps" (até o Android 14) ou a notificação. Uma falha ao alternar o
+  componente fica no log e não consome o intervalo de 15 s.
+  **Notificações desligadas** (`POST_NOTIFICATIONS` negada ou canal desligado) e sem "Aparecer
+  sobre outros apps": não há superfície visual. O app não pede permissão a partir do segundo
+  plano; a interação segue só por voz (a resposta é falada), o log registra
+  `painel da wake word sem superfície: notificações desligadas` e o painel aparece ao abrir o
+  app. As notificações são pedidas ao tocar **Iniciar escuta**.
   Sem o papel de assistente, com o aparelho em uso, o painel só abre direto se o usuário der
   "Aparecer sobre outros apps" (até o Android 14); senão fica a notificação (tocar abre).
   Teste: `VoiceServiceRebindDeviceTest` (`-e wakeSurface true`, emulador).

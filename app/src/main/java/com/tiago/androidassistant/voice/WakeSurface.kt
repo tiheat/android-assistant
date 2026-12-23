@@ -57,7 +57,8 @@ object AppVisibility {
  *   religamento, e a sessão abre quando o serviço fica pronto.
  * - Sem sessão: com "Aparecer sobre outros apps" concedido (até o Android 14), abre a atividade
  *   direto; senão, notificação com full-screen intent (abre com a tela bloqueada/apagada; com o
- *   aparelho em uso o Android só mostra o heads-up, e o painel abre ao tocar).
+ *   aparelho em uso o Android só mostra o heads-up, e o painel abre ao tocar). Com as
+ *   notificações desligadas não há superfície: só log, a interação segue por voz (ADR 0016).
  */
 class SystemAssistantSurface(context: Context) : AssistantSurface {
     private val appContext = context.applicationContext
@@ -175,8 +176,9 @@ object VoiceServiceBinding {
     var startupGraceMs: Long = VoiceRebindPolicy.STARTUP_GRACE_MS
 
     private val counts = ConcurrentHashMap<VoiceRebindDecision, AtomicInteger>()
+    private val failures = AtomicInteger()
 
-    /** Contagem das decisões nesta vida do processo (diagnóstico). */
+    /** Contagem das decisões nesta vida do processo (diagnóstico); `REQUEST` só conta pedidos aceitos. */
     fun diagnostics(): Map<VoiceRebindDecision, Int> = counts.mapValues { it.value.get() }
 
     fun isAssistant(context: Context): Boolean {
@@ -210,21 +212,35 @@ object VoiceServiceBinding {
             lastRequestMs = lastRequestMs,
             startupGraceMs = startupGraceMs,
         )
-        val count = counts.getOrPut(decision) { AtomicInteger() }.incrementAndGet()
-        Log.i(TAG, "religar serviço de voz ($reason): $decision #$count; acumulado=${diagnostics()}")
-        if (decision != VoiceRebindDecision.REQUEST) return decision
-        lastRequestMs = now
+        if (decision != VoiceRebindDecision.REQUEST) {
+            record(decision, reason)
+            return decision
+        }
         val component = ComponentName(context, AssistantInteractionService::class.java)
         val pm = context.packageManager
-        val next = if (pm.getComponentEnabledSetting(component) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-        } else {
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val toggled = runCatching {
+            val next = if (pm.getComponentEnabledSetting(component) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            }
+            pm.setComponentEnabledSetting(component, next, PackageManager.DONT_KILL_APP)
+            next
         }
-        runCatching { pm.setComponentEnabledSetting(component, next, PackageManager.DONT_KILL_APP) }
-            .onSuccess { Log.i(TAG, "religando o serviço de voz (estado do componente → $next)") }
-            .onFailure { Log.w(TAG, "religar o serviço de voz falhou", it) }
+        // Só um pedido que de fato chegou ao sistema conta para o intervalo mínimo e a contagem.
+        toggled.onSuccess { next ->
+            lastRequestMs = now
+            record(VoiceRebindDecision.REQUEST, "$reason; estado do componente → $next")
+        }.onFailure {
+            failures.incrementAndGet()
+            Log.w(TAG, "religar serviço de voz ($reason) falhou (#${failures.get()}); não consome o intervalo", it)
+        }
         return decision
+    }
+
+    private fun record(decision: VoiceRebindDecision, detail: String) {
+        val count = counts.getOrPut(decision) { AtomicInteger() }.incrementAndGet()
+        Log.i(TAG, "religar serviço de voz ($detail): $decision #$count; acumulado=${diagnostics()}; falhas=${failures.get()}")
     }
 }
 
@@ -282,8 +298,16 @@ object WakePanelNotification {
             .setTimeoutAfter(30_000)
             .apply { if (canFullScreen) setFullScreenIntent(panel, true) }
             .build()
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) {
+            // Sem notificações (POST_NOTIFICATIONS negada ou canal desligado): não há superfície
+            // visual neste caso, e o app não pede permissão a partir do segundo plano. A interação
+            // por voz segue (a resposta é falada); o painel aparece ao abrir o app.
+            Log.w(TAG, "painel da wake word sem superfície: notificações desligadas para o app (POST_NOTIFICATIONS)")
+            return
+        }
         try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            manager.notify(NOTIFICATION_ID, notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Sem permissão para notificar", e)
         }

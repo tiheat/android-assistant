@@ -18,6 +18,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.R
+import com.tiago.androidassistant.voice.LegacyAssistantCleanup
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
@@ -70,6 +71,7 @@ class AssistantService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannel(this)
+        LegacyAssistantCleanup.run(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

@@ -107,6 +107,14 @@ class VoiceServiceRebindDeviceTest {
     @Test
     fun semOPapelCaiNaNotificacaoDoPainel() {
         val pkg = targetContext.packageName
+        // Reinstalar o APK zera POST_NOTIFICATIONS (Android 13+): concede para o fallback aparecer.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            runCatching { instrumentation.uiAutomation.grantRuntimePermission(pkg, android.Manifest.permission.POST_NOTIFICATIONS) }
+        }
+        assumeTrue(
+            "notificações desligadas para o app: o fallback não tem superfície (ver ADR 0016)",
+            androidx.core.app.NotificationManagerCompat.from(targetContext).areNotificationsEnabled(),
+        )
         try {
             shell("cmd role remove-role-holder android.app.role.ASSISTANT $pkg 0")
             val end = SystemClock.elapsedRealtime() + 5_000

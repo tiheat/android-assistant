@@ -51,4 +51,21 @@ class VoiceAssistantEligibilityDeviceTest {
             assertEquals(false, VoiceServiceBinding.isAssistant(targetContext))
         }
     }
+
+    /** Migração de versões antigas: estado ENABLED explícito (religamento antigo) volta ao manifest. */
+    @Test
+    fun ate11LimpaEstadoExplicitoGravadoPorVersaoAntiga() {
+        org.junit.Assume.assumeTrue("só até o Android 11", !expected)
+        val component = ComponentName(targetContext, AssistantInteractionService::class.java)
+        pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        assertEquals(true, enabledNow(AssistantInteractionService::class.java))
+        val reset = LegacyAssistantCleanup.apply(supported = false, states = LegacyAssistantCleanup.packageStates(targetContext))
+        assertEquals(listOf(AssistantInteractionService::class.java.name), reset)
+        assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, pm.getComponentEnabledSetting(component))
+        assertEquals(false, enabledNow(AssistantInteractionService::class.java))
+    }
+
+    private fun enabledNow(cls: Class<*>): Boolean =
+        pm.queryIntentServices(Intent("android.service.voice.VoiceInteractionService"), 0)
+            .any { it.serviceInfo.name == cls.name && it.serviceInfo.packageName == targetContext.packageName }
 }
