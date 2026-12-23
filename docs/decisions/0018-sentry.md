@@ -69,13 +69,16 @@ serviço de monitoramento.
   ligado, o plugin envia o mapping no `assembleRelease` quando houver `SENTRY_AUTH_TOKEN`; sem
   token, não envia e o build não falha.
 - **CI (decisão do usuário):** o build de release fica no job da outra frente
-  (ADR 0019, [PR #34](https://github.com/tiheat/android-assistant/pull/34), `workflow_dispatch`). Este ADR só fixa o contrato:
+  ([ADR 0019](0019-build-de-release.md), [PR #34](https://github.com/tiheat/android-assistant/pull/34), `workflow_dispatch`). Este ADR só fixa o contrato:
   - env `SENTRY_DSN` (obrigatória para monitorar);
   - env `SENTRY_ENVIRONMENT` (opcional, padrão `production`);
   - env `SENTRY_AUTH_TOKEN` (upload do mapping; só em secret do GitHub, nunca no git);
   - org/projeto fixos no Gradle (`tiheat`/`android-assistant`); release derivada de
     `versionName`/`versionCode`.
-  Secrets nunca em `pull_request`; `ci.yml` e o CI instrumentado não recebem DSN.
+  Secrets nunca em `pull_request`; `ci.yml` e o CI instrumentado não recebem DSN. Conferido
+  depois do merge do #34: `mise run release-inspect` dá `sentry_plugin=false` com o minify
+  desligado (o plugin só registra as tarefas de mapping com R8) e `sentry_plugin=true` com
+  `isMinifyEnabled = true` (teste local, não commitado).
 
 ## Alternativas consideradas
 

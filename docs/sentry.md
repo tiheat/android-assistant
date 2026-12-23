@@ -44,7 +44,7 @@ A variável de ambiente `SENTRY_DSN` tem precedência sobre o `local.properties`
 
 ## Contrato com o build de release (CI)
 
-O workflow de release (outra frente, ADR 0019 / PR #34) só precisa passar variáveis de ambiente ao
+O workflow de release ([ADR 0019](decisions/0019-build-de-release.md), `.github/workflows/release.yml`) só precisa passar variáveis de ambiente ao
 Gradle:
 
 | Variável | Obrigatória | Efeito |
