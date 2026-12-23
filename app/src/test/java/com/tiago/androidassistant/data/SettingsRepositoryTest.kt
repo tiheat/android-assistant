@@ -6,7 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,8 +51,8 @@ class SettingsRepositoryTest {
     }
 
     @After
-    fun tearDown() {
-        scope.cancel()
+    fun tearDown() = runBlocking {
+        scope.coroutineContext.job.cancelAndJoin()
     }
 
     @Test
@@ -163,13 +164,27 @@ class SettingsRepositoryTest {
     fun `escuta sempre ligada sobrevive a um novo processo`() = runBlocking {
         val file = File(tempFolder.root, "restart.preferences_pb")
         val first = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val repo1 = SettingsRepository(PreferenceDataStoreFactory.create(scope = first, produceFile = { file }), FakeSecretStore())
-        repo1.setAlwaysListening(true)
-        first.cancel() // "processo" morto
+        try {
+            val repo1 = SettingsRepository(
+                PreferenceDataStoreFactory.create(scope = first, produceFile = { file }),
+                FakeSecretStore(),
+            )
+            repo1.setAlwaysListening(true)
+        } finally {
+            // "Processo" morto: o DataStore só libera o arquivo (FileStorage.activeFiles)
+            // depois que a cancellation do scope termina de verdade.
+            first.coroutineContext.job.cancelAndJoin()
+        }
 
         val second = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val repo2 = SettingsRepository(PreferenceDataStoreFactory.create(scope = second, produceFile = { file }), FakeSecretStore())
-        assertTrue("restaurado do disco", repo2.isAlwaysListening())
-        second.cancel()
+        try {
+            val repo2 = SettingsRepository(
+                PreferenceDataStoreFactory.create(scope = second, produceFile = { file }),
+                FakeSecretStore(),
+            )
+            assertTrue("restaurado do disco", repo2.isAlwaysListening())
+        } finally {
+            second.coroutineContext.job.cancelAndJoin()
+        }
     }
 }
