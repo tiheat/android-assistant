@@ -128,9 +128,10 @@ class ModelFileSet(
 
     /**
      * Recuperação de modelo corrompido com tamanho certo (falha de carga nativa): confere
-     * o SHA-256 de cada arquivo presente uma vez e apaga os que divergirem do catálogo.
-     * Devolve `true` se apagou algum arquivo (para baixar de novo); conjunto íntegro ou
-     * incompleto devolve `false` (o download normal já trata os ausentes).
+     * o SHA-256 de cada arquivo presente uma vez e tenta apagar os que divergirem do catálogo.
+     * Devolve `true` só se algum arquivo foi efetivamente removido; se a exclusão falhar,
+     * o arquivo continua no disco e o retorno é `false`. Conjunto íntegro ou incompleto
+     * também devolve `false` (o download normal já trata os ausentes).
      */
     fun discardCorruptFiles(): Boolean {
         if (!allPresent()) return false
@@ -141,6 +142,7 @@ class ModelFileSet(
                 fileSha256(f).equals(model.sha256, ignoreCase = true)
             }.getOrDefault(false)
             if (!intact) {
+                // Só conta como removido se o arquivo saiu de fato do disco.
                 val deleted = f.delete()
                 File(f.path + ".part").delete()
                 if (deleted || !f.exists()) removed = true
@@ -317,7 +319,7 @@ class ModelStore(
 
     /**
      * Recuperação para falha de carga nativa: confere o SHA-256 do conjunto uma vez e
-     * apaga o que divergir do catálogo. Devolve `true` se algo foi removido.
+     * tenta apagar o que divergir do catálogo. Devolve `true` só se algo foi removido.
      */
     suspend fun discardIfCorrupt(): Boolean = mutex.withLock {
         withContext(ioDispatcher) {

@@ -47,6 +47,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /** [Microphone] sobre o [AudioCapture] (um `AudioRecord` só, fan-out para um ouvinte). */
 class AudioCaptureMicrophone(private val capture: AudioCapture) : Microphone {
@@ -144,11 +145,17 @@ class SherpaVoiceEngineLoader(
 
     private val wakeBytes: Long get() = if (wakeEngine == WakeEngine.OPEN_WAKE_WORD) owwBytes else kwsBytes
 
-    // Serializa "carregar → detectar → reparar → recarregar" por conjunto: VAD e Whisper
-    // usam os mesmos arquivos e podem falhar juntos; quem espera relê o conjunto já reparado.
-    private val sttLoadMutex = Mutex()
-    private val kwsLoadMutex = Mutex()
-    private val owwLoadMutex = Mutex()
+    // Cargas saudáveis correm em paralelo (VAD e Whisper). O mutex e a geração só
+    // coordenam o caminho de reparo quando uma carga nativa falha: quem chega depois
+    // espera a reparação e recarrega em vez de relançar a falha antiga.
+    private class ModelSetGate {
+        val repairMutex = Mutex()
+        val repairGeneration = AtomicLong()
+    }
+
+    private val sttGate = ModelSetGate()
+    private val kwsGate = ModelSetGate()
+    private val owwGate = ModelSetGate()
 
     /** Estado do download dos modelos da wake word escolhida: (baixando?, bytes prontos). */
     private fun wakeProgress(): Flow<Pair<Boolean, Long>> = when (wakeEngine) {
@@ -227,7 +234,7 @@ class SherpaVoiceEngineLoader(
     override suspend fun loadWake(): WakeWordDetector = when (wakeEngine) {
         WakeEngine.OPEN_WAKE_WORD -> {
             val store = checkNotNull(owwModels)
-            withModelRecovery("palavra de ativação (openWakeWord)", owwLoadMutex, { store.discardIfCorrupt() }) {
+            withModelRecovery("palavra de ativação (openWakeWord)", owwGate, { store.discardIfCorrupt() }) {
                 val files = models { store.ensureReady() }
                 val config = owwConfig()
                 log("openWakeWord: limiar ${config.threshold}")
@@ -236,7 +243,7 @@ class SherpaVoiceEngineLoader(
         }
         WakeEngine.SHERPA_KWS -> withModelRecovery(
             "palavra de ativação (KWS)",
-            kwsLoadMutex,
+            kwsGate,
             { kwsModels.discardIfCorrupt() },
         ) {
             val files = models { kwsModels.ensureReady() }
@@ -246,7 +253,7 @@ class SherpaVoiceEngineLoader(
 
     override suspend fun loadVad(): VoiceActivityDetector = withModelRecovery(
         "VAD",
-        sttLoadMutex,
+        sttGate,
         { sttModels.discardIfCorrupt() },
     ) {
         val paths = models { sttModels.ensureReady() }
@@ -255,7 +262,7 @@ class SherpaVoiceEngineLoader(
 
     override suspend fun loadRecognizer(): SpeechRecognizer = withModelRecovery(
         "Whisper",
-        sttLoadMutex,
+        sttGate,
         { sttModels.discardIfCorrupt() },
     ) {
         val paths = models { sttModels.ensureReady() }
@@ -263,23 +270,30 @@ class SherpaVoiceEngineLoader(
     }
 
     /**
-     * Falha de carga nativa: confere o SHA-256 do conjunto uma vez; se algum arquivo
-     * estiver corrompido (mesmo com o tamanho certo), apaga e baixa/carrega de novo uma vez.
-     * O [mutex] por conjunto serializa cargas concorrentes (VAD + Whisper) para que a
-     * segunda chamada espere a reparação e recarregue em vez de relançar a falha antiga.
+     * Fast path sem lock: a carga saudável roda em paralelo (VAD + Whisper). Só em falha
+     * nativa adquire o mutex do conjunto; se outra chamada já reparou (geração mudou),
+     * apenas recarrega; senão confere o SHA-256 uma vez, apaga o corrompido, baixa e recarrega.
      */
     private suspend fun <T> withModelRecovery(
         what: String,
-        mutex: Mutex,
+        gate: ModelSetGate,
         discardIfCorrupt: suspend () -> Boolean,
         load: suspend () -> T,
-    ): T = mutex.withLock {
-        try {
-            return@withLock load()
-        } catch (e: ModelLoadException) {
-            if (!discardIfCorrupt()) throw e
-            log("$what: modelo corrompido; baixando de novo")
+    ): T {
+        val generationBefore = gate.repairGeneration.get()
+        return try {
             load()
+        } catch (e: ModelLoadException) {
+            gate.repairMutex.withLock {
+                if (gate.repairGeneration.get() != generationBefore) {
+                    log("$what: conjunto reparado por outra carga; recarregando")
+                    return@withLock load()
+                }
+                if (!discardIfCorrupt()) throw e
+                gate.repairGeneration.incrementAndGet()
+                log("$what: modelo corrompido; baixando de novo")
+                load()
+            }
         }
     }
 

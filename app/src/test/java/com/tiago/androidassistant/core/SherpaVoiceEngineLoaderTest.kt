@@ -86,6 +86,7 @@ class SherpaVoiceEngineLoaderTest {
     /** Stores com modelos minúsculos já "baixados" (só existência + tamanho contam). */
     private fun loader(
         networkStatus: NetworkStatus = NetworkStatus.Unmetered,
+        vadFactory: (File) -> VoiceActivityDetector = { VoiceActivityDetector(vad) },
         recognizerFactory: () -> SpeechRecognizer = { recognizer },
     ): SherpaVoiceEngineLoader {
         val dir = tmp.newFolder("models")
@@ -100,7 +101,7 @@ class SherpaVoiceEngineLoaderTest {
             kwsBytes = kws.totalBytes,
             sttBytes = stt.totalBytes,
             wakeFactory = { wake },
-            vadFactory = { VoiceActivityDetector(vad) },
+            vadFactory = vadFactory,
             recognizerFactory = { recognizerFactory() },
             networkStatus = networkStatus,
         )
@@ -163,6 +164,36 @@ class SherpaVoiceEngineLoaderTest {
         assertEquals(2, attempts)
         assertEquals(listOf("http://x/w/dec"), requested)
         assertArrayEquals(payload, File(dir, "w/dec").readBytes())
+    }
+
+    @Test
+    fun `cargas saudaveis de VAD e Whisper rodam em paralelo`() = runBlocking {
+        val entered = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val l = loader(
+            recognizerFactory = {
+                entered.countDown()
+                release.await(2, TimeUnit.SECONDS)
+                recognizer
+            },
+            vadFactory = {
+                entered.countDown()
+                release.await(2, TimeUnit.SECONDS)
+                VoiceActivityDetector(vad)
+            },
+        )
+        val vadLoad = async(Dispatchers.Default) { l.loadVad() }
+        val recognizerLoad = async(Dispatchers.Default) { l.loadRecognizer() }
+        try {
+            assertTrue(
+                "VAD e Whisper saudáveis devem carregar em paralelo",
+                entered.await(2, TimeUnit.SECONDS),
+            )
+        } finally {
+            release.countDown()
+        }
+        vadLoad.await().close()
+        assertSame(recognizer, recognizerLoad.await())
     }
 
     @Test
