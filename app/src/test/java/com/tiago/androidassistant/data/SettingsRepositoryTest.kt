@@ -155,6 +155,12 @@ class SettingsRepositoryTest {
         assertEquals(SettingsFieldError.REQUIRED, SettingsValidator.validateBaseUrl("  "))
         assertEquals(SettingsFieldError.INVALID_URL, SettingsValidator.validateBaseUrl("host:4000"))
         assertEquals(SettingsFieldError.INVALID_URL, SettingsValidator.validateBaseUrl("ftp://host"))
+        assertEquals(SettingsFieldError.INVALID_URL, SettingsValidator.validateBaseUrl("https://host?x=1"))
+        assertEquals(SettingsFieldError.INVALID_URL, SettingsValidator.validateBaseUrl("https://host/#frag"))
+        assertEquals(
+            SettingsFieldError.INVALID_URL,
+            SettingsValidator.validateBaseUrl("https://host/v1?x=1", CleartextPolicy.AllowCleartext),
+        )
         assertTrue(SettingsValidator.isCleartext("http://127.0.0.1:4000"))
         assertFalse(SettingsValidator.isCleartext("https://host/v1/"))
         assertNull(SettingsValidator.validateModel("gpt-test"))

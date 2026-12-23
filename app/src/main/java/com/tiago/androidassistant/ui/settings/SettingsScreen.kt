@@ -82,6 +82,9 @@ fun SettingsScreen(
         model = saved.model
         systemPrompt = saved.systemPrompt
         hasStoredKey = saved.hasApiKey
+        // URL http:// salva por build debug/versão anterior: sinaliza já ao abrir em release.
+        baseUrlError = SettingsValidator.validateBaseUrl(saved.baseUrl, cleartextPolicy)
+            .takeUnless { it == SettingsFieldError.REQUIRED }
     }
 
     fun validateFields(): Boolean {

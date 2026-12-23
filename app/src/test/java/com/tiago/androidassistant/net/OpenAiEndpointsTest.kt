@@ -67,6 +67,20 @@ class OpenAiEndpointsTest {
     }
 
     @Test
+    fun `rejeita query e fragment na base url`() {
+        assertNull(OpenAiEndpoints.chatCompletions("https://example.com?x=1"))
+        assertNull(OpenAiEndpoints.chatCompletions("https://example.com/#frag"))
+        assertNull(OpenAiEndpoints.audioSpeech("https://example.com/v1?x=1"))
+        assertNull(OpenAiEndpoints.audioTranscriptions("https://example.com/v1#frag"))
+        assertNull(
+            OpenAiEndpoints.audioSpeech(
+                "http://127.0.0.1:4000?x=1",
+                CleartextPolicy.AllowCleartext,
+            ),
+        )
+    }
+
+    @Test
     fun `politica de cleartext e explicita`() {
         assertFalse(CleartextPolicy.HttpsOnly.allowCleartext)
         assertTrue(CleartextPolicy.AllowCleartext.allowCleartext)

@@ -110,10 +110,16 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   [ADR 0010](0010-design-system-guardrails.md).
 - **TTS via LiteLLM — PR #10 aberto (draft)** (`feat/tts-litellm`, fora da `main`; em revisão): já
   atualiza o [ADR 0006](0006-tts.md) e este índice no branch; falta validação no A32 — `verificar`
-  merge/validação. Detalhes no PR e no ADR (sem duplicar aqui).
-- **STT via LiteLLM — PR #12 aberto** (`feat/stt-litellm`, fora da `main`): deve atualizar o
-  [ADR 0005](0005-stt.md) e este índice no rebase; falta validação no A32 — `verificar`
-  merge/validação. Detalhes no PR e no ADR (sem duplicar aqui).
+  merge/validação. Ao rebasear após #17, deve usar `OpenAiEndpoints.audioSpeech`, injetar
+  `cleartextPolicy` do `AppContainer` no `RemoteSpeechClient` e passar `cleartextPolicy` para
+  `validateBaseUrl` em `VoiceSettings` ([ADR 0014](0014-https-rede.md)). Detalhes no PR e no ADR
+  (sem duplicar aqui).
+- **STT via LiteLLM — PR #12 aberto (draft)** (`feat/stt-litellm`, fora da `main`): deve atualizar
+  o [ADR 0005](0005-stt.md) e este índice no rebase; falta validação no A32 — `verificar`
+  merge/validação. Ao rebasear após #17, deve usar `OpenAiEndpoints.audioTranscriptions`, injetar
+  `cleartextPolicy` do `AppContainer` no `OpenAiTranscriptionClient` e passar `cleartextPolicy`
+  para `validateBaseUrl` em `Settings` ([ADR 0014](0014-https-rede.md)). Detalhes no PR e no ADR
+  (sem duplicar aqui).
 - **Outros PRs abertos que também tocam `docs/decisions/`** (rebase após o #14): **#13**
   ([ADR 0004](0004-wake-word.md): dump de áudio de diagnóstico opt-in), **#15**
   ([ADR 0008](0008-assistente-painel-continuidade.md): sem histórico anterior com aparelho

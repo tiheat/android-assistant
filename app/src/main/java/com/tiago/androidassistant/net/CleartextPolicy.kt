@@ -52,7 +52,8 @@ object OpenAiEndpoints {
 
     /**
      * Normaliza [baseUrl] (com/sem barra final, com/sem sufixo `/v1`) e acrescenta [path]
-     * sob `/v1`. Retorna null para URL inválida ou cleartext fora da política.
+     * sob `/v1` com [HttpUrl.newBuilder]. Retorna null para URL inválida, com query/fragment
+     * ou cleartext fora da política.
      */
     fun resolve(
         baseUrl: String,
@@ -64,8 +65,12 @@ object OpenAiEndpoints {
         val parsed = normalized.toHttpUrlOrNull() ?: return null
         if (parsed.scheme != "http" && parsed.scheme != "https") return null
         if (parsed.host.isBlank()) return null
+        if (parsed.encodedQuery != null || parsed.encodedFragment != null) return null
         if (!policy.allows(parsed)) return null
-        val base = if (normalized.endsWith("/$V1")) normalized else "$normalized/$V1"
-        return "$base/${path.removePrefix("$V1/")}"
+        val builder = parsed.newBuilder()
+        val baseSegments = parsed.pathSegments.filter { it.isNotEmpty() }
+        if (baseSegments.lastOrNull() != V1) builder.addPathSegment(V1)
+        path.split('/').filter { it.isNotEmpty() }.forEach { builder.addPathSegment(it) }
+        return builder.build().toString()
     }
 }

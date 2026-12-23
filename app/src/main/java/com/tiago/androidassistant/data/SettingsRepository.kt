@@ -49,6 +49,7 @@ object SettingsValidator {
         val url = value.toHttpUrlOrNull() ?: return SettingsFieldError.INVALID_URL
         if (url.scheme != "http" && url.scheme != "https") return SettingsFieldError.INVALID_URL
         if (url.host.isBlank()) return SettingsFieldError.INVALID_URL
+        if (url.encodedQuery != null || url.encodedFragment != null) return SettingsFieldError.INVALID_URL
         if (!policy.allows(url)) return SettingsFieldError.CLEARTEXT_NOT_ALLOWED
         return null
     }

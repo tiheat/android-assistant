@@ -34,23 +34,31 @@ uma URL antiga tenha ficado salva.
   (debug). `AppContainer` escolhe pelo `ApplicationInfo.FLAG_DEBUGGABLE`; a lógica é testável na
   JVM sem `BuildConfig`.
 - **Validação e persistência:** `SettingsValidator.validateBaseUrl(raw, policy)` retorna
-  `CLEARTEXT_NOT_ALLOWED` para `http://` fora da política, com mensagem clara em pt-BR na tela
-  (“HTTP sem criptografia não é permitido. Use uma URL https://.”). `SettingsRepository.save`
-  rejeita `http://` em release; em debug aceita e mostra aviso de cleartext só para
-  desenvolvimento. URL `http://` salva por uma build debug/versão anterior não é usada em release:
-  o cliente recusa antes de fazer a requisição.
+  `CLEARTEXT_NOT_ALLOWED` para `http://` fora da política (e `INVALID_URL` para URL com query ou
+  fragment), com mensagem clara em pt-BR na tela (“HTTP sem criptografia não é permitido. Use uma
+  URL https://.”). `SettingsRepository.save` rejeita `http://` em release; em debug aceita e
+  mostra aviso de cleartext só para desenvolvimento. URL `http://` salva por uma build
+  debug/versão anterior é validada já em `LaunchedEffect` ao abrir Configurações em release
+  (erro imediato, não só ao salvar/testar) e não é usada pelo cliente, que recusa antes de fazer a
+  requisição.
 - **Cliente e endpoints:** `OpenAiChatClient` recebe a mesma política (padrão `HttpsOnly`) e
   rejeita HTTP com erro de protocolo antes da rede. `OpenAiEndpoints` centraliza a montagem dos
   endpoints OpenAI-compatible — **LLM** `/v1/chat/completions`, **TTS** `/v1/audio/speech` e
-  **STT** `/v1/audio/transcriptions` — aplicando a política em todos; os testes cobrem os três em
-  release (rejeita `http://`, aceita `https://`) e em debug (aceita `http://`). Na `main` atual só
-  o LLM remoto usa a URL base configurada; as frentes de TTS/STT via LiteLLM (PRs #10/#12, ainda
-  não mergeadas) devem reutilizar `OpenAiEndpoints`/`CleartextPolicy` ao entrarem. Os downloads de
-  modelos (Whisper/VAD, openWakeWord, KWS) já usam URLs `https://` fixas nos catálogos.
-- **Testes:** `SettingsRepositoryTest` (URL http vs https em release/debug e save bloqueado),
-  `OpenAiChatClientTest` (release rejeita antes de qualquer requisição), `OpenAiEndpointsTest`
-  (LLM/TTS/STT) e `ManifestCleartextTest` (manifest principal `false`, overlay debug `true` com
-  `tools:replace`). `mise run check` e `compileDebugAndroidTestKotlin` passam.
+  **STT** `/v1/audio/transcriptions` — com `HttpUrl.newBuilder().addPathSegment` e aplicando a
+  política em todos; URL base com query/fragment é rejeitada para não gerar endpoint errado. Os
+  testes cobrem os três em release (rejeita `http://`, aceita `https://`) e em debug (aceita
+  `http://`). Na `main` atual só o LLM remoto usa a URL base configurada. **Coordenação com
+  #10/#12:** ao rebasear, os PRs de TTS/STT via LiteLLM (fora da `main`) devem usar
+  `OpenAiEndpoints.audioSpeech`/`audioTranscriptions`, injetar `cleartextPolicy` do `AppContainer`
+  nos clientes (`RemoteSpeechClient`/`OpenAiTranscriptionClient`) e passar `cleartextPolicy` para
+  `validateBaseUrl` em `Settings`/`VoiceSettings`. Os downloads de modelos (Whisper/VAD,
+  openWakeWord, KWS) já usam URLs `https://` fixas nos catálogos.
+- **Testes:** `SettingsRepositoryTest` (URL http vs https em release/debug, query/fragment e save
+  bloqueado), `OpenAiChatClientTest` (release rejeita antes de qualquer requisição),
+  `OpenAiEndpointsTest` (LLM/TTS/STT e query/fragment) e `ManifestCleartextTest` (manifest
+  principal `false`, overlay debug `true` com `tools:replace`; manifest mesclado conferido:
+  release `false`/debug `true`). `mise run check`, `compileDebugAndroidTestKotlin` e os manifests
+  de release passam.
 
 ## Alternativas e consequências
 

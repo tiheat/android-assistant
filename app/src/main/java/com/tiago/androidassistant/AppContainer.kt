@@ -76,7 +76,7 @@ class AppContainer(context: Context) {
     /** openWakeWord "Hey Jarvis" (motor padrão; modelo CC BY-NC-SA 4.0 baixado em runtime). */
     val owwModelStore: OwwModelStore by lazy { OwwModelStore.create(appContext) }
 
-    val diagDir: File get() = File(appContext.filesDir, "diag")
+    private val diagDir: File get() = File(appContext.filesDir, "diag")
 
     /** Calibração no aparelho (`files/diag/wake.conf`), só em build debuggable. */
     private fun wakeDiagConfig(): WakeDiagConfig {

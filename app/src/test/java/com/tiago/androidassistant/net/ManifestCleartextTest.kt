@@ -1,8 +1,6 @@
 package com.tiago.androidassistant.net
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -37,7 +35,6 @@ class ManifestCleartextTest {
     fun `manifest principal bloqueia cleartext em release`() {
         val attrs = applicationAttributes("app/src/main/AndroidManifest.xml")
         assertEquals("false", attrs["usesCleartextTraffic"])
-        assertFalse(attrs["usesCleartextTraffic"] == "true")
     }
 
     @Test
@@ -45,7 +42,6 @@ class ManifestCleartextTest {
         val attrs = applicationAttributes("app/src/debug/AndroidManifest.xml")
         assertEquals("true", attrs["usesCleartextTraffic"])
         val replace = attrs["replace"].orEmpty()
-        assertNotNull(replace)
         assertTrue(
             "debug deve declarar tools:replace de usesCleartextTraffic",
             replace.contains("android:usesCleartextTraffic"),
