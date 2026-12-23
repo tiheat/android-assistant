@@ -1,6 +1,6 @@
 # ADR 0003 — LLM via LiteLLM (OpenAI-compatible, SSE)
 
-- **Status:** aprovada (`verificar` validação de ponta a ponta com LiteLLM real no A32)
+- **Status:** aprovada — validação de ponta a ponta com LiteLLM real no A32 (`verificar`)
 - **Registrado em:** 22/12/2026
 - **Evidências:** [OpenAiChatClient.kt](../../app/src/main/java/com/tiago/androidassistant/llm/OpenAiChatClient.kt),
   [LlmModels.kt](../../app/src/main/java/com/tiago/androidassistant/llm/LlmModels.kt),

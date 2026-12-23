@@ -18,19 +18,22 @@ decisões fiquem documentados.
 
 - **Serena versionado:** `.serena/project.yml` configura o projeto `android-assistant` com LSP
   `kotlin`, encoding UTF-8, workspace `.` e sem caminhos absolutos locais/segredos/dados pessoais
-  (PR #6). `.serena/.gitignore` ignora `/cache` e `/project.local.yml`; `memories/` é local/por
-  máquina e não é versionado. O LSP Kotlin permite que agentes naveguem por símbolos em vez de
-  varrer arquivos inteiros.
+  (PR #6). `.serena/.gitignore` ignora `/cache`, `/project.local.yml` e `/memories`; `memories/` é
+  local/por máquina e não é versionado. O LSP Kotlin permite que agentes naveguem por símbolos em
+  vez de varrer arquivos inteiros.
 - **Instruções do projeto no `AGENTS.md`:** regras obrigatórias do Design System, prints de
-  previews em PRs e fluxo de documentação de design (`docs/design/README.md`).
+  previews em PRs e a seção "Documentação e registro de decisões" (design em
+  `docs/design/README.md`; decisões/status em `docs/decisions/`, com STT LiteLLM no ADR 0005 e TTS
+  LiteLLM no ADR 0006), reforçada pelo item de checklist no `.github/pull_request_template.md`.
 - **Registro de decisões em `docs/decisions/`:** este registro foi criado como fonte única de
   ADRs + estado atual (validado no A32, em andamento, pendências/`verificar`). A escolha por
   `docs/decisions/` em vez de `docs/adr/` está explicada no [índice](README.md#por-que-docsdecisions-e-não-docsadr).
 - **Regra de manutenção:** decisões, planos e mudanças de estado novos devem ser registrados ou
   atualizados em `docs/decisions/` **no mesmo PR que os implementa**, com links para código, docs,
   testes e PRs; o índice/estado atual (`docs/decisions/README.md`) deve ser atualizado junto,
-  mantendo o registro vivo. A regra está resumida no `AGENTS.md` e o README aponta para o
-  registro.
+  mantendo o registro vivo. A regra está resumida no `AGENTS.md`, o
+  `.github/pull_request_template.md` tem o item de checklist e o README aponta para o registro.
+  O índice resume/links os ADRs (fonte dos detalhes) para evitar duplicação.
 - **Fora do escopo deste registro:** não substitui o `README` (visão de uso/arquitetura) nem o
   `docs/design/README.md` (convenções de design) — aponta para eles e evita duplicar detalhes.
 

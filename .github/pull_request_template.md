@@ -23,6 +23,16 @@
 - [ ] Não aumentei a baseline em `config/design-system-baseline.txt` (se migrei uma tela, reduzi/removi a entrada)
 - [ ] Documentei decisões de design em `docs/design/` quando aplicável
 
+## Registro de decisões (docs/decisions)
+
+<!-- Obrigatório quando o PR muda decisão, plano ou estado (produto, design, arquitetura, validação, pendência).
+     Atualize o ADR correspondente e o índice/estado atual em docs/decisions/README.md no mesmo PR.
+     STT via LiteLLM atualiza o ADR 0005; TTS via LiteLLM, o ADR 0006. Use os status
+     aprovada/validada/em andamento/pendente e marque verificar no que ainda não tem evidência. -->
+
+- [ ] Atualizei o ADR correspondente e o índice/estado atual em `docs/decisions/` (status e links)
+- [ ] Não se aplica (o PR não muda decisão, plano ou estado)
+
 ## Checks
 
 - [ ] `mise run check` (testes JVM + guardrail do Design System + `assembleDebug` + `lintDebug`)

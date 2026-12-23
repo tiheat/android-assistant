@@ -15,14 +15,13 @@
 - Use o template `.github/pull_request_template.md`. Adicione/atualize `@Preview` composables da tela usando os tokens do Design System (e dados de exemplo), renderize no Android Studio e anexe as imagens na seção de prints do PR. Inclua tema claro/escuro ou estados relevantes quando a mudança afetar esses casos.
 - Se a mudança não altera telas, marque na checklist que prints não se aplicam.
 
-## Documentação de design
+## Documentação e registro de decisões
 
-- O fluxo e as convenções de design ficam em `docs/design/README.md`. Toda decisão de design (novos tokens/componentes, mudanças de layout, estados de tela) deve ser documentada lá ou em um documento referenciado por ele e linkada no PR.
-
-## Registro de decisões
-
-- Decisões, planos e mudanças de estado relevantes (produto, design, arquitetura, validação no device, pendências) devem ser registrados ou atualizados em `docs/decisions/` **no mesmo PR que os implementa**, com links para código, docs, testes e PRs.
-- Atualize o índice/estado atual em `docs/decisions/README.md` junto com o ADR correspondente, mantendo o registro vivo (status `aprovada`, `validada`, `em andamento` ou `pendente`; use `verificar` para o que ainda não tem evidência no repo/PR).
+- **Design:** o fluxo, as convenções e as especificações visuais ficam em `docs/design/README.md`; toda mudança de design (novos tokens/componentes, layout, estados de tela) é documentada lá ou em documento referenciado por ele e linkada no PR.
+- **Decisões:** decisões, planos e mudanças de estado relevantes (produto, design, arquitetura, validação no device, pendências) são registrados ou atualizados em `docs/decisions/` **no mesmo PR que os implementam**, com links para código, docs, testes e PRs. A decisão/status de design fica no ADR apontando para o documento de design, sem duplicar a especificação.
+- Atualize o ADR correspondente (próximo número ou existente) e o índice/estado atual em `docs/decisions/README.md`, mantendo o registro vivo. Use os status `aprovada`, `validada`, `em andamento` ou `pendente`; marque com `verificar` o que ainda não tem evidência no repo/PR (não use `verificar` como status).
+- **Frentes de voz/LLM:** PRs que implementam STT via LiteLLM atualizam o [ADR 0005](docs/decisions/0005-stt.md); PRs de TTS via LiteLLM atualizam o [ADR 0006](docs/decisions/0006-tts.md); ambos atualizam o índice no mesmo PR.
+- O `.github/pull_request_template.md` tem o item de checklist deste registro.
 
 ## Comandos
 
