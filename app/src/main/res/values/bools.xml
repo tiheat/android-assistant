@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Liga os componentes de assistente digital (VoiceInteractionService, sessão e o stub de
+      RecognitionService) no manifest. Até o Android 11 o sistema usa o recognitionService do
+      assistente escolhido como reconhecedor de voz padrão: o stub (que só responde erro)
+      quebraria a digitação/ditado por voz dos outros apps. Por isso só no Android 12+
+      (values-v31). Ver docs/decisions/0014-assistente-so-android-12.md.
+    -->
+    <bool name="voice_assistant_supported">false</bool>
+</resources>

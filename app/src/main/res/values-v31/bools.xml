@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: recognitionService não vira o reconhecedor padrão; o app pode ser o assistente digital. -->
+    <bool name="voice_assistant_supported">true</bool>
+</resources>

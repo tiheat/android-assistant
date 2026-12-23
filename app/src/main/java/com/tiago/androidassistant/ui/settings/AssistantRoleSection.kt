@@ -31,11 +31,13 @@ import com.tiago.androidassistant.voice.RolePickerStep
 /**
  * Mostra se o app é o assistente digital do Android e leva à escolha: primeiro o pedido
  * do RoleManager (se o sistema aceitar), senão os ajustes "Aplic. auxílio aparelho" /
- * "Apps padrão". O estado é relido ao voltar para a tela.
+ * "Apps padrão". O estado é relido ao voltar para a tela. Até o Android 11 o app não se
+ * oferece como assistente (ver [AssistantRole.isSupported]) e a seção só explica isso.
  */
 @Composable
 fun AssistantRoleSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val supported = remember { AssistantRole.isSupported(context) }
     var isDefault by remember { mutableStateOf(AssistantRole.isDefault(context)) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -87,11 +89,17 @@ fun AssistantRoleSection(modifier: Modifier = Modifier) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.settings_assistant_role_title), style = MaterialTheme.typography.titleSmall)
             Text(
-                stringResource(if (isDefault) R.string.settings_assistant_role_on else R.string.settings_assistant_role_off),
+                stringResource(
+                    when {
+                        !supported -> R.string.settings_assistant_role_unsupported
+                        isDefault -> R.string.settings_assistant_role_on
+                        else -> R.string.settings_assistant_role_off
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = ::choose) { Text(stringResource(R.string.settings_assistant_role_button)) }
+            if (supported) OutlinedButton(onClick = ::choose) { Text(stringResource(R.string.settings_assistant_role_button)) }
         }
     }
 }

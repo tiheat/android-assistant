@@ -12,6 +12,8 @@ import com.tiago.androidassistant.audio.targetContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.xmlpull.v1.XmlPullParser
@@ -20,6 +22,8 @@ import org.xmlpull.v1.XmlPullParser
  * O que o sistema lê para listar o app em "Assistente digital": o serviço com a ação e a
  * permissão certas, e o `voice-interaction-service` com as classes que existem no APK.
  * Também registra se o app é o assistente padrão agora (não falha: depende do aparelho).
+ * Só no Android 12+: até o 11 os componentes ficam desligados (ver
+ * [VoiceAssistantEligibilityDeviceTest]).
  */
 @RunWith(AndroidJUnit4::class)
 class VoiceInteractionManifestDeviceTest {
@@ -27,6 +31,11 @@ class VoiceInteractionManifestDeviceTest {
     private val pm get() = targetContext.packageManager
     private val pkg get() = targetContext.packageName
     private val ns = "http://schemas.android.com/apk/res/android"
+
+    @Before
+    fun onlyWhenSupported() {
+        assumeTrue("assistente digital só no Android 12+", AssistantRole.isSupported(targetContext))
+    }
 
     @Test
     fun servicoDeVozDeclaradoComMetadataValido() {
