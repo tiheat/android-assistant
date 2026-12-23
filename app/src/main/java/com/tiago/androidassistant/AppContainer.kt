@@ -11,6 +11,8 @@ import com.tiago.androidassistant.audio.tts.PcmPlayer
 import com.tiago.androidassistant.audio.tts.RemoteSpeechClient
 import com.tiago.androidassistant.audio.tts.RemoteTtsConfig
 import com.tiago.androidassistant.audio.tts.RemoteTtsSynthesizer
+import com.tiago.androidassistant.audio.tts.remoteTtsLogMessage
+import com.tiago.androidassistant.data.awaitFirstSettings
 import com.tiago.androidassistant.audio.tts.SpeechSynthesizer
 import com.tiago.androidassistant.audio.wake.KwsModelStore
 import com.tiago.androidassistant.audio.wake.OwwConfig
@@ -111,24 +113,31 @@ class AppContainer(context: Context) {
     /** Escopo do app para estados derivados das configurações (vive com o processo). */
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Últimas configurações em memória: o TTS decide o motor sem suspender a cada frase. */
-    private val currentSettings: StateFlow<AppSettings> by lazy {
+    /**
+     * Últimas configurações em memória (`null` até a primeira leitura do DataStore). O TTS lê
+     * daqui a cada trecho; antes da primeira leitura ele espera o valor real em vez de usar o
+     * padrão (motor Android), para a primeira frase logo após abrir o app respeitar o LiteLLM.
+     */
+    private val currentSettings: StateFlow<AppSettings?> by lazy {
         settingsRepository.settings
             .catch { e -> Log.w(TAG, "Falha ao ler configurações", e) }
-            .stateIn(appScope, SharingStarted.Eagerly, AppSettings())
+            .stateIn(appScope, SharingStarted.Eagerly, null)
     }
+
+    /** Configuração atual da voz remota; espera a primeira leitura (até [SETTINGS_WAIT_MS]). */
+    private suspend fun currentRemoteTtsConfig(): RemoteTtsConfig? =
+        awaitFirstSettings(currentSettings, SETTINGS_WAIT_MS)?.remoteTtsConfig(cleartextPolicy)
 
     val remoteSpeechClient: RemoteSpeechClient by lazy { OpenAiSpeechClient(cleartextPolicy = cleartextPolicy) }
 
     private val remoteTts: RemoteTtsSynthesizer by lazy {
-        val settings = currentSettings
         RemoteTtsSynthesizer(
             fallback = AndroidTtsSynthesizer(appContext),
             client = remoteSpeechClient,
             player = AndroidPcmPlayer(),
-            config = { settings.value.remoteTtsConfig(cleartextPolicy) },
+            config = ::currentRemoteTtsConfig,
             scope = appScope,
-            log = { message, error -> Log.w(TAG, message, error) },
+            log = { message, error -> Log.w(TAG, remoteTtsLogMessage(message, error, includeBody = debuggable), error) },
         )
     }
 
@@ -198,6 +207,9 @@ class AppContainer(context: Context) {
     }
 
     companion object {
+        /** Teto da espera pela primeira leitura das configurações antes de falar (cai para o Android). */
+        private const val SETTINGS_WAIT_MS = 2_000L
+
         private const val TAG = "Assistant"
 
         @Volatile

@@ -33,8 +33,11 @@ data class RemoteTtsConfig(
 
 /** Falhas do TTS remoto; qualquer uma leva ao fallback on-device. */
 sealed class RemoteTtsException(message: String, cause: Throwable? = null) : Exception(message, cause) {
-    class Http(val code: Int, body: String) :
-        RemoteTtsException("TTS remoto respondeu HTTP $code${if (body.isBlank()) "" else ": $body"}")
+    /**
+     * Resposta HTTP não-2xx. [body] é um trecho limitado do corpo, guardado só para diagnóstico
+     * em build debug; nunca vai para [message] (logada no fallback) nem para a tela.
+     */
+    class Http(val code: Int, val body: String = "") : RemoteTtsException("TTS remoto respondeu HTTP $code")
 
     class Network(cause: Throwable) : RemoteTtsException("Sem conexão com o TTS remoto", cause)
 
@@ -163,8 +166,13 @@ class OpenAiSpeechClient(
          * Conexão rápida (sem rede cai logo para o aparelho). O `callTimeout` do cliente é o
          * máximo; cada chamada usa [callTimeoutFor]. O `readTimeout` cobre o silêncio até o
          * primeiro byte, que no proxy sem streaming é a geração inteira.
+         *
+         * Redirects que trocam de protocolo (https→http ou http→https) não são seguidos: no
+         * mesmo host o OkHttp reenviaria o `Authorization`, e um https→http mandaria a chave em
+         * claro. O 3xx vira [RemoteTtsException.Http] e a frase cai para o TTS do aparelho.
          */
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .followSslRedirects(false)
             .connectTimeout(5, TimeUnit.SECONDS)
             .writeTimeout(5, TimeUnit.SECONDS)
             .readTimeout(MAX_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)

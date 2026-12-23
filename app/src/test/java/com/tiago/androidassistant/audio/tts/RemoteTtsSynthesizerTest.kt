@@ -354,4 +354,47 @@ class RemoteTtsSynthesizerTest {
         assertTrue("Dois." in r.client.cancelled)
         assertFalse(r.tts.isSpeaking.value)
     }
+
+    @Test
+    fun `first sentence waits for the stored config instead of assuming the device voice`() = runTest {
+        val fallback = FakeFallback()
+        val client = FakeClient()
+        val player = FakePlayer()
+        val gate = CompletableDeferred<RemoteTtsConfig?>()
+        val tts = RemoteTtsSynthesizer(
+            fallback = fallback,
+            client = client,
+            player = player,
+            config = { gate.await() },
+            scope = backgroundScope,
+            clock = { testScheduler.currentTime },
+        )
+        tts.speak("Primeira.")
+        tts.speak("Segunda.")
+        runCurrent()
+        assertTrue(tts.isSpeaking.value)
+        assertTrue("ainda sem config: nada vai para o aparelho", fallback.spoken.isEmpty())
+        assertTrue(client.requests.isEmpty())
+
+        gate.complete(remoteConfig)
+        runCurrent()
+        assertEquals(listOf("Primeira.", "Segunda."), client.requests)
+        assertTrue(fallback.spoken.isEmpty())
+    }
+
+    @Test
+    fun `config read failure falls back to the device voice`() = runTest {
+        val fallback = FakeFallback()
+        val tts = RemoteTtsSynthesizer(
+            fallback = fallback,
+            client = FakeClient(),
+            player = FakePlayer(),
+            config = { error("DataStore quebrado") },
+            scope = backgroundScope,
+            clock = { testScheduler.currentTime },
+        )
+        tts.speak("Oi.")
+        runCurrent()
+        assertEquals(listOf("Oi."), fallback.spoken)
+    }
 }

@@ -31,3 +31,12 @@ fun remoteTtsUserMessage(error: Throwable): RemoteTtsUserMessage = when (error) 
         ?: RemoteTtsUserMessage(R.string.tts_error_protocol_generic)
     else -> RemoteTtsUserMessage(R.string.tts_error_playback)
 }
+
+/**
+ * Linha de log de uma falha do TTS remoto: só `HTTP <status>` (na mensagem da exceção); o trecho
+ * do corpo da resposta entra apenas quando [includeBody] (build debug).
+ */
+fun remoteTtsLogMessage(message: String, error: Throwable?, includeBody: Boolean): String {
+    val body = (error as? RemoteTtsException.Http)?.body?.takeIf { includeBody && it.isNotBlank() }
+    return if (body == null) message else "$message (corpo: $body)"
+}

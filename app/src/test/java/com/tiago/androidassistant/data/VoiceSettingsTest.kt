@@ -7,6 +7,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.async
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -97,5 +102,20 @@ class VoiceSettingsTest {
         assertEquals(TtsEngine.ANDROID, TtsEngine.fromKey("???"))
         assertEquals(TtsEngine.ANDROID, TtsEngine.fromKey(null))
         assertEquals(TtsEngine.LITELLM, TtsEngine.fromKey("LITELLM"))
+    }
+
+    @Test
+    fun `awaitFirstSettings returns the current value, waits for the first read and times out`() = runTest {
+        val loaded = litellm
+        assertEquals(loaded, awaitFirstSettings(MutableStateFlow(loaded), 1_000))
+
+        val flow = MutableStateFlow<AppSettings?>(null)
+        val waiting = async { awaitFirstSettings(flow, 2_000) }
+        advanceTimeBy(500)
+        assertFalse(waiting.isCompleted)
+        flow.value = loaded
+        assertEquals(loaded, waiting.await())
+
+        assertNull(awaitFirstSettings(MutableStateFlow(null), 2_000))
     }
 }

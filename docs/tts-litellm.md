@@ -4,7 +4,7 @@ O app fala as respostas com o TTS do Android (padrão) ou com o `/v1/audio/speec
 
 ## Como funciona
 
-`StreamingTts` continua quebrando a resposta em frases (`SentenceChunker`), sanitizando (`SpeechTextSanitizer`) e dividindo frases longas em trechos de até 240 caracteres (`TtsTimeouts.splitForSpeech`). O sintetizador passou a ser o `RemoteTtsSynthesizer`, que:
+`StreamingTts` continua quebrando a resposta em frases (`SentenceChunker`), sanitizando (`SpeechTextSanitizer`) e dividindo frases longas em trechos de até 240 caracteres (`TtsTimeoutPolicy.splitForSpeech`, padrão `TtsTimeouts.Default`). O sintetizador passou a ser o `RemoteTtsSynthesizer`, que:
 
 - pede cada frase ao LiteLLM assim que ela fecha (`response_format: pcm`, PCM 16-bit mono 24 kHz, sem decodificador no aparelho) e toca no `AudioTrack` (`USAGE_ASSISTANT`);
 - baixa as próximas frases enquanto a atual toca (até 2 pedidos ao mesmo tempo) e toca sempre na ordem;
@@ -25,6 +25,16 @@ O fallback é por frase. Se uma frase falha no meio de uma resposta, ela e as se
 - **Orçamento do `StreamingTts`:** a espera total continua limitada pela soma dos prazos dos trechos (P2-6: 12 s + 50 ms/caractere, entre 15 e 60 s por trecho) e pelos 120 s do controlador.
   - Num servidor muito lento, perto do timeout, um trecho longo que cai para o aparelho pode estourar esse orçamento.
   - Nesse caso o app mostra "Sem voz: Tempo esgotado na fala" e volta a escutar. Isso não é medido no A32 (`verificar`).
+
+### Configuração na primeira frase
+
+O motor e a voz são lidos a cada trecho, já dentro da fila, com a ordem mantida. Logo após abrir o app, antes da primeira leitura do DataStore, o `AppContainer` espera essa leitura (até 2 s) em vez de assumir o padrão "No aparelho". Assim a primeira frase já sai no LiteLLM quando ele está configurado. Se a leitura falhar ou passar de 2 s, o trecho sai na voz do aparelho.
+
+### Rede e logs
+
+- A URL passa pela mesma política de HTTPS do LLM ([ADR 0014](decisions/0014-https-rede.md)).
+- Redirects que trocam de protocolo (`https`→`http` ou o inverso) não são seguidos (`followSslRedirects(false)`). O OkHttp reenviaria o `Authorization` no mesmo host, então a chave poderia ir em claro. O 3xx vira erro HTTP e o trecho cai para o aparelho.
+- No log do fallback aparece só `HTTP <status>`. O trecho do corpo da resposta (até 300 caracteres) só é logado no build debug.
 
 ### Formato do áudio
 

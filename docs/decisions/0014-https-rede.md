@@ -53,6 +53,15 @@ uma URL antiga tenha ficado salva.
   nos clientes (`RemoteSpeechClient`/`OpenAiTranscriptionClient`) e passar `cleartextPolicy` para
   `validateBaseUrl` em `Settings`/`VoiceSettings`. Os downloads de modelos (Whisper/VAD,
   openWakeWord, KWS) já usam URLs `https://` fixas nos catálogos.
+- **Redirects que trocam de protocolo (PR #10):** o OkHttp segue redirects por padrão, inclusive
+  https→http. No mesmo host ele reenvia o `Authorization`, então a chave iria em claro,
+  contornando a política acima. Os clientes com chave (`OpenAiChatClient` e `OpenAiSpeechClient`)
+  usam `followSslRedirects(false)`: um 3xx para outro protocolo não é seguido e vira erro HTTP. No
+  TTS, a frase cai para a voz do aparelho. Redirects no mesmo protocolo continuam funcionando.
+  Testes de redirect bloqueado estão em `OpenAiChatClientTest` e `OpenAiSpeechClientTest`. O
+  `OpenAiTranscriptionClient` do PR #12 (fora da `main`) ainda não tem isso: ele deve aplicar o
+  mesmo ajuste no rebase (`verificar`). Os downloads de modelos sem chave (`ModelHttpClient`)
+  seguem com os redirects padrão (GitHub → CDN, sempre `https://`).
 - **Testes:** `SettingsRepositoryTest` (URL http vs https em release/debug, query/fragment e save
   bloqueado), `OpenAiChatClientTest` (release rejeita antes de qualquer requisição),
   `OpenAiEndpointsTest` (LLM/TTS/STT e query/fragment) e `ManifestCleartextTest` (manifest

@@ -3,6 +3,7 @@ package com.tiago.androidassistant.audio.tts
 import com.tiago.androidassistant.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -49,5 +50,14 @@ class RemoteTtsErrorsTest {
         }
         assertEquals(true, text("tts_error_network").startsWith("Sem conexão"))
         assertEquals(true, text("tts_error_http_auth").contains("chave"))
+    }
+
+    @Test
+    fun `http exception message and log line never carry the body outside debug`() {
+        val e = RemoteTtsException.Http(400, rawBody)
+        assertEquals("TTS remoto respondeu HTTP 400", e.message)
+        assertEquals("TTS remoto falhou", remoteTtsLogMessage("TTS remoto falhou", e, includeBody = false))
+        assertTrue(remoteTtsLogMessage("TTS remoto falhou", e, includeBody = true).contains("Invalid value"))
+        assertEquals("x", remoteTtsLogMessage("x", RemoteTtsException.Timeout(), includeBody = true))
     }
 }

@@ -2,6 +2,10 @@ package com.tiago.androidassistant.data
 
 import com.tiago.androidassistant.audio.tts.RemoteTtsConfig
 import com.tiago.androidassistant.net.CleartextPolicy
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Motor de voz (TTS) das respostas. */
 enum class TtsEngine {
@@ -85,3 +89,10 @@ fun AppSettings.remoteTtsConfig(policy: CleartextPolicy = CleartextPolicy.HttpsO
         apiKey = apiKey.ifBlank { null },
     )
 }
+
+/**
+ * Valor atual de [settings] ou, se ainda não houve a primeira leitura (`null`), espera por ela
+ * até [timeoutMs]. Devolve `null` se o tempo acabar (quem chama cai para o padrão on-device).
+ */
+suspend fun awaitFirstSettings(settings: StateFlow<AppSettings?>, timeoutMs: Long): AppSettings? =
+    settings.value ?: withTimeoutOrNull(timeoutMs) { settings.filterNotNull().first() }

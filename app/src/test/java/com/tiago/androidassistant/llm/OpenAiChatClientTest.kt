@@ -420,4 +420,29 @@ class OpenAiChatClientTest {
         assertNull(OpenAiChatClient.extractSseData("event: message"))
         assertNull(OpenAiChatClient.extractSseData("data:   "))
     }
+
+    @Test
+    fun `default client does not follow redirects that change protocol`() {
+        assertFalse(OpenAiChatClient.defaultHttpClient().followSslRedirects)
+    }
+
+    @Test
+    fun `redirect to another protocol is not followed and keeps the key on the original request`() = runBlocking {
+        // Same host, outro protocolo: o OkHttp reenviaria o Authorization se seguisse.
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", "https://${server.hostName}:${server.port}/v1/chat/completions"),
+        )
+        try {
+            client.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m", apiKey = "sk-secret"),
+                listOf(ChatMessage("user", "oi")),
+            ).toList()
+            fail("deveria ter lançado LlmException.Http")
+        } catch (e: LlmException.Http) {
+            assertEquals(302, e.status)
+        }
+        assertEquals("só o pedido original, sem seguir o redirect", 1, server.requestCount)
+    }
 }

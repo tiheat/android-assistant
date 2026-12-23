@@ -201,7 +201,8 @@ class OpenAiSpeechClientTest {
             fail("esperava erro HTTP")
         } catch (e: RemoteTtsException.Http) {
             assertEquals(400, e.code)
-            assertTrue(e.message!!.contains("Invalid voice"))
+            assertTrue(e.body.contains("Invalid voice"))
+            assertFalse("corpo não entra na mensagem (vai para log)", e.message!!.contains("Invalid voice"))
         }
     }
 
@@ -286,5 +287,37 @@ class OpenAiSpeechClientTest {
             .writeIntLe(sampleRate).writeIntLe(sampleRate * 2).writeShortLe(2).writeShortLe(16)
         buf.writeUtf8("data").writeIntLe(pcm.size).write(pcm)
         return buf.readByteArray()
+    }
+
+    @Test
+    fun `default client does not follow redirects that change protocol`() {
+        assertFalse(OpenAiSpeechClient.defaultHttpClient().followSslRedirects)
+    }
+
+    @Test
+    fun `redirect to another protocol is blocked and falls back as http error`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", "https://${server.hostName}:${server.port}/v1/audio/speech"),
+        )
+        try {
+            OpenAiSpeechClient(OpenAiSpeechClient.defaultHttpClient(), CleartextPolicy.AllowCleartext)
+                .synthesize(config(), "Oi")
+            fail("esperava erro HTTP")
+        } catch (e: RemoteTtsException.Http) {
+            assertEquals(302, e.code)
+        }
+        assertEquals("só o pedido original, sem seguir o redirect", 1, server.requestCount)
+    }
+
+    @Test
+    fun `same protocol redirect is still followed`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", server.url("/v1/audio/speech2").toString()))
+        server.enqueue(pcmResponse(ByteArray(4)))
+        val audio = OpenAiSpeechClient(OpenAiSpeechClient.defaultHttpClient(), CleartextPolicy.AllowCleartext)
+            .synthesize(config(), "Oi")
+        assertEquals(4, audio.size)
+        assertEquals(2, server.requestCount)
     }
 }

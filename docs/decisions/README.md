@@ -145,7 +145,10 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 - **TTS via LiteLLM — PR #10 aberto** (`feat/tts-litellm`, fora da `main`): rebaseado sobre
   `f884372`, com HTTPS de release via `OpenAiEndpoints.audioSpeech`/`cleartextPolicy`
-  ([ADR 0014](0014-https-rede.md)) e a seção Voz portada para o DS da Lume. Falta a validação no
+  ([ADR 0014](0014-https-rede.md)) e a seção Voz portada para o DS da Lume. A revisão final não
+  achou P0/P1; os P2/P3 estão corrigidos, inclusive os redirects que trocam de protocolo, agora
+  bloqueados também no cliente do LLM ([ADR 0014](0014-https-rede.md); o PR #12 ainda precisa do
+  mesmo ajuste no STT). Falta a validação no
   A32 e o merge. Detalhes no [ADR 0006](0006-tts.md) e em [docs/tts-litellm.md](../tts-litellm.md),
   sem duplicar aqui.
 - **STT via LiteLLM — PR #12 aberto (draft)** (`feat/stt-litellm`, fora da `main`): deve atualizar

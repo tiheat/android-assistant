@@ -1,7 +1,6 @@
 package com.tiago.androidassistant.audio.tts
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -26,6 +25,9 @@ import java.util.concurrent.atomic.AtomicLong
  * `/v1/audio/speech`) e cai para o [fallback] on-device sempre que o remoto não está
  * configurado ([config] devolve `null`), falha, demora demais ou está sem rede.
  *
+ * - Configuração: [config] é lida a cada trecho, já dentro da fila (pode suspender, ex.: à
+ *   espera da primeira leitura do DataStore logo após abrir o app), sem perder a ordem.
+ *
  * - Ordem: as frases tocam na ordem do [speak], mesmo vindo de motores diferentes.
  * - Latência: cada [speak] já dispara o pedido HTTP; enquanto uma frase toca, as
  *   seguintes são baixadas (até [maxParallelFetches] pedidos ao mesmo tempo).
@@ -39,7 +41,7 @@ class RemoteTtsSynthesizer(
     private val fallback: SpeechSynthesizer,
     private val client: RemoteSpeechClient,
     private val player: PcmPlayer,
-    private val config: () -> RemoteTtsConfig?,
+    private val config: suspend () -> RemoteTtsConfig?,
     private val scope: CoroutineScope,
     private val maxParallelFetches: Int = 2,
     private val fallbackCooldownMs: Long = 60_000L,
@@ -81,27 +83,31 @@ class RemoteTtsSynthesizer(
     override fun speak(text: String) {
         val speakable = SpeechTextSanitizer.sanitize(text)
         if (speakable.isEmpty()) return
-        val remote = currentRemoteConfig()
         synchronized(lock) {
             if (released) return
             val s = session ?: Session().also {
                 session = it
                 it.scope.launch { playLoop(it) }
             }
-            val audio: Deferred<Audio> = if (remote == null) {
-                CompletableDeferred(Audio.Fallback)
-            } else {
-                s.scope.async { fetch(remote, speakable) }
-            }
+            // A ordem vem da fila; a decisão de motor (e a leitura da config) acontece no async.
+            val audio: Deferred<Audio> = s.scope.async { resolve(speakable) }
             pending++
             _isSpeaking.value = true
             s.queue.trySend(Item("remote-tts-${ids.incrementAndGet()}", speakable, audio))
         }
     }
 
-    private fun currentRemoteConfig(): RemoteTtsConfig? {
-        val remote = runCatching { config() }.getOrNull() ?: return null
-        return if (clock() < degradedUntil) null else remote
+    private suspend fun resolve(text: String): Audio {
+        if (clock() < degradedUntil) return Audio.Fallback
+        val remote = try {
+            config()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Falha ao ler a configuração da voz; usando a voz do aparelho", e)
+            null
+        } ?: return Audio.Fallback
+        return fetch(remote, text)
     }
 
     private suspend fun fetch(remote: RemoteTtsConfig, text: String): Audio = try {
