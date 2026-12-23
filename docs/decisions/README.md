@@ -5,7 +5,7 @@ o que antes ficava espalhado entre README, `docs/design/`, `AGENTS.md`, descriç
 de sessão.
 
 **Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `0174211` (merge do PR #3).
-**Fontes:** código e docs da `main`, PRs #1–#9 (`gh`), notas de estado do projeto (Project
+**Fontes:** código e docs da `main`, PRs #1–#10 (`gh`), notas de estado do projeto (Project
 knowledge, 22/12/2026) e propostas locais de design em `docs/design-proposals/` (ainda **não
 versionadas** na `main` — verificar antes de linkar).
 
@@ -37,7 +37,7 @@ externa nem build envolvido — é Markdown versionado junto do código.
 | [0003](0003-llm-litellm.md) | LLM via LiteLLM (OpenAI-compatible, SSE) | aprovada |
 | [0004](0004-wake-word.md) | Wake word openWakeWord `hey_jarvis` | validada (A32) |
 | [0005](0005-stt.md) | STT on-device e frente LiteLLM | on-device `aprovada`; LiteLLM `em andamento` |
-| [0006](0006-tts.md) | TTS Android + sanitização e frente LiteLLM | Android/sanitização `validada` (A32); LiteLLM `em andamento` |
+| [0006](0006-tts.md) | TTS Android + sanitização e frente LiteLLM | Android/sanitização `validada` (A32); LiteLLM `em andamento` (PR #10 aberto) |
 | [0007](0007-sempre-ouvindo.md) | Modo Sempre ouvindo (FGS, wake lock, restauração) | validada (A32) |
 | [0008](0008-assistente-painel-continuidade.md) | Assistente padrão, painel, wake surface e continuidade | validada (A32)¹; tela bloqueada no A32 `pendente` de confirmação |
 | [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | pendente (aprovação do usuário) |
@@ -74,9 +74,13 @@ registrada nas notas — `verificar` qualidade/desempenho no aparelho ([ADR 0005
 - **STT via LiteLLM** (`/v1/audio/transcriptions`, modelo padrão `openai/gpt-transcribe`, settings
   e fallback on-device): descrito nas notas do projeto, mas **não está na `main` consultada nem há
   PR aberto** no momento — `verificar` branch/PR. [ADR 0005](0005-stt.md).
-- **TTS via LiteLLM** (`/v1/audio/speech`, modelo previsto `gpt-4o-mini-tts`, voz/instruções/
-  presets Lume, streaming e fallback Android): nas notas aparece como provável/em andamento, sem
-  código na `main` nem PR aberto nesta consulta — `verificar`. [ADR 0006](0006-tts.md).
+- **TTS via LiteLLM — PR #10 aberto** (`feat/tts-litellm`, ainda não está na `main`):
+  `/v1/audio/speech`, `openai/gpt-4o-mini-tts`, PCM 24 kHz/16-bit/mono (aceita WAV), síntese por
+  frase com prefetch (o proxy não faz streaming; ~1,8–2,7 s por frase), 13 vozes, estilos do Lume
+  (Lume = marin, Suave = sage, Animado = coral), tom/instruções em pt-BR, motor padrão continua
+  **No aparelho** e fallback automático para o TTS Android (60 s após falha). `mise run check`
+  passou no PR (267 testes JVM); **faltam os prints das previews e a validação no A32** —
+  `verificar` merge/validação. [ADR 0006](0006-tts.md).
 - **Implementação do Design System Lume v2** e migração das telas legadas (removendo a baseline
   de `config/design-system-baseline.txt`): bloqueada pela aprovação do Lume v2.
   [ADR 0009](0009-design-lume-v2.md) e [ADR 0010](0010-design-system-guardrails.md).
@@ -100,11 +104,14 @@ registrada nas notas — `verificar` qualidade/desempenho no aparelho ([ADR 0005
 - **Confirmação no A32** da tela bloqueada no wake surface (já validada em emulador) e da
   qualidade/desempenho do Whisper on-device.
 - **STT/TTS via LiteLLM:** aprovar modelos/parâmetros (ex.: `openai/gpt-transcribe`,
-  `gpt-4o-mini-tts`, voz/instruções/presets) e validar no A32 quando a implementação chegar.
+  `openai/gpt-4o-mini-tts`, voz/instruções/estilos) e validar no A32 quando a implementação
+  chegar (no TTS, também renderizar/anexar os prints de previews pendentes do PR #10).
 
 ### Pull requests
 
-Todos os PRs listados estão **mergeados**; não havia PR aberto em 22/12/2026 após o merge do #3.
+Os PRs #1–#9 estão **mergeados** (não havia PR aberto na consulta inicial, após o merge do #3);
+logo depois foi aberto o **PR #10** (TTS via LiteLLM), ainda aberto/em andamento. Este registro é o
+PR #11.
 
 | PR | Título | Estado |
 | --- | --- | --- |
@@ -117,6 +124,7 @@ Todos os PRs listados estão **mergeados**; não havia PR aberto em 22/12/2026 a
 | [#7](https://github.com/tiheat/android-assistant/pull/7) | chore(design): guardrails de tokens do Design System, previews e documentação | mergeado |
 | [#8](https://github.com/tiheat/android-assistant/pull/8) | ci: roda workflows em PR para main e push apenas na main | mergeado |
 | [#9](https://github.com/tiheat/android-assistant/pull/9) | test(audio): corrige flake do fan-out no AudioCaptureTest | mergeado |
+| [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | **aberto** (em andamento) |
 
 ## Como manter o registro vivo
 
