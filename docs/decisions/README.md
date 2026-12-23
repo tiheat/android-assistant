@@ -57,6 +57,7 @@ versionado junto do código.
 | [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0) | em andamento — licença própria Apache-2.0 com `LICENSE` (PR #24 mergeado em `e00cfa9`); avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); WAVs de teste agora sintetizados por TTS da OpenAI (pendência do macOS resolvida); tela in-app pendente |
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 | [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no emulador local; 1º run do CI `verificar`; roteiro no A32 pendente |
+| [0018](0018-sentry.md) | Sentry: erros, crashes, ANR, tracing e logs sem dados sensíveis (sem Session Replay) | aprovada — verificada em emulador (issue ANDROID-ASSISTANT-1); A32 e primeiro release com DSN pendentes |
 | [0019](0019-build-de-release.md) | Build de release manual no GitHub Actions (assinatura opcional, Sentry por secret) | em andamento ([PR #34](https://github.com/tiheat/android-assistant/pull/34); environment `release` protegido criado; primeiro run, keystore de produção e Sentry pendentes) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
@@ -159,6 +160,13 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   chave de debug do runner, avisado), `SENTRY_DSN`/`SENTRY_AUTH_TOKEN` só por secret, o token
   apenas com minify ligado, e mapping do R8 nunca no artifact. Primeiro run no GitHub, keystore
   real e upload de mapping pendentes — [ADR 0019](0019-build-de-release.md); base para a [issue #29](https://github.com/tiheat/android-assistant/issues/29).
+
+- **Sentry — `feat/sentry`:** SDK 8.69.1 com init manual, DSN fora do git, Data Collection
+  desligada, `SentryScrubber` em todo envio e sem Session Replay (decisão do usuário); o build de
+  release do PR #34 só passa `SENTRY_DSN`/`SENTRY_ENVIRONMENT`/`SENTRY_AUTH_TOKEN`. Projeto
+  `tiheat/android-assistant` criado com "Prevent Storing of IP Addresses"; erro de teste confirmado
+  no Sentry a partir do emulador. Pendentes: A32 e primeiro release com DSN.
+  [ADR 0018](0018-sentry.md), [docs/sentry.md](../sentry.md).
 
 - **TTS via LiteLLM — PR #10 mergeado (`5aa38d7`)** (`feat/tts-litellm`): com HTTPS de release via
   `OpenAiEndpoints.audioSpeech`/`cleartextPolicy` ([ADR 0014](0014-https-rede.md)) e a seção Voz portada para o DS da Lume. A revisão final não
