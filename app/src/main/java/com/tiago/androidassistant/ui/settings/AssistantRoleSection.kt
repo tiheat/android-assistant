@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -32,6 +33,7 @@ import com.tiago.androidassistant.ui.designsystem.LumeCard
 import com.tiago.androidassistant.ui.designsystem.LumeIconTile
 import com.tiago.androidassistant.ui.designsystem.LumeIcons
 import com.tiago.androidassistant.ui.designsystem.LumeText
+import com.tiago.androidassistant.ui.designsystem.LumeTheme
 import com.tiago.androidassistant.ui.designsystem.LumeTone
 import com.tiago.androidassistant.voice.AssistantRole
 import com.tiago.androidassistant.voice.LegacyAssistantCleanup
@@ -168,4 +170,28 @@ fun AssistantRoleCard(state: AssistantRoleState, onAction: () -> Unit, modifier:
             LumeButton(stringResource(button), onAction, variant = LumeButtonVariant.WARM, compact = true)
         }
     }
+}
+
+@Preview(name = "Assistente padrão — é o assistente (12+)")
+@Composable
+private fun AssistantRoleDefaultPreview() = LumeTheme(isDarkOverride = false, reducedMotion = true) {
+    AssistantRoleCard(AssistantRoleState.DEFAULT, onAction = {})
+}
+
+@Preview(name = "Assistente padrão — não é o assistente (12+)")
+@Composable
+private fun AssistantRoleNotDefaultPreview() = LumeTheme(isDarkOverride = false, reducedMotion = true) {
+    AssistantRoleCard(AssistantRoleState.NOT_DEFAULT, onAction = {})
+}
+
+@Preview(name = "Assistente padrão — Android ≤ 11")
+@Composable
+private fun AssistantRoleUnsupportedPreview() = LumeTheme(isDarkOverride = false, reducedMotion = true) {
+    AssistantRoleCard(AssistantRoleState.UNSUPPORTED, onAction = {})
+}
+
+@Preview(name = "Assistente padrão — Android ≤ 11, stub ainda reconhecedor · escuro")
+@Composable
+private fun AssistantRoleStubPreview() = LumeTheme(isDarkOverride = true, reducedMotion = true) {
+    AssistantRoleCard(AssistantRoleState.UNSUPPORTED_STUB_RECOGNIZER, onAction = {})
 }
