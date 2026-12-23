@@ -193,12 +193,22 @@ class WakeFollowUpDeviceTest {
         }
     }
 
-    /** O painel (ViewModel do app) precisa usar o mesmo controlador do teste. */
-    private fun installController(controller: AssistantController) {
+    /** O painel (ViewModel do app) precisa usar o mesmo controlador do teste; devolve o anterior. */
+    private fun installController(controller: AssistantController): Any? {
         val container = AppContainer.get(targetContext)
         val field = AppContainer::class.java.getDeclaredField("assistantController\$delegate")
         field.isAccessible = true
+        val previous = field.get(container)
         field.set(container, lazyOf(controller))
+        return previous
+    }
+
+    private fun restoreController(previous: Any?) {
+        if (previous == null) return
+        val container = AppContainer.get(targetContext)
+        val field = AppContainer::class.java.getDeclaredField("assistantController\$delegate")
+        field.isAccessible = true
+        field.set(container, previous)
     }
 
     private fun showForWake() {
@@ -267,7 +277,7 @@ class WakeFollowUpDeviceTest {
             // Continuidade com o aparelho desbloqueado; a regra do bloqueio tem testes JVM.
             deviceLock = DeviceLock.Unlocked,
         )
-        installController(controller)
+        val previousController = installController(controller)
         val watcher = launch(Dispatchers.Default) { controller.state.collect { log("estado: $it") } }
         try {
             shell("input keyevent KEYCODE_WAKEUP")
@@ -307,10 +317,14 @@ class WakeFollowUpDeviceTest {
             assertEquals("um painel só", 1, assistActivities(Stage.RESUMED).size + assistActivities(Stage.PAUSED).size)
             assertEquals(3, mic.opens)
         } finally {
-            controller.stop()
-            withTimeout(10_000) { controller.state.first { it == AssistantState.Stopped } }
-            watcher.cancel()
-            scope.cancel()
+            try {
+                controller.stop()
+                withTimeout(10_000) { controller.state.first { it == AssistantState.Stopped } }
+                watcher.cancel()
+                scope.cancel()
+            } finally {
+                restoreController(previousController)
+            }
         }
     }
 }

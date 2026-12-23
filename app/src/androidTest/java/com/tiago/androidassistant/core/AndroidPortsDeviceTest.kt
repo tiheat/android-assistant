@@ -1,7 +1,10 @@
 package com.tiago.androidassistant.core
 
+import android.content.Intent
 import android.media.AudioManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.tiago.androidassistant.MainActivity
 import com.tiago.androidassistant.audio.log
 import com.tiago.androidassistant.audio.targetContext
 import org.junit.Assert.assertTrue
@@ -37,11 +40,21 @@ class AndroidPortsDeviceTest {
 
     @Test
     fun focoConcedidoSemDisputaESoltoDepois() {
-        val focus = AndroidAudioFocus(targetContext)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
         val am = targetContext.getSystemService(AudioManager::class.java)
         log("modo de áudio: ${am.mode}")
-        // Fora de ligação o foco transitório com ducking é concedido.
-        if (am.mode == AudioManager.MODE_NORMAL) assertTrue(focus.acquire(onLost = {}))
-        focus.release()
+        // Android 15+ bloqueia foco pedido em segundo plano (hardening); com o app em primeiro
+        // plano, como no uso real, o foco transitório com ducking é concedido.
+        val activity = instrumentation.startActivitySync(
+            Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        try {
+            Thread.sleep(500)
+            val focus = AndroidAudioFocus(targetContext)
+            if (am.mode == AudioManager.MODE_NORMAL) assertTrue(focus.acquire(onLost = {}))
+            focus.release()
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
     }
 }
