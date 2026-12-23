@@ -31,7 +31,7 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.tiago.androidassistant"
+        applicationId = "com.tiago.lume"
         minSdk = 26
         targetSdk = 35
         // Job de release (ADR 0019) sobrescreve com -PversionCode=/-PversionName=; local fica o padrão.
@@ -147,7 +147,7 @@ kotlin {
 // declarado em dependencies (sem auto-instalação), sem sentry-android-replay.
 sentry {
     org.set("tiheat")
-    projectName.set("android-assistant")
+    projectName.set("lume-android-assistant")
     // Só em secret do CI ou no ambiente local; nunca no git. Sem token, nada é enviado.
     val token = System.getenv("SENTRY_AUTH_TOKEN")?.takeIf { it.isNotBlank() }
     authToken.set(token)
@@ -175,6 +175,7 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)

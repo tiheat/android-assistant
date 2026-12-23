@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
-    <string name="app_name">Assistente</string>
+    <string name="app_name">Lume</string>
     <string name="assistant_status_stopped">Desligado</string>
     <string name="assistant_status_downloading">Preparando a voz · %1$d%%</string>
     <string name="assistant_status_loading">Carregando a voz</string>
@@ -31,7 +31,7 @@
     <string name="assistant_error_not_configured">Configure a URL base e o modelo do LLM para o assistente responder.</string>
     <string name="assist_open_app">Abrir</string>
     <string name="assist_close">Fechar</string>
-    <string name="voice_service_label">Assistente (voz)</string>
+    <string name="voice_service_label">Lume</string>
     <string name="assistant_always_title">Sempre ouvindo</string>
     <string name="assistant_always_on">Ligado · ouve com a tela apagada e o app fechado</string>
     <string name="assistant_always_off">Desligado · a escuta só vale com o app aberto</string>
@@ -42,12 +42,12 @@
     <string name="settings_battery_restricted">Pode suspender a escuta com a tela apagada.</string>
     <string name="settings_battery_button">Permitir sem restrição</string>
     <string name="settings_samsung_title">Passos para Samsung (One UI)</string>
-    <string name="settings_samsung_steps">1. Configurações → Bateria e cuidados do aparelho → Bateria → Limites de uso em segundo plano: tire o Assistente de “Apps em suspensão”/“Apps em suspensão profunda” e adicione em “Apps que nunca são suspensos”.\n2. Configurações → Apps → Assistente → Bateria: “Sem restrições”.\n3. Recentes: toque no ícone do Assistente → “Manter aberto” (cadeado), para não ser fechado ao limpar os recentes.\n“Forçar parada” desliga a escuta até você abrir o app de novo.</string>
+    <string name="settings_samsung_steps">1. Configurações → Bateria e cuidados do aparelho → Bateria → Limites de uso em segundo plano: tire o Lume de “Apps em suspensão”/“Apps em suspensão profunda” e adicione em “Apps que nunca são suspensos”.\n2. Configurações → Apps → Lume → Bateria: “Sem restrições”.\n3. Recentes: toque no ícone do Lume → “Manter aberto” (cadeado), para não ser fechado ao limpar os recentes.\n“Forçar parada” desliga a escuta até você abrir o app de novo.</string>
     <string name="settings_battery_open_app_settings">Abrir ajustes de bateria</string>
     <string name="settings_title">Configurações</string>
     <string name="settings_assistant_role_title">Assistente padrão do Android</string>
     <string name="settings_assistant_role_on">Abre pelo botão ou gesto de assistente e já escuta o pedido, mesmo com a tela bloqueada.</string>
-    <string name="settings_assistant_role_off">Escolha “Assistente” em Assistente digital (na Samsung: Aplic. auxílio aparelho) para abrir pelo botão ou gesto de assistente.</string>
+    <string name="settings_assistant_role_off">Escolha “Lume” em Assistente digital (na Samsung: Aplic. auxílio aparelho) para abrir pelo botão ou gesto de assistente.</string>
     <string name="settings_assistant_role_unsupported">Neste Android (11 ou anterior) o app não pode ser o assistente digital sem quebrar a digitação por voz dos outros apps. “Hey Jarvis” continua funcionando; fora do app, o painel abre pela notificação (ou direto, se “Aparecer sobre outros apps” estiver permitido).</string>
     <string name="settings_assistant_role_stub_recognizer">Neste Android (11 ou anterior) o app não pode ser o assistente digital. A digitação por voz ainda aponta para este app, que não reconhece fala: escolha outro serviço em Entrada de voz.</string>
     <string name="settings_assistant_role_voice_input_button">Abrir Entrada de voz</string>
@@ -139,7 +139,7 @@
     <string name="assistant_error_detail">Detalhe: %1$s</string>
     <string name="assistant_status_denied">Microfone bloqueado</string>
     <string name="assistant_title_denied">Permissão de microfone necessária</string>
-    <string name="assistant_hint_denied">O assistente precisa do microfone para ouvir. Você ainda pode digitar ou abrir os ajustes do app.</string>
+    <string name="assistant_hint_denied">O Lume precisa do microfone para ouvir. Você ainda pode digitar ou abrir os ajustes do app.</string>
     <string name="assistant_denied_notice">Permissão de microfone negada</string>
     <string name="assistant_download_progress">%1$d%%</string>
     <string name="assistant_message_streaming">recebendo…</string>
@@ -188,7 +188,7 @@
     <string name="settings_theme_hint">O tema muda fundo, botões, orbe e painel do assistente.</string>
     <string name="settings_appearance_saved_hint">As mudanças de aparência valem na hora e ficam salvas no aparelho.</string>
     <string name="settings_section_preview">Prévia</string>
-    <string name="settings_preview_title">Assistente</string>
+    <string name="settings_preview_title">Lume</string>
     <string name="settings_preview_body">Orbe e cores deste tema neste modo.</string>
     <string name="settings_preview_primary">Primária</string>
     <string name="settings_preview_secondary">Secundária</string>

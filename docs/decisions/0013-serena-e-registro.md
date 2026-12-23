@@ -4,7 +4,7 @@
 - **Registrado em:** 22/12/2026
 - **Evidências:** [.serena/project.yml](../../.serena/project.yml),
   [.serena/.gitignore](../../.serena/.gitignore), [AGENTS.md](../../AGENTS.md),
-  [PR #6](https://github.com/tiheat/android-assistant/pull/6), este registro em `docs/decisions/`
+  [PR #6](https://github.com/tiheat/lume-android-assistant/pull/6), este registro em `docs/decisions/`
 
 ## Contexto
 
@@ -52,4 +52,4 @@ decisões fiquem documentados.
 - [.serena/project.yml](../../.serena/project.yml)
 - [AGENTS.md](../../AGENTS.md)
 - [docs/decisions/README.md](README.md)
-- [PR #6 — configuração do Serena](https://github.com/tiheat/android-assistant/pull/6)
+- [PR #6 — configuração do Serena](https://github.com/tiheat/lume-android-assistant/pull/6)

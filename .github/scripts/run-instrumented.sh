@@ -14,7 +14,7 @@
 #   EXTRA_ARGS="-e metricsTolerance 1.5"    argumentos extras do runner (-e chave valor ...)
 set -uo pipefail
 
-PKG="com.tiago.androidassistant"
+PKG="com.tiago.lume"
 TEST_PKG="$PKG.test"
 RUNNER_CLASS="${RUNNER_CLASS:-com.tiago.androidassistant.DeviceModelsAndroidJUnitRunner}"
 MODELS_DIR="app/build/device-models"

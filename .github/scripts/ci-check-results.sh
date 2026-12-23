@@ -8,7 +8,7 @@ SUITE="${SUITE:-full}"
 API_LEVEL="${API_LEVEL:-35}"
 WAKE_SURFACE="${WAKE_SURFACE:-true}"
 TEST_CLASS="${TEST_CLASS:-}"
-p=com.tiago.androidassistant
+p=com.tiago.androidassistant  # package Kotlin das classes de teste (o applicationId é com.tiago.lume; ADR 0021)
 
 # Roda num passe próprio (permissão revogada); no passe do Gradle é pulado por desenho.
 args=(--allow-skipped-class "$p.e2e.E2ePermissionDeniedDeviceTest")

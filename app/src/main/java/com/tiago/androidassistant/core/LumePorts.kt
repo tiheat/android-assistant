@@ -422,7 +422,7 @@ class ToneAudioCues : AudioCues {
 class AndroidCpuWakeLock(context: Context, private val maxHoldMs: Long = 10 * 60_000L) : CpuWakeLock {
     private val lock: PowerManager.WakeLock? = context.applicationContext
         .getSystemService(PowerManager::class.java)
-        ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AndroidAssistant:listening")
+        ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Lume:listening")
         ?.apply { setReferenceCounted(false) }
 
     @Synchronized

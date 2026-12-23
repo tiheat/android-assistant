@@ -1,7 +1,7 @@
 # ADR 0019 — Build de release manual no GitHub Actions
 
 - **Status:** em andamento (workflow, assinatura opcional e environment `release` protegido
-  implementados no [PR #34](https://github.com/tiheat/android-assistant/pull/34); primeiro run no
+  implementados no [PR #34](https://github.com/tiheat/lume-android-assistant/pull/34); primeiro run no
   GitHub, keystore de produção e Sentry pendentes)
 - **Registrado em:** 23/12/2026
 - **Evidências:** [.github/workflows/release.yml](../../.github/workflows/release.yml),
@@ -9,14 +9,14 @@
   [app/build.gradle.kts](../../app/build.gradle.kts) (versão por propriedade e `signingConfigs`),
   [mise.toml](../../mise.toml) (`release`, `release-inspect`),
   [README — Build de release](../../README.md#build-de-release-manual),
-  [issue #29 — publicação na Play Store](https://github.com/tiheat/android-assistant/issues/29)
+  [issue #29 — publicação na Play Store](https://github.com/tiheat/lume-android-assistant/issues/29)
 
 ## Contexto
 
 Até aqui o CI só gerava o APK debug ([ADR 0011](0011-ci-e-fluxo-pr.md)). O `release` não tinha
 `signingConfig` (o `assembleRelease` saía sem assinatura e não instalava), o minify estava
 desligado (`isMinifyEnabled = false`) e `versionCode`/`versionName` eram fixos (`1`/`0.1.0`). A
-publicação na Play ([issue #29](https://github.com/tiheat/android-assistant/issues/29)) precisa de
+publicação na Play ([issue #29](https://github.com/tiheat/lume-android-assistant/issues/29)) precisa de
 AAB assinado com versionamento, e a integração do Sentry (outra frente, ainda fora da `main`) lê
 `SENTRY_DSN` do ambiente/`local.properties` e envia o mapping do R8 com `SENTRY_AUTH_TOKEN` pelo
 plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
@@ -25,7 +25,7 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
 
 - **Workflow `release.yml` só por `workflow_dispatch`:** nunca em `pull_request` (nem de fork) nem
   em push; só quem tem escrita no repositório dispara, e o job tem
-  `if: github.repository == 'tiheat/android-assistant'` para não rodar em forks.
+  `if: github.repository == 'tiheat/lume-android-assistant'` para não rodar em forks.
   `permissions: contents: read`, checkout com `persist-credentials: false`. Todas as actions são
   fixadas por SHA (com a versão em comentário) e o `jdx/mise-action` roda com `cache: false`.
 - **Dois jobs e environment `release`:** o job `plan` (sem secrets, sem environment) valida os
@@ -92,7 +92,7 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
   houver necessidade.
 - **Artefatos em repositório público:** o APK leva o DSN do Sentry (como qualquer APK
   distribuído). Não publique ali um build que não possa ser público.
-- **Fora do escopo, para a [issue #29](https://github.com/tiheat/android-assistant/issues/29):**
+- **Fora do escopo, para a [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29):**
   envio à Play (faixas, Play App Signing), checagem automática de `versionCode` contra a Play e
   símbolos nativos (`ndk.debugSymbolLevel` para os `.so` do sherpa/ORT, no AAB e no Sentry).
 - **Detecção pelo nome dos tasks:** depende dos nomes do AGP (`minifyReleaseWithR8`) e do plugin do
@@ -121,7 +121,7 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
 
 ## Integração com outras frentes
 
-- **Numeração:** 0017 = testes e2e ([PR #33](https://github.com/tiheat/android-assistant/pull/33)),
+- **Numeração:** 0017 = testes e2e ([PR #33](https://github.com/tiheat/lume-android-assistant/pull/33)),
   0018 = Sentry, 0019 = este build de release, 0020 = política de retry.
 - **Uma só flag de assinatura debug:** o PR #33 (merge `5410817`) assinava o release-smoke com
   `-PreleaseSmoke=true`; no rebase deste PR, conforme combinado com a frente e2e, o `if` do
@@ -137,4 +137,4 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
 - [ADR 0002 — Segredos](0002-segredos-identidade.md)
 - [ADR 0011 — CI e fluxo de PR](0011-ci-e-fluxo-pr.md)
 - [ADR 0014 — HTTPS em release](0014-https-rede.md)
-- [Issue #29 — Publicação na Play Store](https://github.com/tiheat/android-assistant/issues/29)
+- [Issue #29 — Publicação na Play Store](https://github.com/tiheat/lume-android-assistant/issues/29)

@@ -14,7 +14,7 @@ cd "$(dirname "$0")/../.." || exit 1
 # shellcheck source=e2e-ui.sh
 source .github/scripts/e2e-ui.sh
 
-PKG="com.tiago.androidassistant"
+PKG="com.tiago.lume"
 RUNNER_CLASS="${RUNNER_CLASS:-com.tiago.androidassistant.DeviceModelsAndroidJUnitRunner}"
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-app/build/e2e-artifacts}"
 REAL_REBOOT="${REAL_REBOOT:-false}"
@@ -93,7 +93,7 @@ fi
 
 # Garante o serviço de pé pela tela (início em primeiro plano é sempre permitido).
 if ! service_running "$PKG"; then
-  adb_sh am start -W -n "$PKG/.MainActivity" >/dev/null
+  adb_sh am start -W -n "$PKG/com.tiago.androidassistant.MainActivity" >/dev/null
   tap_text "$(app_string assistant_start_listening)" 30 || true
   sleep 5
 fi

@@ -47,7 +47,7 @@ versionado junto do código.
 | [0005](0005-stt.md) | STT on-device e frente via LiteLLM | on-device aprovada; LiteLLM em andamento (PR #12 em revisão, já no padrão Lume; A32 pendente) |
 | [0006](0006-tts.md) | TTS Android + sanitização e frente via LiteLLM | Android/sanitização validada (A32); LiteLLM implementado (PR #10 mergeado em `5aa38d7`, seção Voz no DS; A32 pendente) |
 | [0007](0007-sempre-ouvindo.md) | Modo Sempre ouvindo (FGS, wake lock, restauração) | validada (A32) |
-| [0008](0008-assistente-painel-continuidade.md) | Assistente padrão, painel, wake surface e continuidade | validada (A32)¹; confirmação da tela bloqueada no A32 pendente; sem histórico anterior com o aparelho bloqueado mergeado ([PR #15](https://github.com/tiheat/android-assistant/pull/15), `0dc0c0e`; A32 pendente) |
+| [0008](0008-assistente-painel-continuidade.md) | Assistente padrão, painel, wake surface e continuidade | validada (A32)¹; confirmação da tela bloqueada no A32 pendente; sem histórico anterior com o aparelho bloqueado mergeado ([PR #15](https://github.com/tiheat/lume-android-assistant/pull/15), `0dc0c0e`; A32 pendente) |
 | [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | aprovada; implementada no PR #23 (merge `b902890`); cor única do Lume em todas as fases (23/12/2026, `fix/lume-color`); A32 pendente; contraste de `outlineStrong`/`onPrimary` sobre `tertiary` aceito pelo usuário |
 | [0010](0010-design-system-guardrails.md) | Design System: tokens, guardrails e previews | aprovada; DS + migração com baseline vazia no PR #23 (merge `b902890`) |
 | [0011](0011-ci-e-fluxo-pr.md) | CI GitHub Actions e fluxo de PR | aprovada; falha intermitente corrigida no PR #16 (`1ba0f8a`); CI da `main` pós-#16 verde; CI instrumentado (wake surface) mergeado no PR #22 (`f884372`) |
@@ -58,8 +58,9 @@ versionado junto do código.
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 | [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no CI; matriz completa pós-merge falhou (C-04, TTS no Android 11) e foi corrigida em `fix/e2e-matrix` (novo run `verificar`); roteiro no A32 pendente |
 | [0018](0018-sentry.md) | Sentry: erros, crashes, ANR, tracing e logs sem dados sensíveis (sem Session Replay) | aprovada — verificada em emulador (issue ANDROID-ASSISTANT-1); A32 e primeiro release com DSN pendentes |
-| [0019](0019-build-de-release.md) | Build de release manual no GitHub Actions (assinatura opcional, Sentry por secret) | em andamento ([PR #34](https://github.com/tiheat/android-assistant/pull/34); environment `release` protegido criado; primeiro run, keystore de produção e Sentry pendentes) |
-| [0020](0020-politica-de-retry.md) | Política de retry de rede/LLM (1 retry pré-resposta; nunca em read timeout/stream cortado/4xx/422) | em andamento ([PR #36](https://github.com/tiheat/android-assistant/pull/36); e2e no emulador/aparelho `verificar`; 0018 reservado ao Sentry) |
+| [0019](0019-build-de-release.md) | Build de release manual no GitHub Actions (assinatura opcional, Sentry por secret) | em andamento ([PR #34](https://github.com/tiheat/lume-android-assistant/pull/34); environment `release` protegido criado; primeiro run, keystore de produção e Sentry pendentes) |
+| [0020](0020-politica-de-retry.md) | Política de retry de rede/LLM (1 retry pré-resposta; nunca em read timeout/stream cortado/4xx/422) | em andamento ([PR #36](https://github.com/tiheat/lume-android-assistant/pull/36); e2e no emulador/aparelho `verificar`; 0018 reservado ao Sentry) |
+| [0021](0021-rebrand-lume.md) | Rebrand para Lume: nome, `applicationId` `com.tiago.lume` (package Kotlin intacto), ícone A (Creme fixo) e splash | em andamento (implementado no PR do rebrand; repo e projeto do Sentry renomeados; reinstalação no A32 `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -85,20 +86,20 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 - O push do merge `0174211` (PR #3) teve o workflow **CI** **falhando** em
   `SettingsRepositoryTest > "escuta sempre ligada sobrevive a um novo processo"`
   (`IllegalStateException`, `FileStorage.kt:52`; 250 testes, 1 failed, 1 skipped) — run
-  [51209144399](https://github.com/tiheat/android-assistant/actions/runs/51209144399); o workflow
+  [51209144399](https://github.com/tiheat/lume-android-assistant/actions/runs/51209144399); o workflow
   **Design System guardrails** passou no mesmo push
-  ([51209144453](https://github.com/tiheat/android-assistant/actions/runs/51209144453)).
+  ([51209144453](https://github.com/tiheat/lume-android-assistant/actions/runs/51209144453)).
 - **Falha intermitente:** o mesmo código passou em `0ea5b16` (não há mudança em `app/` entre
   `0174211` e `0ea5b16`; o CI do PR #3 `c13a27e` também passou). O CI e os guardrails passaram no
   push `0ea5b16`
-  ([51210321194](https://github.com/tiheat/android-assistant/actions/runs/51210321194),
-  [51210321320](https://github.com/tiheat/android-assistant/actions/runs/51210321320)).
+  ([51210321194](https://github.com/tiheat/lume-android-assistant/actions/runs/51210321194),
+  [51210321320](https://github.com/tiheat/lume-android-assistant/actions/runs/51210321320)).
 - **Corrigida no PR #16 (mergeado em `1ba0f8a`):** correção do teste
   (`SettingsRepositoryTest`/DataStore com `cancelAndJoin()`, sem mudança de produção); detalhes no
   [ADR 0011](0011-ci-e-fluxo-pr.md#falha-intermitente-de-ci-corrigida-no-pr-16). **CI da `main`
   pós-#16 (`1ba0f8a`): verde** — CI
-  ([51212704893](https://github.com/tiheat/android-assistant/actions/runs/51212704893)) e guardrails
-  ([51212704992](https://github.com/tiheat/android-assistant/actions/runs/51212704992)).
+  ([51212704893](https://github.com/tiheat/lume-android-assistant/actions/runs/51212704893)) e guardrails
+  ([51212704992](https://github.com/tiheat/lume-android-assistant/actions/runs/51212704992)).
 
 ### Implementado e coberto por testes
 
@@ -147,6 +148,8 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 
 ### Em andamento
 
+- **Rebrand para Lume** (`chore/rebrand-lume`): app "Lume", projeto "Lume - Android Assistant" (repo e Sentry `lume-android-assistant`), `applicationId` `com.tiago.lume`, ícone adaptativo/monocromático/notificação com a carinha (Creme fixo) e splash com `core-splashscreen`. Repo do GitHub e projeto do Sentry (slug e nome) já renomeados (23/12/2026); falta a reinstalação no A32 (sem migração de dados) (`verificar`). [ADR 0021](0021-rebrand-lume.md), [docs/design/README.md](../design/README.md#ícone-e-splash-do-lume).
+
 - **Testes e2e e CI em emulador (issue #30)** — [ADR 0017](0017-testes-e2e-ci.md): categorias
   `@Smoke`/`@Full`/`@DeviceOnly`, `TestHooks` só no debug, servidor LLM fake (SSE) no aparelho,
   cenários de voz/rede/ciclo de vida/UI/TTS/release com IDs no
@@ -155,12 +158,12 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   correção do cancelamento do cliente do LLM travado. Primeiro run do CI `verificar`; roteiro no
   A32 pendente.
 
-- **Build de release manual** ([PR #34](https://github.com/tiheat/android-assistant/pull/34)):
+- **Build de release manual** ([PR #34](https://github.com/tiheat/lume-android-assistant/pull/34)):
   `release.yml` só por `workflow_dispatch`, job com secrets no environment `release` (aprovação,
   só `main`), APK/AAB com versão por input, keystore de produção opcional por secrets (fallback na
   chave de debug do runner, avisado), `SENTRY_DSN`/`SENTRY_AUTH_TOKEN` só por secret, o token
   apenas com minify ligado, e mapping do R8 nunca no artifact. Primeiro run no GitHub, keystore
-  real e upload de mapping pendentes — [ADR 0019](0019-build-de-release.md); base para a [issue #29](https://github.com/tiheat/android-assistant/issues/29).
+  real e upload de mapping pendentes — [ADR 0019](0019-build-de-release.md); base para a [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29).
 
 - **Sentry — `feat/sentry`:** SDK 8.69.1 com init manual, DSN fora do git, Data Collection
   desligada, `SentryScrubber` em todo envio e sem Session Replay (decisão do usuário); o build de
@@ -181,7 +184,7 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   ([ADR 0014](0014-https-rede.md)), sem seguir redirecionamentos no cliente de transcrição e com a
   seção **Transcrição da fala** no padrão Lume/DS. Atualiza o [ADR 0005](0005-stt.md) e este
   índice; falta validação no A32. Detalhes no ADR e em [docs/stt.md](../stt.md).
-- **Privacidade na tela bloqueada — [PR #15](https://github.com/tiheat/android-assistant/pull/15)
+- **Privacidade na tela bloqueada — [PR #15](https://github.com/tiheat/lume-android-assistant/pull/15)
   mergeado (`0dc0c0e`)** (`fix/lockscreen-no-history`):
   com o aparelho bloqueado ou a tela apagada, o LLM recebe só as trocas do período de bloqueio
   atual no mesmo painel; desbloqueado, o histórico normal volta. `mise run check` e
@@ -256,30 +259,30 @@ o estado resumido, sem duplicar.
 
 | PR | Título | Estado |
 | --- | --- | --- |
-| [#1](https://github.com/tiheat/android-assistant/pull/1) | feat(wake): openWakeWord com diagnóstico e calibração | mergeado |
-| [#2](https://github.com/tiheat/android-assistant/pull/2) | feat(tts): respostas de voz sem markdown, emojis e links | mergeado |
-| [#3](https://github.com/tiheat/android-assistant/pull/3) | feat(voice): abre painel do assistente ao detectar wake word fora da tela | mergeado (`0174211`) |
-| [#4](https://github.com/tiheat/android-assistant/pull/4) | test: adiciona testes de borda para módulos existentes | mergeado |
-| [#5](https://github.com/tiheat/android-assistant/pull/5) | ci: adiciona workflows do GitHub Actions e documenta o CI | mergeado |
-| [#6](https://github.com/tiheat/android-assistant/pull/6) | chore(serena): adiciona configuração do Serena | mergeado |
-| [#7](https://github.com/tiheat/android-assistant/pull/7) | chore(design): guardrails de tokens do Design System, previews e documentação | mergeado |
-| [#8](https://github.com/tiheat/android-assistant/pull/8) | ci: roda workflows em PR para main e push apenas na main | mergeado |
-| [#9](https://github.com/tiheat/android-assistant/pull/9) | test(audio): corrige flake do fan-out no AudioCaptureTest | mergeado |
-| [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | mergeado (`5aa38d7`; ADR 0006; seção Voz no DS; A32 pendente) |
-| [#11](https://github.com/tiheat/android-assistant/pull/11) | docs(decisions): cria registro versionado de decisões, ADRs e estado atual | mergeado (`0ea5b16`) |
-| [#12](https://github.com/tiheat/android-assistant/pull/12) | feat(stt): transcrição via LiteLLM com reserva no aparelho e correções do Whisper | **aberto** (em revisão; Transcrição da fala no padrão Lume; A32 pendente) |
-| [#13](https://github.com/tiheat/android-assistant/pull/13) | fix(wake): gravação de áudio de diagnóstico vira opt-in (desligada por padrão em debug) | mergeado (`2cafbee`) |
-| [#14](https://github.com/tiheat/android-assistant/pull/14) | docs(decisions): correções da revisão do registro (CI real, Lume v2 aprovado, responsabilidades) | mergeado (`4b8953f`) |
-| [#15](https://github.com/tiheat/android-assistant/pull/15) | fix(privacy): não envia histórico anterior ao LLM com o aparelho bloqueado | mergeado (`0dc0c0e`; ADR 0008; A32 pendente) |
-| [#16](https://github.com/tiheat/android-assistant/pull/16) | test(data): corrige flake de FileStorage no SettingsRepositoryTest | mergeado (`1ba0f8a`) |
-| [#17](https://github.com/tiheat/android-assistant/pull/17) | fix(network): exige HTTPS em release e libera cleartext só em debug | mergeado (`0ce39c6`) |
-| [#18](https://github.com/tiheat/android-assistant/pull/18) | docs(licenças): adiciona avisos de terceiros, atribuição e pendências (ADR 0015) | mergeado (`a35f3f2`) |
-| [#19](https://github.com/tiheat/android-assistant/pull/19) | fix(voice): corrige TTS sem onDone e download automático em rede medida (P2-6, P2-8) | mergeado (`ba73065`) |
-| [#20](https://github.com/tiheat/android-assistant/pull/20) | fix(voice): assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | mergeado (`bcbd069`) |
-| [#21](https://github.com/tiheat/android-assistant/pull/21) | fix: corrige achados P2 de áudio, SSE, erros HTTP e modelos | mergeado (`840fb38`) |
-| [#22](https://github.com/tiheat/android-assistant/pull/22) | ci(instrumented): roda wake surface no CI e falha classe pulada | mergeado (`f884372`; ADR 0011) |
-| [#23](https://github.com/tiheat/android-assistant/pull/23) | feat(ui): Lume v2 + Design System em todo o app | mergeado (`b902890`; ADR 0009/0010; A32 pendente; #10 portou Voz e #12 porta Transcrição da fala) |
-| [#24](https://github.com/tiheat/android-assistant/pull/24) | docs(licenças): licencia código próprio em Apache-2.0 | mergeado (`e00cfa9`; ADR 0015) |
+| [#1](https://github.com/tiheat/lume-android-assistant/pull/1) | feat(wake): openWakeWord com diagnóstico e calibração | mergeado |
+| [#2](https://github.com/tiheat/lume-android-assistant/pull/2) | feat(tts): respostas de voz sem markdown, emojis e links | mergeado |
+| [#3](https://github.com/tiheat/lume-android-assistant/pull/3) | feat(voice): abre painel do assistente ao detectar wake word fora da tela | mergeado (`0174211`) |
+| [#4](https://github.com/tiheat/lume-android-assistant/pull/4) | test: adiciona testes de borda para módulos existentes | mergeado |
+| [#5](https://github.com/tiheat/lume-android-assistant/pull/5) | ci: adiciona workflows do GitHub Actions e documenta o CI | mergeado |
+| [#6](https://github.com/tiheat/lume-android-assistant/pull/6) | chore(serena): adiciona configuração do Serena | mergeado |
+| [#7](https://github.com/tiheat/lume-android-assistant/pull/7) | chore(design): guardrails de tokens do Design System, previews e documentação | mergeado |
+| [#8](https://github.com/tiheat/lume-android-assistant/pull/8) | ci: roda workflows em PR para main e push apenas na main | mergeado |
+| [#9](https://github.com/tiheat/lume-android-assistant/pull/9) | test(audio): corrige flake do fan-out no AudioCaptureTest | mergeado |
+| [#10](https://github.com/tiheat/lume-android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | mergeado (`5aa38d7`; ADR 0006; seção Voz no DS; A32 pendente) |
+| [#11](https://github.com/tiheat/lume-android-assistant/pull/11) | docs(decisions): cria registro versionado de decisões, ADRs e estado atual | mergeado (`0ea5b16`) |
+| [#12](https://github.com/tiheat/lume-android-assistant/pull/12) | feat(stt): transcrição via LiteLLM com reserva no aparelho e correções do Whisper | **aberto** (em revisão; Transcrição da fala no padrão Lume; A32 pendente) |
+| [#13](https://github.com/tiheat/lume-android-assistant/pull/13) | fix(wake): gravação de áudio de diagnóstico vira opt-in (desligada por padrão em debug) | mergeado (`2cafbee`) |
+| [#14](https://github.com/tiheat/lume-android-assistant/pull/14) | docs(decisions): correções da revisão do registro (CI real, Lume v2 aprovado, responsabilidades) | mergeado (`4b8953f`) |
+| [#15](https://github.com/tiheat/lume-android-assistant/pull/15) | fix(privacy): não envia histórico anterior ao LLM com o aparelho bloqueado | mergeado (`0dc0c0e`; ADR 0008; A32 pendente) |
+| [#16](https://github.com/tiheat/lume-android-assistant/pull/16) | test(data): corrige flake de FileStorage no SettingsRepositoryTest | mergeado (`1ba0f8a`) |
+| [#17](https://github.com/tiheat/lume-android-assistant/pull/17) | fix(network): exige HTTPS em release e libera cleartext só em debug | mergeado (`0ce39c6`) |
+| [#18](https://github.com/tiheat/lume-android-assistant/pull/18) | docs(licenças): adiciona avisos de terceiros, atribuição e pendências (ADR 0015) | mergeado (`a35f3f2`) |
+| [#19](https://github.com/tiheat/lume-android-assistant/pull/19) | fix(voice): corrige TTS sem onDone e download automático em rede medida (P2-6, P2-8) | mergeado (`ba73065`) |
+| [#20](https://github.com/tiheat/lume-android-assistant/pull/20) | fix(voice): assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | mergeado (`bcbd069`) |
+| [#21](https://github.com/tiheat/lume-android-assistant/pull/21) | fix: corrige achados P2 de áudio, SSE, erros HTTP e modelos | mergeado (`840fb38`) |
+| [#22](https://github.com/tiheat/lume-android-assistant/pull/22) | ci(instrumented): roda wake surface no CI e falha classe pulada | mergeado (`f884372`; ADR 0011) |
+| [#23](https://github.com/tiheat/lume-android-assistant/pull/23) | feat(ui): Lume v2 + Design System em todo o app | mergeado (`b902890`; ADR 0009/0010; A32 pendente; #10 portou Voz e #12 porta Transcrição da fala) |
+| [#24](https://github.com/tiheat/lume-android-assistant/pull/24) | docs(licenças): licencia código próprio em Apache-2.0 | mergeado (`e00cfa9`; ADR 0015) |
 
 ## Como manter o registro vivo
 

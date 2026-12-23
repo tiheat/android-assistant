@@ -1,6 +1,6 @@
-# Android Assistant
+# Lume - Android Assistant
 
-[![CI](https://github.com/tiheat/android-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/tiheat/android-assistant/actions/workflows/ci.yml)
+[![CI](https://github.com/tiheat/lume-android-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/tiheat/lume-android-assistant/actions/workflows/ci.yml)
 
 Assistente de voz para Android: diga **"Hey Jarvis"**, fale o pedido em português e ouça a
 resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word (openWakeWord) e VAD rodam no
@@ -42,7 +42,7 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 |---|---|
 | Barge-in | Não há: o microfone fica fechado enquanto transcreve/pensa/fala (evita o eco do alto-falante disparar KWS/VAD). Interrompe-se pelo botão **Cancelar** (tela ou notificação). |
 | Foco de áudio | `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`) da wake word até voltar a escutar: música de outros apps abaixa. Perder o foco (ligação) cancela a interação. Foco **recusado** (ligação em curso): sem bipe, tom nem fala — a resposta fica só na tela, com aviso. |
-| Wake lock | `PARTIAL_WAKE_LOCK` (`AndroidAssistant:listening`) durante a sessão inteira, inclusive em Listening, para a escuta seguir com a tela apagada. Renovado a cada 5 min (o lock tem teto de 10 min) e solto em todos os caminhos (parar, erro, invocação atendida). |
+| Wake lock | `PARTIAL_WAKE_LOCK` (`Lume:listening`) durante a sessão inteira, inclusive em Listening, para a escuta seguir com a tela apagada. Renovado a cada 5 min (o lock tem teto de 10 min) e solto em todos os caminhos (parar, erro, invocação atendida). |
 | Sinais sonoros | Bipe curto depois da wake word; tom grave de erro (`TONE_PROP_NACK`, 350 ms) quando a interação de voz falha (nada ouvido, texto vazio, sem configuração, LLM, resposta vazia, sem voz, teto de tempo) ou a sessão para por falha. Texto digitado sem sessão não toca. |
 | Teto da resposta | `replyTimeoutMs` = 120 s para Thinking + Speaking (LLM travado, TTS sem fim): para a fala e volta a escutar com aviso. Além do teto total, cada trecho do TTS tem teto proporcional ao texto (15–60 s, parametrizável; frases longas são divididas em trechos de até 240 caracteres e o `onRangeStart` renova o watchdog de um TTS lento que progride); o timer vale só para a cabeça da fila e não reinicia ao enfileirar/remover frases atrás. Se o TTS morrer/atualizar sem `onDone`, ou der erro, o watchdog para a fala, desliga e recria o `TextToSpeech` e o microfone reabre bem antes de 120 s; falha de inicialização também é tentada de novo na próxima fala. O TTS usa `USAGE_ASSISTANT`/`CONTENT_TYPE_SPEECH`. |
 | Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações (acrescido do prompt base de voz). A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
@@ -97,10 +97,10 @@ Ligado, o app ouve "Hey Jarvis" com a tela apagada e o app fechado:
 - **Bateria**: a tela avisa se o app está sob otimização de bateria e pede a isenção
   (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`). Na Samsung, também:
   1. Configurações → Bateria e cuidados do aparelho → Bateria → Limites de uso em segundo
-     plano: tirar o Assistente de "Apps em suspensão" e "Apps em suspensão profunda" e colocar
+     plano: tirar o Lume de "Apps em suspensão" e "Apps em suspensão profunda" e colocar
      em "Apps que nunca são suspensos";
-  2. Configurações → Apps → Assistente → Bateria: "Sem restrições";
-  3. Recentes: tocar no ícone do Assistente → "Manter aberto" (cadeado).
+  2. Configurações → Apps → Lume → Bateria: "Sem restrições";
+  3. Recentes: tocar no ícone do Lume → "Manter aberto" (cadeado).
   Os mesmos passos aparecem em Configurações → *Escuta sempre ligada*.
 - **Memória**: só a wake word fica carregada escutando. VAD e Whisper são criados a cada
   interação: o Whisper carrega em paralelo com a captura e é solto logo depois da transcrição,
@@ -143,7 +143,7 @@ notificação (ou direto, se o usuário tiver dado "Aparecer sobre outros apps",
 - **Escolher**: Configurações do app → *Assistente padrão do Android* → **Escolher assistente
   digital**. O pedido pelo RoleManager não mostra diálogo para este papel (o sistema recusa na
   hora), então a tela abre `ACTION_VOICE_INPUT_SETTINGS` (no Galaxy: *Aplic. auxílio aparelho*;
-  fallback *Apps padrão*). Escolha **Assistente** e confirme.
+  fallback *Apps padrão*). Escolha **Lume** e confirme.
 - **Invocar**: botão/gesto de assistente do sistema (ex.: segurar o botão Início/gesto do canto;
   `adb shell input keyevent KEYCODE_ASSIST`), com o app em segundo plano, com a tela bloqueada
   ou apagada. A `AssistantSession` abre a `AssistActivity`: painel inferior translúcido que
@@ -299,9 +299,9 @@ x86; o emulador local é arm64) corta ~65 MB.
 - `files/diag/wake.conf` (formato `chave=valor`):
   ```sh
   # só afinar o limiar, sem gravar áudio:
-  adb shell "run-as com.tiago.androidassistant sh -c 'mkdir -p files/diag && printf \"threshold=0.5\n\" > files/diag/wake.conf'"
+  adb shell "run-as com.tiago.lume sh -c 'mkdir -p files/diag && printf \"threshold=0.5\n\" > files/diag/wake.conf'"
   # diagnóstico com áudio (opt-in): últimos 30 s em kws_last.wav + janelas em collect/:
-  adb shell "run-as com.tiago.androidassistant sh -c 'mkdir -p files/diag && printf \"dump=1\ncollect=1\nmax_files=60\n\" >> files/diag/wake.conf'"
+  adb shell "run-as com.tiago.lume sh -c 'mkdir -p files/diag && printf \"dump=1\ncollect=1\nmax_files=60\n\" >> files/diag/wake.conf'"
   ```
   `threshold` muda o limiar sem recompilar e não ativa gravação. `dump=1` grava só
   `files/diag/kws_last.wav` (~0,92 MiB, últimos 30 s, sobrescrito atomicamente a cada janela —
@@ -405,10 +405,10 @@ roda em PR, nem de fork, nem em push); decisões e limitações no
 aparecer no GitHub e só pode ser disparado **a partir da `main`** (política do environment).
 
 ```sh
-gh workflow run release.yml --repo tiheat/android-assistant --ref main \
+gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main \
   -f artifact=both -f version_name=0.2.0 -f version_code=2 -f signing=auto
-gh run watch --repo tiheat/android-assistant
-gh run download --repo tiheat/android-assistant <run-id>   # artifact release-<formato>-<sha>-<assinatura>, 14 dias
+gh run watch --repo tiheat/lume-android-assistant
+gh run download --repo tiheat/lume-android-assistant <run-id>   # artifact release-<formato>-<sha>-<assinatura>, 14 dias
 ```
 
 O run tem dois jobs: **`plan`** (sem secrets) valida os inputs, fixa o commit e escreve no resumo
@@ -425,7 +425,7 @@ valida sem enviar mapping ao Sentry nem publicar artefato).
 **Versão:** sem input, o build usa `versionCode = 1` e `versionName = 0.1.0` do
 `build.gradle.kts`, o que só serve para builds manuais de teste. Com keystore de produção o job
 exige `version_code` explícito, e ele precisa ser **maior que o do último build enviado à Play**
-(o job não consulta a Play; controle manual até a [issue #29](https://github.com/tiheat/android-assistant/issues/29)).
+(o job não consulta a Play; controle manual até a [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29)).
 
 ### Environment `release` (já configurado)
 
@@ -440,14 +440,14 @@ cadastrar o keystore real:
 Para recriar ou conferir pela linha de comando:
 
 ```sh
-gh api -X PUT repos/tiheat/android-assistant/environments/release --input - <<'EOF'
+gh api -X PUT repos/tiheat/lume-android-assistant/environments/release --input - <<'EOF'
 {"wait_timer":0,"prevent_self_review":false,"reviewers":[{"type":"User","id":48189090}],
  "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true},
  "can_admins_bypass":false}
 EOF
-gh api -X POST repos/tiheat/android-assistant/environments/release/deployment-branch-policies \
+gh api -X POST repos/tiheat/lume-android-assistant/environments/release/deployment-branch-policies \
   -f name=main -f type=branch
-gh api repos/tiheat/android-assistant/environments/release --jq '.protection_rules'
+gh api repos/tiheat/lume-android-assistant/environments/release --jq '.protection_rules'
 ```
 
 A aprovação protege contra disparo acidental e contra código não revisado de outra branch, mas
@@ -470,15 +470,15 @@ Gerar o keystore e cadastrar os secrets (o `gh secret set` lê da entrada, sem p
 linha de comando; guarde o keystore e as senhas fora do repositório):
 
 ```sh
-keytool -genkeypair -v -keystore ~/keys/android-assistant-upload.keystore -storetype PKCS12 \
+keytool -genkeypair -v -keystore ~/keys/lume-upload.keystore -storetype PKCS12 \
   -alias upload -keyalg RSA -keysize 4096 -validity 10000
-base64 -i ~/keys/android-assistant-upload.keystore | tr -d '\n' \
-  | gh secret set ANDROID_KEYSTORE_BASE64 --env release --repo tiheat/android-assistant
-gh secret set KEYSTORE_PASSWORD --env release --repo tiheat/android-assistant   # pede o valor
-gh secret set KEY_ALIAS --env release --repo tiheat/android-assistant --body upload
-gh secret set KEY_PASSWORD --env release --repo tiheat/android-assistant
-gh secret set SENTRY_DSN --env release --repo tiheat/android-assistant
-gh secret set SENTRY_AUTH_TOKEN --env release --repo tiheat/android-assistant
+base64 -i ~/keys/lume-upload.keystore | tr -d '\n' \
+  | gh secret set ANDROID_KEYSTORE_BASE64 --env release --repo tiheat/lume-android-assistant
+gh secret set KEYSTORE_PASSWORD --env release --repo tiheat/lume-android-assistant   # pede o valor
+gh secret set KEY_ALIAS --env release --repo tiheat/lume-android-assistant --body upload
+gh secret set KEY_PASSWORD --env release --repo tiheat/lume-android-assistant
+gh secret set SENTRY_DSN --env release --repo tiheat/lume-android-assistant
+gh secret set SENTRY_AUTH_TOKEN --env release --repo tiheat/lume-android-assistant
 ```
 
 O job confere o keystore antes do build: base64 válido, `KEYSTORE_PASSWORD` + `KEY_ALIAS` com
@@ -499,7 +499,7 @@ com o escopo mínimo de upload de debug files/releases do projeto.
   run): serve para instalar e testar, não para a Play, e não atualiza a instalação de outro run
   nem de um build debug local (desinstale antes).
 - Envio à Play (faixas, Play App Signing) e upload de símbolos nativos (`ndk.debugSymbolLevel`, para
-  os `.so` do sherpa/ORT) ficam para a [issue #29](https://github.com/tiheat/android-assistant/issues/29).
+  os `.so` do sherpa/ORT) ficam para a [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29).
 
 Localmente: `mise run release` (variáveis `RELEASE_ARTIFACT`, `RELEASE_VERSION_CODE`,
 `RELEASE_VERSION_NAME`, `RELEASE_DEBUG_SIGNING=true` ou `ANDROID_KEYSTORE_PATH` +

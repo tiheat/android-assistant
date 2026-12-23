@@ -1,6 +1,6 @@
 # Testes e2e: catálogo de cenários e roteiro no aparelho
 
-Estratégia e decisões: [ADR 0017](decisions/0017-testes-e2e-ci.md). Issue: [#30](https://github.com/tiheat/android-assistant/issues/30).
+Estratégia e decisões: [ADR 0017](decisions/0017-testes-e2e-ci.md). Issue: [#30](https://github.com/tiheat/lume-android-assistant/issues/30).
 
 Este documento é o **catálogo completo** dos cenários e2e (voz, rede/LLM, ciclo de vida, UI, TTS,
 release, métricas) e o **roteiro para rodar a suíte no Galaxy A32** (os cenários que dependem de

@@ -6,10 +6,10 @@
   [.github/workflows/design-guardrails.yml](../../.github/workflows/design-guardrails.yml),
   [.github/workflows/android-instrumented.yml](../../.github/workflows/android-instrumented.yml),
   [README — CI](../../README.md#ci-github-actions),
-  [PR #5](https://github.com/tiheat/android-assistant/pull/5),
-  [PR #8](https://github.com/tiheat/android-assistant/pull/8),
-  [PR #9](https://github.com/tiheat/android-assistant/pull/9),
-  [PR #16](https://github.com/tiheat/android-assistant/pull/16)
+  [PR #5](https://github.com/tiheat/lume-android-assistant/pull/5),
+  [PR #8](https://github.com/tiheat/lume-android-assistant/pull/8),
+  [PR #9](https://github.com/tiheat/lume-android-assistant/pull/9),
+  [PR #16](https://github.com/tiheat/lume-android-assistant/pull/16)
 
 ## Contexto
 
@@ -89,18 +89,18 @@ pull_request).
 - **Push do merge `0174211` (PR #3):** o workflow **CI** falhou em
   `SettingsRepositoryTest > "escuta sempre ligada sobrevive a um novo processo"`
   (`java.lang.IllegalStateException`, `FileStorage.kt:52`; 250 testes, 1 failed, 1 skipped) — run
-  [51209144399](https://github.com/tiheat/android-assistant/actions/runs/51209144399). O workflow
+  [51209144399](https://github.com/tiheat/lume-android-assistant/actions/runs/51209144399). O workflow
   **Design System guardrails** passou no mesmo push
-  ([51209144453](https://github.com/tiheat/android-assistant/actions/runs/51209144453)).
+  ([51209144453](https://github.com/tiheat/lume-android-assistant/actions/runs/51209144453)).
 - **Falha intermitente:** o mesmo código passou em `0ea5b16` — não há mudança em `app/` entre
   `0174211` e `0ea5b16`, e o CI do PR #3 (`c13a27e`) também passou. O CI e os guardrails passaram
   no push `0ea5b16`
-  ([51210321194](https://github.com/tiheat/android-assistant/actions/runs/51210321194),
-  [51210321320](https://github.com/tiheat/android-assistant/actions/runs/51210321320)).
-- **Status atual:** falha intermitente corrigida no [PR #16](https://github.com/tiheat/android-assistant/pull/16)
+  ([51210321194](https://github.com/tiheat/lume-android-assistant/actions/runs/51210321194),
+  [51210321320](https://github.com/tiheat/lume-android-assistant/actions/runs/51210321320)).
+- **Status atual:** falha intermitente corrigida no [PR #16](https://github.com/tiheat/lume-android-assistant/pull/16)
   (merge `1ba0f8a`); sem pendência de correção do teste. **CI da `main` pós-#16 (`1ba0f8a`): verde**
-  — CI ([51212704893](https://github.com/tiheat/android-assistant/actions/runs/51212704893)) e
-  guardrails ([51212704992](https://github.com/tiheat/android-assistant/actions/runs/51212704992)).
+  — CI ([51212704893](https://github.com/tiheat/lume-android-assistant/actions/runs/51212704893)) e
+  guardrails ([51212704992](https://github.com/tiheat/lume-android-assistant/actions/runs/51212704992)).
 
 ## Alternativas e consequências
 
@@ -115,8 +115,8 @@ pull_request).
 ## Links
 
 - [README — CI (GitHub Actions)](../../README.md#ci-github-actions)
-- [PR #5 — workflows do GitHub Actions](https://github.com/tiheat/android-assistant/pull/5)
-- [PR #8 — gatilhos PR main + push só main](https://github.com/tiheat/android-assistant/pull/8)
-- [PR #9 — correção de flake no AudioCaptureTest](https://github.com/tiheat/android-assistant/pull/9)
-- [PR #16 — correção do flake de DataStore no SettingsRepositoryTest](https://github.com/tiheat/android-assistant/pull/16)
+- [PR #5 — workflows do GitHub Actions](https://github.com/tiheat/lume-android-assistant/pull/5)
+- [PR #8 — gatilhos PR main + push só main](https://github.com/tiheat/lume-android-assistant/pull/8)
+- [PR #9 — correção de flake no AudioCaptureTest](https://github.com/tiheat/lume-android-assistant/pull/9)
+- [PR #16 — correção do flake de DataStore no SettingsRepositoryTest](https://github.com/tiheat/lume-android-assistant/pull/16)
 - [.github/pull_request_template.md](../../.github/pull_request_template.md)

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fundo Creme do ícone do Lume (ADR 0021): base #FBF3EA com brilhos pêssego e sálvia. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FBF3EA"
+        android:pathData="M0,0h108v108h-108z" />
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="88"
+                android:centerY="22"
+                android:gradientRadius="78">
+                <item android:offset="0" android:color="#BFFFBE9E" />
+                <item android:offset="1" android:color="#00FFBE9E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="18"
+                android:centerY="96"
+                android:gradientRadius="78">
+                <item android:offset="0" android:color="#99B0CEB4" />
+                <item android:offset="1" android:color="#00B0CEB4" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

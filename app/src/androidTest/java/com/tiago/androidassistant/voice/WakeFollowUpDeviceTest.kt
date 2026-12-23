@@ -68,7 +68,7 @@ import java.util.concurrent.atomic.AtomicReference
  * ```
  * adb shell am instrument -w -e wakeSurface true \
  *   -e class com.tiago.androidassistant.voice.WakeFollowUpDeviceTest \
- *   com.tiago.androidassistant.test/androidx.test.runner.AndroidJUnitRunner
+ *   com.tiago.lume.test/androidx.test.runner.AndroidJUnitRunner
  * ```
  */
 @OptIn(ExperimentalCoroutinesApi::class)

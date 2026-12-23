@@ -29,7 +29,7 @@ repositório público pessoal.
   da main thread.
 - **Portas e adaptadores:** `core/` define a máquina de estados e portas (`Microphone`,
   `VoiceEngineLoader`, `AudioFocus`, `WakeCue`); as implementações Android ficam em
-  `AndroidAssistantPorts.kt` e nos pacotes `audio/`, `data/`, `llm/`, `service/`, `voice/`.
+  `LumePorts.kt` e nos pacotes `audio/`, `data/`, `llm/`, `service/`, `voice/`.
 - **Escrita/leitura de código por agentes:** LSP Kotlin via Serena (ver [ADR 0013](0013-serena-e-registro.md)).
 
 ## Alternativas e consequências

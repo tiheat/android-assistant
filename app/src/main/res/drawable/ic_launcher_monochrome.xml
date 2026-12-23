@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone temático (Android 13+): corpo com olhos e sorriso vazados, mais o anel a 60%. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M26,55.12 A24.64,29.12 0 0 1 50.64,26 A31.36,24.64 0 0 1 82,50.64 A29.12,31.36 0 0 1 52.88,82 A26.88,26.88 0 0 1 26,55.12Z M40.13,50.71a3.99,3.99 0 1,0 7.97,0a3.99,3.99 0 1,0 -7.97,0Z M59.9,50.71a3.99,3.99 0 1,0 7.97,0a3.99,3.99 0 1,0 -7.97,0Z M60.62,61.07A7.05,6.23 0 0 1 47.38,61.07L49.79,60.19A4.48,3.66 0 0 0 58.21,60.19Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:fillAlpha="0.6"
+        android:fillType="evenOdd"
+        android:pathData="M19.6,54a34.4,34.4 0 1,0 68.8,0a34.4,34.4 0 1,0 -68.8,0Z M21.2,54a32.8,32.8 0 1,0 65.6,0a32.8,32.8 0 1,0 -65.6,0Z" />
+</vector>

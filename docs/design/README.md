@@ -89,3 +89,28 @@ As previews fazem parte do código e passam pelo mesmo guardrail: nada de cores/
 - **No PR**: anexe os prints das previews (obrigatório para telas) e descreva decisões de design tomadas; a revisão de design acontece nos prints antes do merge.
   - Prints versionados no repositório (ex.: `docs/design/lume-v2/previews/`) devem ser referenciados no corpo do PR por URL **fixada no commit** (`https://raw.githubusercontent.com/<owner>/<repo>/<sha>/docs/...`), nunca pelo nome do branch. O link de branch quebra quando o branch é apagado depois do merge; commits de PR continuam acessíveis pelo GitHub (`refs/pull/N/head`) mesmo com squash. Depois do merge, a referência estável é o caminho do arquivo na `main`.
 - **Ao migrar telas para o Design System**: atualize a documentação da tela/tokens e reduza a baseline em `config/design-system-baseline.txt`.
+
+## Ícone e splash do Lume
+
+Decisão no [ADR 0021](../decisions/0021-rebrand-lume.md). Conceito **A, a carinha do Lume**, sempre
+no **tema Creme** (o launcher não conhece o tema escolhido no app).
+
+| Peça | Arquivo | Cores |
+| --- | --- | --- |
+| Fundo do ícone | `res/drawable/ic_launcher_background.xml` | base `#FBF3EA`, brilho pêssego `#FFBE9E` (canto superior direito) e sálvia `#B0CEB4` (inferior esquerdo) |
+| Primeiro plano | `res/drawable/ic_launcher_foreground.xml` | gradiente radial `#FFDECF` → `#FFC3A8` → `#CC6B49`, olhos e sorriso `#3A2014` a 66% |
+| Monocromático (Android 13+) | `res/drawable/ic_launcher_monochrome.xml` | carinha com olhos e sorriso vazados + anel a 60% |
+| Adaptativo | `res/mipmap-anydpi-v26/ic_launcher.xml` | `background` + `foreground` + `monochrome` |
+| Notificação | `res/drawable/ic_stat_assistant.xml` | branco com alpha (carinha vazada) |
+| Splash | claro: o próprio `res/drawable/ic_launcher_foreground.xml` (sem cópia); escuro: `res/drawable/ic_splash_lume_night.xml` (`#FFE5D8` → `#FFD0B8` → `#D97855`, traços `#26160E` a 70%). O ícone da splash não leva anel de máscara nem fundo próprio (sem `windowSplashScreenIconBackgroundColor`): a carinha e o anel desenhados ficam direto sobre o fundo da janela | fundo `#FBF3EA` / `#1B1411` (`lume_window_background`) |
+| Play Store 512 | [`brand/lume-playstore-512.png`](brand/lume-playstore-512.png) | fora do APK |
+
+- Splash: `androidx.core:core-splashscreen`; `Theme.Lume.Splash` só na `MainActivity`
+  (`installSplashScreen()` antes do `super.onCreate`), com `postSplashScreenTheme` = `Theme.Lume`.
+  A `AssistActivity` (`Theme.Lume.Assist`) não tem splash, para o painel abrir direto.
+- Cores cruas do ícone e do splash vivem só em recursos XML (o guardrail não olha XML); em Kotlin
+  continuam valendo os tokens do Design System.
+- Prints: [`lume-v2/previews/rebrand-lume/`](lume-v2/previews/rebrand-lume/): ícone no launcher,
+  splash, notificação e telas com o nome (emulador API 37, build debug), mais a folha do conceito A
+  aprovada (formas círculo/squircle, ícone temático e notificação). O launcher do emulador não
+  aplica ícone temático; essa variante só aparece na folha do conceito.

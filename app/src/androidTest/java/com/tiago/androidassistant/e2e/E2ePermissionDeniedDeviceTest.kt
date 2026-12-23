@@ -31,10 +31,10 @@ import java.util.regex.Pattern
  * este teste só roda num passe próprio com a permissão já revogada antes de o processo subir:
  *
  * ```
- * adb shell pm revoke com.tiago.androidassistant android.permission.RECORD_AUDIO
+ * adb shell pm revoke com.tiago.lume android.permission.RECORD_AUDIO
  * adb shell am instrument -w -e permissionDenied true \
  *   -e class com.tiago.androidassistant.e2e.E2ePermissionDeniedDeviceTest \
- *   com.tiago.androidassistant.test/androidx.test.runner.AndroidJUnitRunner
+ *   com.tiago.lume.test/androidx.test.runner.AndroidJUnitRunner
  * ```
  * (`.github/scripts/run-instrumented.sh` faz isso no smoke). No passe normal é pulado.
  */
@@ -68,7 +68,8 @@ class E2ePermissionDeniedDeviceTest {
         val h = E2eHarness().also { harness = it }
         scenario = ActivityScenario.launch(MainActivity::class.java)
         val start = targetContext.getString(R.string.assistant_start_listening)
-        compose.waitUntil(30_000) { compose.onAllNodesWithText(start).fetchSemanticsNodes().isNotEmpty() }
+        // A hierarquia do Compose só existe depois da splash (ADR 0021).
+        compose.waitUntil(30_000) { runCatching { compose.onAllNodesWithText(start).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
         compose.onNodeWithText(start).performClick()
 
         // Diálogo do sistema (permissioncontroller no Android 10+, packageinstaller antes).

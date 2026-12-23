@@ -26,7 +26,7 @@ de bateria. Android 14/15 restringem iniciar FGS de microfone pelo background.
   matar o processo, o serviço é recriado e volta a escutar. Tirar o app dos recentes não para a
   escuta (`onTaskRemoved`); **Parar** (notificação ou "Parar escuta") desliga também o modo, senão
   ele voltaria no boot. "Forçar parada" nos ajustes do Android desliga até o app ser aberto.
-- **Wake lock:** `PARTIAL_WAKE_LOCK` (`AndroidAssistant:listening`) durante a sessão inteira,
+- **Wake lock:** `PARTIAL_WAKE_LOCK` (tag `Lume:listening`; era `AndroidAssistant:listening` até o [ADR 0021](0021-rebrand-lume.md)) durante a sessão inteira,
   inclusive em Listening, para a escuta seguir com a tela apagada; renovado a cada 5 min (o lock
   tem teto de 10 min) e solto em todos os caminhos (parar, erro, invocação atendida).
 - **Restauração:** `ListeningRestoreReceiver` em `BOOT_COMPLETED` e `MY_PACKAGE_REPLACED`

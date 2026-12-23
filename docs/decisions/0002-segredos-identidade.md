@@ -8,7 +8,7 @@
 
 ## Contexto
 
-O projeto é pessoal e público em `https://github.com/tiheat/android-assistant`. O app usa uma API
+O projeto é pessoal e público em `https://github.com/tiheat/lume-android-assistant` (antes `tiheat/android-assistant`; [ADR 0021](0021-rebrand-lume.md)). O app usa uma API
 key opcional para o LiteLLM e é mantido com apoio de sessões de agentes, que lidam com segredos
 de infraestrutura (ex.: chaves de API) fora do repositório.
 
@@ -56,4 +56,4 @@ de infraestrutura (ex.: chaves de API) fora do repositório.
 ## Links
 
 - [Validação manual no aparelho](../validacao-manual-aparelho.md) (configurações e checklist com o LiteLLM real)
-- [PR #4 — testes de borda (SecretStoreDeviceTest)](https://github.com/tiheat/android-assistant/pull/4)
+- [PR #4 — testes de borda (SecretStoreDeviceTest)](https://github.com/tiheat/lume-android-assistant/pull/4)

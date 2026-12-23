@@ -259,7 +259,7 @@ object ScreenWaker {
         val power = context.getSystemService(PowerManager::class.java) ?: return
         val wl = lock ?: power.newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
-            "AndroidAssistant:wakeScreen",
+            "Lume:wakeScreen",
         ).apply { setReferenceCounted(false) }.also { lock = it }
         runCatching { wl.acquire(HOLD_MS) }.onFailure { Log.w(TAG, "não acendeu a tela", it) }
         Log.i(TAG, "tela acesa para o painel (interactive=${power.isInteractive})")

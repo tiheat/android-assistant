@@ -75,4 +75,4 @@ pesado, com binários de licença restritiva e builds lentos.
 - [README — Arquitetura (Modelos)](../../README.md#arquitetura)
 - [README — Wake word: licença e ONNX Runtime](../../README.md#wake-word-openwakeword)
 - [README — Requisitos](../../README.md#requisitos)
-- [PR #1 — openWakeWord e AAR estático](https://github.com/tiheat/android-assistant/pull/1)
+- [PR #1 — openWakeWord e AAR estático](https://github.com/tiheat/lume-android-assistant/pull/1)

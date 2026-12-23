@@ -1,6 +1,6 @@
 # Avisos e licenças de terceiros
 
-Este repositório e o aplicativo **Android Assistant** (`com.tiago.androidassistant`) usam
+Este repositório e o aplicativo **Lume - Android Assistant** (`com.tiago.lume`) usam
 componentes, bibliotecas e modelos de terceiros. Este arquivo reúne os avisos e atribuições
 exigidos pelas licenças aplicáveis. Cada componente continua licenciado pelos seus respectivos
 autores; em caso de divergência, prevalece o texto original da licença em
@@ -11,12 +11,12 @@ Uma cópia idêntica deste arquivo é empacotada no APK em
 obrigatórios ficam em `app/src/main/assets/licenses/` (índice em `licenses/INDEX.md`; no APK,
 `assets/licenses/`), e a futura tela in-app de licenças deve exibir este arquivo e todos os
 textos listados em `INDEX.md` (pendente de implementação junto do Design System — ver
-[ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).
+[ADR 0015](https://github.com/tiheat/lume-android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).
 
 > **Licença do código próprio:** o código-fonte próprio deste projeto é licenciado sob a
-> [Apache License 2.0](https://github.com/tiheat/android-assistant/blob/main/LICENSE) (texto
+> [Apache License 2.0](https://github.com/tiheat/lume-android-assistant/blob/main/LICENSE) (texto
 > completo em `LICENSE` na raiz; Copyright 2026 Tiago Almeida), conforme o
-> [ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md).
+> [ADR 0015](https://github.com/tiheat/lume-android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md).
 > A Apache-2.0 cobre **somente** o código próprio e **não altera nem concede direitos** sobre
 > componentes, bibliotecas, fontes, modelos ou outros ativos de terceiros, que permanecem sob suas
 > próprias licenças. Em especial, os três modelos pré-treinados do openWakeWord usados pela wake
@@ -79,7 +79,7 @@ Consequências:
   (dos três modelos, não só do `hey_jarvis_v0.1.onnx`). Para uso comercial do app seria
   necessário treinar modelos próprios ou migrar para outra wake word/feature extractor de
   licença permissiva (ex.: microWakeWord `hey_jarvis`, Apache-2.0) — ver
-  [ADR 0004](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0004-wake-word.md).
+  [ADR 0004](https://github.com/tiheat/lume-android-assistant/blob/main/docs/decisions/0004-wake-word.md).
 - **Atribuição:** o crédito a David Scripka e a indicação da licença devem ser mantidos em
   cópias e distribuições que usem os modelos.
 - **Share-alike:** adaptações/derivados dos modelos devem ser distribuídos sob a mesma licença
@@ -150,7 +150,7 @@ referência dos testes. Não grave chaves de API no repositório.
 
 **Risco conhecido:** voz sintética pode não ser detectada pela wake word nem transcrita exatamente
 como as vozes anteriores; os testes de wake/STT dos dispositivos e do CI validam os novos arquivos
-([ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).
+([ADR 0015](https://github.com/tiheat/lume-android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).
 
 ## Textos completos (assets do APK)
 
@@ -187,5 +187,5 @@ Os textos completos exigidos pelas licenças/avisos ficam em `app/src/main/asset
 - A tela in-app de licenças (exibindo `assets/third_party_notices.md` e todos os textos listados
   em `assets/licenses/INDEX.md`) está **pendente** e deve ser implementada dentro da camada do
   Design System, com previews e prints no PR (ver
-  [ADR 0010](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0010-design-system-guardrails.md)
-  e [ADR 0015](https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).
+  [ADR 0010](https://github.com/tiheat/lume-android-assistant/blob/main/docs/decisions/0010-design-system-guardrails.md)
+  e [ADR 0015](https://github.com/tiheat/lume-android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md)).

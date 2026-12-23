@@ -1,7 +1,7 @@
 # ADR 0009 — Design: direção Lume e Lume v2
 
 - **Status:** aprovada (decisões do usuário em 22/12/2026) e implementada no
-  [PR #23](https://github.com/tiheat/android-assistant/pull/23) (mergeado em `b902890`);
+  [PR #23](https://github.com/tiheat/lume-android-assistant/pull/23) (mergeado em `b902890`);
   validação no Galaxy A32 `pendente`.
 - **Registrado em:** 22/12/2026; atualizado em 22/12/2026 com a aprovação e a implementação.
 - **Evidências:** especificação versionada em [docs/design/lume-v2/](../design/lume-v2/README.md)
@@ -130,5 +130,5 @@ nas cores de ação/estado, `onPrimary` ≥ 3:1 sobre `tertiary`) e não cobra 3
 - [ADR 0004 — wake word](0004-wake-word.md)
 - [ADR 0008 — assistente, painel e continuidade](0008-assistente-painel-continuidade.md)
 - [ADR 0010 — guardrails do Design System](0010-design-system-guardrails.md)
-- [PR #7 — guardrails de Design System e documentação de design](https://github.com/tiheat/android-assistant/pull/7)
-- [PR #23 — Lume v2 + Design System](https://github.com/tiheat/android-assistant/pull/23)
+- [PR #7 — guardrails de Design System e documentação de design](https://github.com/tiheat/lume-android-assistant/pull/7)
+- [PR #23 — Lume v2 + Design System](https://github.com/tiheat/lume-android-assistant/pull/23)

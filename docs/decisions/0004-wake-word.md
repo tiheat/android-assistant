@@ -7,8 +7,8 @@
   [WakeDiagRecorder.kt](../../app/src/main/java/com/tiago/androidassistant/core/WakeDiagRecorder.kt),
   [AppContainer.kt](../../app/src/main/java/com/tiago/androidassistant/AppContainer.kt),
   [mise.toml](../../mise.toml), [README — Wake word](../../README.md#wake-word-openwakeword),
-  [PR #1](https://github.com/tiheat/android-assistant/pull/1),
-  [PR #13](https://github.com/tiheat/android-assistant/pull/13)
+  [PR #1](https://github.com/tiheat/lume-android-assistant/pull/1),
+  [PR #13](https://github.com/tiheat/lume-android-assistant/pull/13)
 
 ## Contexto
 
@@ -86,5 +86,5 @@ primeiro motor), e por fim **openWakeWord**.
 
 - [README — Wake word: openWakeWord](../../README.md#wake-word-openwakeword)
 - [README — Escuta sempre ligada](../../README.md#escuta-sempre-ligada)
-- [PR #1 — openWakeWord com diagnóstico e calibração](https://github.com/tiheat/android-assistant/pull/1)
-- [PR #13 — dump de áudio de diagnóstico opt-in (privacidade/armazenamento)](https://github.com/tiheat/android-assistant/pull/13)
+- [PR #1 — openWakeWord com diagnóstico e calibração](https://github.com/tiheat/lume-android-assistant/pull/1)
+- [PR #13 — dump de áudio de diagnóstico opt-in (privacidade/armazenamento)](https://github.com/tiheat/lume-android-assistant/pull/13)

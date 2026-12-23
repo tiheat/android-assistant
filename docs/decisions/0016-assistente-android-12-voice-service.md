@@ -134,7 +134,7 @@ sessão aberta e `isAssistant` divergente em OEMs.
 - **Quem já tinha escolhido o app como assistente no Android ≤ 11 e atualiza** — `verificar` em
   update real API 29/30 (sem imagem local): instalar a versão anterior, escolher o app como
   assistente, provocar o religamento (estado `ENABLED` explícito), atualizar e conferir
-  `pm dump com.tiago.androidassistant | grep -A3 enabledComponents`,
+  `pm dump com.tiago.lume | grep -A3 enabledComponents`,
   `settings get secure voice_interaction_service` e `settings get secure voice_recognition_service`
   (o stub não pode continuar como reconhecedor; se continuar, a seção orienta *Entrada de voz*).
 - **Prints das previews** de `AssistantRoleCard` (12+ assistente/não assistente, ≤ 11, ≤ 11 com

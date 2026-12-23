@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
  *
  * ```
  * adb shell am instrument -w -e class com.tiago.androidassistant.service.AlwaysListeningControlDeviceTest \
- *   -e alwaysListening true|false [-e checkLlm true] com.tiago.androidassistant.test/androidx.test.runner.AndroidJUnitRunner
+ *   -e alwaysListening true|false [-e checkLlm true] com.tiago.lume.test/androidx.test.runner.AndroidJUnitRunner
  * ```
  * Ligar só grava a preferência (a restauração vem por `install -r` → MY_PACKAGE_REPLACED,
  * boot ou reinício sticky); desligar também para o serviço.

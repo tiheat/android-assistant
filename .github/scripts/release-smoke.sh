@@ -14,7 +14,7 @@ cd "$(dirname "$0")/../.." || exit 1
 # shellcheck source=e2e-ui.sh
 source .github/scripts/e2e-ui.sh
 
-PKG="com.tiago.androidassistant"
+PKG="com.tiago.lume"
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-app/build/e2e-artifacts}"
 LISTEN_TIMEOUT="${LISTEN_TIMEOUT:-300}"
 APK="app/build/outputs/apk/release/app-release.apk"
@@ -76,7 +76,7 @@ if "$ADB" install -r "$APK" >/dev/null; then
   adb_sh pm grant "$PKG" android.permission.RECORD_AUDIO
   [ "$SDK" -ge 33 ] && adb_sh pm grant "$PKG" android.permission.POST_NOTIFICATIONS
   [ "$SDK" -ge 31 ] && adb_sh cmd role add-role-holder android.app.role.ASSISTANT "$PKG" 0 >/dev/null 2>&1
-  if grep -q "Status: ok" <<<"$(adb_sh am start -W -n "$PKG/.MainActivity")" && sleep 3 && adb_sh pidof "$PKG" >/dev/null; then
+  if grep -q "Status: ok" <<<"$(adb_sh am start -W -n "$PKG/com.tiago.androidassistant.MainActivity")" && sleep 3 && adb_sh pidof "$PKG" >/dev/null; then
     result R-02 PASS "release instalado e aberto (debuggable=$(adb_sh dumpsys package "$PKG" | grep -c 'DEBUGGABLE' || true))"
   else
     result R-02 FAIL "MainActivity não abriu"

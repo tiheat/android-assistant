@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AndroidAssistant"
+rootProject.name = "Lume"
 include(":app")

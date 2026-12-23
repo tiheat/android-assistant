@@ -68,7 +68,7 @@ C-02 pode sair `SKIP` se o `run-as` não conseguir matar o processo nessa versã
    N%" (Wi-Fi), depois "Carregando a voz" e "Ouvindo “Hey Jarvis”". A notificação mostra o estado
    e tem **Parar**.
 5. Assistente padrão (Android 12+): Configurações do app → **Escolher assistente digital** →
-   *Assistente*.
+   *Lume*.
 
 Sem LiteLLM à mão, um servidor OpenAI-compatible local com SSE e
 `adb reverse tcp:8765 tcp:8765` (URL base `http://127.0.0.1:8765`, **só build debug**) serve para
@@ -108,12 +108,12 @@ no aparelho; confira só o resultado deles em `app/build/e2e-artifacts/lifecycle
 
 ```bash
 # Memória escutando (PSS total em KB): com a escuta ligada há 1 min e depois de um turno
-adb shell dumpsys meminfo com.tiago.androidassistant | grep -E "TOTAL PSS|TOTAL:"
+adb shell dumpsys meminfo com.tiago.lume | grep -E "TOTAL PSS|TOTAL:"
 
 # Bateria: bateria > 50%, fora da tomada. Zere, deixe 1 h escutando com a tela apagada e leia
 adb shell dumpsys batterystats --reset
 #   ... 1 h depois ...
-adb shell dumpsys batterystats --charged com.tiago.androidassistant \
+adb shell dumpsys batterystats --charged com.tiago.lume \
   | grep -iE "Estimated power use|Uid u0a|wake lock|cpu:" | head -40
 ```
 
