@@ -4,11 +4,11 @@ Registro versionado das decisões, planos, validações e pendências do projeto
 o que antes ficava espalhado entre README, `docs/design/`, `AGENTS.md`, descrições de PRs e notas
 de sessão.
 
-**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `f884372` (merge do PR #22,
-CI instrumentado; antes, #24 em `e00cfa9`, #23 em `b902890`, #15 em `0dc0c0e`, #13 em `2cafbee`,
-#20 em `bcbd069`, #21 em `840fb38`, #19 em `ba73065`, #18 em `a35f3f2` e #17 em `0ce39c6`).
-Abertos: PRs #10 e #12 (draft) (`gh`, ver abaixo). Atualizado pelo PR #10 no rebase sobre
-`f884372`; CI da `main` pós-#16 verde.
+**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `5aa38d7` (merge do PR #10,
+TTS via LiteLLM; antes, #22 em `f884372`, #24 em `e00cfa9`, #23 em `b902890`, #15 em `0dc0c0e`, #13
+em `2cafbee`, #20 em `bcbd069`, #21 em `840fb38`, #19 em `ba73065`, #18 em `a35f3f2` e #17 em
+`0ce39c6`). Aberto: PR #12 (STT, em revisão) (`gh`, ver abaixo). Atualizado pelo PR #12 no rebase
+sobre `5aa38d7`; CI da `main` pós-#16 verde.
 **Fontes:** código e docs da `main`, PRs e runs (`gh`), notas de estado do projeto (Project
 knowledge, 22/12/2026) e a especificação aprovada do Lume v2, versionada em
 [`docs/design/lume-v2/`](../design/lume-v2/README.md) pelo PR #23 (as propostas locais
@@ -33,7 +33,7 @@ versionado junto do código.
 - Cada ADR linka as evidências (arquivos, docs, PRs). Links de PR usam a URL do GitHub.
 - **Regra do mesmo PR:** ao mudar uma decisão/plano/estado, atualize o ADR existente (ou crie o
   próximo) **e** este índice no mesmo PR que implementa, com links.
-- **Em andamento (voz/LLM):** PR #10 (TTS) e PR #12 (STT); a regra de qual ADR/índice cada frente
+- **Em andamento (voz/LLM):** PR #12 (STT; o PR #10, TTS, foi mergeado em `5aa38d7`); a regra de qual ADR/índice cada frente
   atualiza está no item 3 de *Como manter o registro vivo* e no `AGENTS.md`.
 
 ## ADRs
@@ -44,8 +44,8 @@ versionado junto do código.
 | [0002](0002-segredos-identidade.md) | Segredos, identidade e privacidade | aprovada |
 | [0003](0003-llm-litellm.md) | LLM via LiteLLM (OpenAI-compatible, SSE) | aprovada (validação no A32: verificar) |
 | [0004](0004-wake-word.md) | Wake word openWakeWord `hey_jarvis` | validada (A32); nome da wake word pendente |
-| [0005](0005-stt.md) | STT on-device e frente via LiteLLM | on-device aprovada; LiteLLM em andamento (PR #12) |
-| [0006](0006-tts.md) | TTS Android + sanitização e frente via LiteLLM | Android/sanitização validada (A32); LiteLLM em andamento (PR #10 aberto, seção Voz portada para o DS; A32 pendente) |
+| [0005](0005-stt.md) | STT on-device e frente via LiteLLM | on-device aprovada; LiteLLM em andamento (PR #12 em revisão, já no padrão Lume; A32 pendente) |
+| [0006](0006-tts.md) | TTS Android + sanitização e frente via LiteLLM | Android/sanitização validada (A32); LiteLLM implementado (PR #10 mergeado em `5aa38d7`, seção Voz no DS; A32 pendente) |
 | [0007](0007-sempre-ouvindo.md) | Modo Sempre ouvindo (FGS, wake lock, restauração) | validada (A32) |
 | [0008](0008-assistente-painel-continuidade.md) | Assistente padrão, painel, wake surface e continuidade | validada (A32)¹; confirmação da tela bloqueada no A32 pendente; sem histórico anterior com o aparelho bloqueado mergeado ([PR #15](https://github.com/tiheat/android-assistant/pull/15), `0dc0c0e`; A32 pendente) |
 | [0009](0009-design-lume-v2.md) | Design: direção Lume e Lume v2 | aprovada; implementada no PR #23 (merge `b902890`); A32 pendente; contraste de `outlineStrong`/`onPrimary` sobre `tertiary` aceito pelo usuário |
@@ -58,8 +58,8 @@ versionado junto do código.
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
-em emulador, confirmação no A32 pendente (`verificar`). Validação formal do Whisper on-device no
-A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
+em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
+áudio real do A32 (fraca com voz real) — [ADR 0005](0005-stt.md).
 
 ## Estado atual
 
@@ -112,9 +112,9 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   prints e P2-9/10/11 da revisão; falta validação no A32. Decisões no
   [ADR 0009](0009-design-lume-v2.md) (inclui a aceitação, pelo usuário, do contraste abaixo do
   mínimo de `outlineStrong` e de `onPrimary` sobre `tertiary`); guardrails/migração no
-  [ADR 0010](0010-design-system-guardrails.md). O PR #10 (TTS) já portou a seção Voz para o
-  padrão de Configurações do DS no branch; o PR #12 (STT) ainda porta "Transcrição da fala" no
-  rebase ([docs/design/lume-v2/README.md](../design/lume-v2/README.md#configurações-extensíveis)).
+  [ADR 0010](0010-design-system-guardrails.md). O PR #10 (TTS, mergeado) portou a seção Voz e o
+  PR #12 (STT) portou "Transcrição da fala" para o padrão de Configurações do DS
+  ([docs/design/lume-v2/README.md](../design/lume-v2/README.md#configurações-extensíveis)).
 - **Rede/HTTPS em release (PR #17, mergeado em `0ce39c6`; rebaseado após o #14):** manifest principal com
   `usesCleartextTraffic="false"`, overlay debug com `true`, validação/repositório/cliente
   rejeitando `http://` em release com mensagem em pt-BR e testes dos endpoints LLM/TTS/STT.
@@ -143,20 +143,18 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 ### Em andamento
 
-- **TTS via LiteLLM — PR #10 aberto** (`feat/tts-litellm`, fora da `main`): rebaseado sobre
-  `f884372`, com HTTPS de release via `OpenAiEndpoints.audioSpeech`/`cleartextPolicy`
+- **TTS via LiteLLM — PR #10 mergeado (`5aa38d7`)** (`feat/tts-litellm`): com HTTPS de release via `OpenAiEndpoints.audioSpeech`/`cleartextPolicy`
   ([ADR 0014](0014-https-rede.md)) e a seção Voz portada para o DS da Lume. A revisão final não
   achou P0/P1; os P2/P3 estão corrigidos, inclusive os redirects que trocam de protocolo, agora
-  bloqueados também no cliente do LLM ([ADR 0014](0014-https-rede.md); o PR #12 ainda precisa do
-  mesmo ajuste no STT). Falta a validação no
-  A32 e o merge. Detalhes no [ADR 0006](0006-tts.md) e em [docs/tts-litellm.md](../tts-litellm.md),
+  bloqueados também no cliente do LLM ([ADR 0014](0014-https-rede.md); o PR #12 faz o mesmo no
+  cliente de transcrição). Falta a validação no A32. Detalhes no [ADR 0006](0006-tts.md) e em [docs/tts-litellm.md](../tts-litellm.md),
   sem duplicar aqui.
-- **STT via LiteLLM — PR #12 aberto (draft)** (`feat/stt-litellm`, fora da `main`): deve atualizar
-  o [ADR 0005](0005-stt.md) e este índice no rebase; falta validação no A32 — `verificar`
-  merge/validação. Ao rebasear após #17, deve usar `OpenAiEndpoints.audioTranscriptions`, injetar
-  `cleartextPolicy` do `AppContainer` no `OpenAiTranscriptionClient` e passar `cleartextPolicy`
-  para `validateBaseUrl` em `Settings` ([ADR 0014](0014-https-rede.md)). Detalhes no PR e no ADR
-  (sem duplicar aqui).
+- **STT via LiteLLM — PR #12 em revisão** (`feat/stt-litellm`, rebaseado sobre `5aa38d7`):
+  transcrição opt-in pelo LiteLLM (`openai/gpt-transcribe`), padrão no aparelho, reserva no
+  Whisper local com pausa de 60 s após falha de rede, sobre `OpenAiEndpoints`/`cleartextPolicy`
+  ([ADR 0014](0014-https-rede.md)), sem seguir redirecionamentos no cliente de transcrição e com a
+  seção **Transcrição da fala** no padrão Lume/DS. Atualiza o [ADR 0005](0005-stt.md) e este
+  índice; falta validação no A32. Detalhes no ADR e em [docs/stt.md](../stt.md).
 - **Privacidade na tela bloqueada — [PR #15](https://github.com/tiheat/android-assistant/pull/15)
   mergeado (`0dc0c0e`)** (`fix/lockscreen-no-history`):
   com o aparelho bloqueado ou a tela apagada, o LLM recebe só as trocas do período de bloqueio
@@ -199,7 +197,7 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   openWakeWord no aparelho ([ADR 0004](0004-wake-word.md), [ADR 0005](0005-stt.md),
   [ADR 0008](0008-assistente-painel-continuidade.md)).
 - Validação no A32 das frentes STT/TTS LiteLLM (os prints do TTS estão no PR #10; os do STT estão
-  pendentes no PR #12); validação no A32 do Lume v2 (PR #23 mergeado: temas/modo,
+  no PR #12); validação no A32 do Lume v2 (PR #23 mergeado: temas/modo,
   carinha/animações, painel com Abrir/Fechar/toque fora/swipe, inclusive bloqueado).
 - Validação no A32 do PR #19: TTS real morrendo/atualizando (watchdog/recriação do motor) e
   troca 4G→Wi-Fi na restauração automática ([ADR 0006](0006-tts.md),
@@ -214,16 +212,15 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 PRs #1–#9, #11, #14 (merge `4b8953f`), #16 (merge `1ba0f8a`), #17 (merge `0ce39c6`), #18
 (merge `a35f3f2`), #19 (merge `ba73065`), #20 (merge `bcbd069`), #21 (merge `840fb38`), #13
-(merge `2cafbee`), #15 (merge `0dc0c0e`), #23 (merge `b902890`), #24 (merge `e00cfa9`) e #22
-(merge `f884372`) estão **mergeados**. Abertos na consulta (`gh`, 22/12/2026): **#10** (TTS
-LiteLLM) e **#12** (STT LiteLLM, draft). Este registro nasceu no PR #11 (merge `0ea5b16`).
+(merge `2cafbee`), #15 (merge `0dc0c0e`), #23 (merge `b902890`), #24 (merge `e00cfa9`), #22
+(merge `f884372`) e #10 (merge `5aa38d7`) estão **mergeados**. Aberto na consulta (`gh`,
+22/12/2026): **#12** (STT LiteLLM, em revisão). Este registro nasceu no PR #11 (merge `0ea5b16`).
 Com o PR #23 mergeado, a Nunito (SIL OFL 1.1) já está nos avisos de terceiros; a tela in-app de
 licenças segue pendente ([ADR 0015](0015-licencas-e-atribuicoes.md)).
 
-Os PRs abertos que editam `docs/decisions/README.md` e/ou ADRs — **#10** (ADRs 0006, 0009, 0010 e
-índice; já rebaseado sobre `f884372`) e **#12** (ADR 0005 e índice no rebase antes do merge) —
-mantêm suas atualizações ao rebasear. Até lá, cada frente descreve os detalhes no próprio
-PR/branch e aqui fica só o estado resumido, sem duplicar.
+O PR aberto que edita `docs/decisions/README.md` e ADRs — **#12** (ADR 0005 e índice, rebaseado
+sobre `5aa38d7`) — mantém suas atualizações ao rebasear; os detalhes ficam no PR/ADR e aqui fica só
+o estado resumido, sem duplicar.
 
 | PR | Título | Estado |
 | --- | --- | --- |
@@ -236,9 +233,9 @@ PR/branch e aqui fica só o estado resumido, sem duplicar.
 | [#7](https://github.com/tiheat/android-assistant/pull/7) | chore(design): guardrails de tokens do Design System, previews e documentação | mergeado |
 | [#8](https://github.com/tiheat/android-assistant/pull/8) | ci: roda workflows em PR para main e push apenas na main | mergeado |
 | [#9](https://github.com/tiheat/android-assistant/pull/9) | test(audio): corrige flake do fan-out no AudioCaptureTest | mergeado |
-| [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | **aberto** (rebaseado sobre `f884372`; seção Voz no DS; A32 pendente) |
+| [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | mergeado (`5aa38d7`; ADR 0006; seção Voz no DS; A32 pendente) |
 | [#11](https://github.com/tiheat/android-assistant/pull/11) | docs(decisions): cria registro versionado de decisões, ADRs e estado atual | mergeado (`0ea5b16`) |
-| [#12](https://github.com/tiheat/android-assistant/pull/12) | feat(stt): transcrição via LiteLLM com reserva no aparelho e correções do Whisper | **aberto** (draft; em andamento) |
+| [#12](https://github.com/tiheat/android-assistant/pull/12) | feat(stt): transcrição via LiteLLM com reserva no aparelho e correções do Whisper | **aberto** (em revisão; Transcrição da fala no padrão Lume; A32 pendente) |
 | [#13](https://github.com/tiheat/android-assistant/pull/13) | fix(wake): gravação de áudio de diagnóstico vira opt-in (desligada por padrão em debug) | mergeado (`2cafbee`) |
 | [#14](https://github.com/tiheat/android-assistant/pull/14) | docs(decisions): correções da revisão do registro (CI real, Lume v2 aprovado, responsabilidades) | mergeado (`4b8953f`) |
 | [#15](https://github.com/tiheat/android-assistant/pull/15) | fix(privacy): não envia histórico anterior ao LLM com o aparelho bloqueado | mergeado (`0dc0c0e`; ADR 0008; A32 pendente) |
@@ -249,7 +246,7 @@ PR/branch e aqui fica só o estado resumido, sem duplicar.
 | [#20](https://github.com/tiheat/android-assistant/pull/20) | fix(voice): assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | mergeado (`bcbd069`) |
 | [#21](https://github.com/tiheat/android-assistant/pull/21) | fix: corrige achados P2 de áudio, SSE, erros HTTP e modelos | mergeado (`840fb38`) |
 | [#22](https://github.com/tiheat/android-assistant/pull/22) | ci(instrumented): roda wake surface no CI e falha classe pulada | mergeado (`f884372`; ADR 0011) |
-| [#23](https://github.com/tiheat/android-assistant/pull/23) | feat(ui): Lume v2 + Design System em todo o app | mergeado (`b902890`; ADR 0009/0010; A32 pendente; #10/#12 portam Configurações após o merge) |
+| [#23](https://github.com/tiheat/android-assistant/pull/23) | feat(ui): Lume v2 + Design System em todo o app | mergeado (`b902890`; ADR 0009/0010; A32 pendente; #10 portou Voz e #12 porta Transcrição da fala) |
 | [#24](https://github.com/tiheat/android-assistant/pull/24) | docs(licenças): licencia código próprio em Apache-2.0 | mergeado (`e00cfa9`; ADR 0015) |
 
 ## Como manter o registro vivo
@@ -261,7 +258,7 @@ PR/branch e aqui fica só o estado resumido, sem duplicar.
    número/fato já está no ADR, não repita aqui.
 3. **Responsabilidades por frente:** PRs de STT via LiteLLM atualizam o
    [ADR 0005](0005-stt.md); PRs de TTS via LiteLLM atualizam o [ADR 0006](0006-tts.md); ambos
-   atualizam este índice no mesmo PR (em andamento: PR #12 e PR #10).
+   atualizam este índice no mesmo PR (em andamento: PR #12; o PR #10 já foi mergeado).
 4. Atualize o status quando houver merge (`aprovada`), validação no A32/emulador (`validada`) ou
    início/conclusão de frente (`em andamento` → `aprovada`/`validada`), e remova a pendência
    resolvida da lista acima.

@@ -3,8 +3,10 @@
 [![CI](https://github.com/tiheat/android-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/tiheat/android-assistant/actions/workflows/ci.yml)
 
 Assistente de voz para Android: diga **"Hey Jarvis"**, fale o pedido em português e ouça a
-resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word (openWakeWord), VAD e
-transcrição (sherpa-onnx) rodam no aparelho; só o texto vai ao LLM. Kotlin + Jetpack Compose (Material 3),
+resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word (openWakeWord) e VAD rodam no
+aparelho; a transcrição roda no aparelho (Whisper tiny, padrão) ou, se escolhido nas
+Configurações, no LiteLLM (`/v1/audio/transcriptions`, bem mais preciso; ver
+[docs/stt.md](docs/stt.md)). Kotlin + Jetpack Compose (Material 3),
 módulo único `:app`, minSdk 26, targetSdk 35.
 
 Interface **Lume v2** (Design System próprio em `ui/designsystem`): 4 temas — Creme (padrão), Maré,
@@ -16,7 +18,8 @@ implementação: [`docs/design/lume-v2/`](docs/design/lume-v2/README.md); regras
 
 ```
 Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturing ─fim de fala─▶ Transcribing
-                 (baixa/carrega   (wake word)                 (VAD, mesmo mic)          (Whisper, mic solto)
+                 (baixa/carrega   (wake word)                 (VAD, mesmo mic)          (Whisper ou LiteLLM,
+                                                                                         mic solto)
                   modelos)          ▲                                                    │
                                     │                                                    ▼
                                     └──── reabre o mic ◀── Speaking ◀── Thinking ◀── texto
@@ -45,7 +48,8 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações (acrescido do prompt base de voz). A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
 | Voz e markdown | O prompt base (`VoiceSystemPrompt`) pede português natural em texto simples, sem markdown, emojis ou links. Na defesa extra, `SpeechTextSanitizer` limpa markdown, emojis, símbolos decorativos e URLs antes do TTS (em `StreamingTts` e `AndroidTtsSynthesizer`), sem alterar o texto exibido nem o histórico. |
 | Voz (TTS) | Padrão: TextToSpeech do Android (pt-BR, no aparelho). Opcional: voz mais natural pelo `/v1/audio/speech` do LiteLLM (`openai/gpt-4o-mini-tts`, estilos do Lume, voz e tom configuráveis), frase a frase com prefetch e volta automática para a voz do aparelho em falha ou sem rede. Ver [docs/tts-litellm.md](docs/tts-litellm.md). |
-| Captura | Desiste se ninguém falar em 6 s depois da wake word; teto de 25 s por comando (o VAD já corta em 20 s de fala contínua). |
+| Captura | Desiste se ninguém falar em 6 s depois da wake word; teto de 25 s por comando (o VAD já corta em 20 s de fala contínua). O comando leva 300 ms de áudio anteriores ao início marcado pelo Silero (sem isso a 1ª palavra era cortada). |
+| Transcrição | **No aparelho** (padrão, privado) ou **LiteLLM** (opt-in: o áudio do comando sai do aparelho). No LiteLLM (timeout total 12 s), falha do servidor cai no Whisper do aparelho com aviso curto, sem tom; rede/timeout pausam o remoto por 60 s. Ver [docs/stt.md](docs/stt.md). |
 | Reabertura | 300 ms depois do fim do TTS (cauda do alto-falante). |
 | Ciclo de vida | `start()`/`stop()` serializados por um `Mutex`: um stop no meio de um start não deixa sessão órfã com o microfone aberto. Motores criados durante um stop no "Carregando" são fechados na hora. |
 | Erros | Da interação (sem configuração, rede/HTTP, resposta vazia, TTS indisponível, transcrição vazia): aviso na tela e volta a escutar. Da sessão (download/carga dos modelos, microfone): estado **Erro** (“Escuta indisponível”) com **Tentar novamente**. |
@@ -212,8 +216,8 @@ word fora da tela (ou troca de assistente/atualização); sem entrada de texto n
 
 | Pacote | Conteúdo |
 |---|---|
-| `core/` | `AssistantController` (máquina de estados, `StateFlow<AssistantState>`, conversa, avisos), portas (`Microphone`, `VoiceEngineLoader`, `AudioFocus`, `WakeCue`) e as implementações Android (`AudioCaptureMicrophone`, `SherpaVoiceEngineLoader`, `AndroidAudioFocus`, `ToneWakeCue`). |
-| `audio/` | `AudioCapture` (fan-out), `wake/` (`OpenWakeWordDetector` + `OwwModelStore`, padrão; KWS sherpa-onnx `SherpaKwsWakeWordDetector` + `KwsModelStore`, alternativo), `vad/` (Silero), `stt/` (Whisper tiny INT8, `ModelStore`), `tts/` (`AndroidTtsSynthesizer`, `SpeechTextSanitizer`, `SentenceChunker`, `StreamingTts`). |
+| `core/` | `AssistantController` (máquina de estados, `StateFlow<AssistantState>`, conversa, avisos), portas (`Microphone`, `VoiceEngineLoader`, `AudioFocus`, `WakeCue`) e as implementações Android (`AudioCaptureMicrophone`, `SherpaVoiceEngineLoader`, `SttRoutingEngineLoader` (escolhe o STT pelas Configurações), `AndroidAudioFocus`, `ToneWakeCue`). |
+| `audio/` | `AudioCapture` (fan-out), `wake/` (`OpenWakeWordDetector` + `OwwModelStore`, padrão; KWS sherpa-onnx `SherpaKwsWakeWordDetector` + `KwsModelStore`, alternativo), `vad/` (Silero, com pre-roll), `stt/` (Whisper tiny INT8 + `ModelStore`; `OpenAiTranscriptionClient`/`RemoteSpeechRecognizer` para o LiteLLM e `FallbackSpeechRecognizer`), `tts/` (`AndroidTtsSynthesizer`, `SpeechTextSanitizer`, `SentenceChunker`, `StreamingTts`). |
 | `llm/` | `OpenAiChatClient`: `POST {baseUrl}/v1/chat/completions` com SSE; `VoiceSystemPrompt` monta o prompt base de voz + o personalizado. |
 | `data/` | `SettingsRepository` (DataStore) e `SecretStore` (API key cifrada com AES-GCM no Android Keystore). |
 | `voice/` | `AssistantInteractionService` (VoiceInteractionService), `AssistantSessionService`/`AssistantSession`, `AssistantRecognitionService` (stub do schema), `AssistActivity` (painel da invocação) e `AssistantRole` (estado do papel e seletor). Metadata em `res/xml/voice_interaction_service.xml`. |
@@ -418,6 +422,10 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   (carência de 30 s, sessão visível, intervalo de 15 s, Android < 12).
   `SpeechTextSanitizerTest` e `VoiceSystemPromptTest`: markdown, emojis, símbolos, URLs,
   texto normal pt-BR, chunks vazios e prompt base/composição.
+  `OpenAiTranscriptionClientTest` (MockWebServer: multipart, URL, auth, json/texto, erros,
+  timeout, cancelamento do HTTP), `RemoteSpeechRecognizerTest` (WAV e reserva no aparelho),
+  `SttRoutingEngineLoaderTest` (escolha do modo); `LiteLlmTranscriptionLiveTest` roda contra o
+  LiteLLM real só com `STT_LIVE_*` definidas (ver [docs/stt.md](docs/stt.md)).
   Além dos testes de cada peça (captura, VAD, KWS, chunker, streaming TTS, cliente LLM, settings).
   Rede/HTTPS: `SettingsRepositoryTest` (http vs https em release/debug e bloqueio de save),
   `OpenAiEndpointsTest` (LLM/TTS/STT), `OpenAiChatClientTest` (release recusa antes da rede) e
@@ -450,6 +458,8 @@ substituir os arquivos por gravações próprias/síntese com licença explícit
 2. **Configurações** (engrenagem): URL base do LiteLLM (`https://host`, com ou sem `/v1`, em
    release; `http://host:4000` só em build debug, com aviso de cleartext), modelo, API key
    (opcional, fica cifrada) e system prompt. **Testar conexão** deve responder.
+   Em **Transcrição da fala**, escolha **LiteLLM** (modelo `openai/gpt-transcribe`) e toque
+   **Testar transcrição** → "Transcrição OK"; **Salvar**.
 3. **Iniciar escuta** → permita microfone e notificações. Na 1ª vez aparece
    "Preparando a voz · N%" (Wi-Fi), depois "Carregando a voz" e "Ouvindo “Hey Jarvis”".
    A notificação mostra o estado e tem **Parar**.

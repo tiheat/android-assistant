@@ -64,16 +64,27 @@ LumeSettingsScaffold(título, voltar) {
     LumeSettingsSection("Sistema") { … }          // assistente padrão + fallbacks do painel
     LumeSettingsSection("Escuta") { … }           // escuta sempre ligada, bateria, Samsung
     VoiceSettingsSection(…)                       // Voz (PR #10): motor, estilos, voz/tom, salvar/amostra
-    // Transcrição da fala (PR #12) entra aqui
+    LumeSettingsSection("Transcrição da fala") { … } // motor, aviso de privacidade, modelo, Salvar/Testar
     LumeSettingsSection("Conexão") { … }          // LLM: campos, Salvar, Testar conexão
 }
 ```
 
-Para uma seção nova (ex.: **Transcrição da fala** do PR #12; a **Voz** do PR #10 já segue este
-padrão em `ui/settings/VoiceSettingsSection.kt`): `LumeSettingsSection(rótulo)` + um ou mais `LumeCard`; motor
+Para uma seção nova (a **Voz** do PR #10 e a **Transcrição da fala** do PR #12 já seguem este
+padrão, em `ui/settings/VoiceSettingsSection.kt` e `ui/settings/SttSettingsSection.kt`):
+`LumeSettingsSection(rótulo)` + um ou mais `LumeCard`; motor
 (“No aparelho” / “LiteLLM”) com `LumeSegmented`; vozes/estilos/modelos com `LumeOptionList`;
 campos com `LumeTextField`; estado/aviso com `LumeBadge`/`LumeNotice`; ações com `LumeButton`
 (`PRIMARY` para salvar, `SOFT` para testar) em `LumeActionRow`. Nada de cores/medidas na tela.
+
+**Transcrição da fala** (PR #12): `TranscriptionCard`
+([`SttSettingsSection.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/settings/SttSettingsSection.kt))
+com `LumeSegmented` (**No aparelho** padrão com ícone de cadeado / **LiteLLM**); no aparelho, só a
+explicação em `bodySmall` atenuado; no LiteLLM, `LumeNotice` `WARNING` “O áudio sai do celular”
+(privacidade), `LumeTextField` do modelo (vazio = `openai/gpt-transcribe`) e **Testar transcrição**
+(`SOFT`) ao lado de **Salvar** (`PRIMARY`). O cartão salva só a própria seção (a Conexão tem o
+dela) e o resultado do teste/salvar aparece em `LumeNotice` dentro do cartão. Prints: telas
+`settings-stt-device`, `settings-stt-litellm`, `settings-stt-testing` e `settings-stt-error` do catálogo
+([`previews/settings-stt-*.webp`](previews/)); teste de UI em `TranscriptionCardDeviceTest`.
 
 ## Prints
 
@@ -90,4 +101,5 @@ adb exec-out screencap -p > listen-mare-dark.png
 Telas: `idle`, `download`, `listen`, `capture`, `transcribe`, `think`, `speak`, `error`, `denied`,
 `panel-listening`, `panel-transcribing`, `panel-thinking`, `panel-speaking`, `panel-error`,
 `settings-appearance`, `settings-system`, `settings-voice-device`, `settings-voice-litellm`,
-`settings-voice-custom` (PR #10), `settings-connection`, `ds-gallery`.
+`settings-voice-custom` (PR #10), `settings-stt-device`, `settings-stt-litellm`, `settings-stt-testing`,
+`settings-stt-error` (PR #12), `settings-connection`, `ds-gallery`.

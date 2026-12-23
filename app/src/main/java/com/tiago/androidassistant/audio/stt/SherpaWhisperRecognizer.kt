@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.audio.stt
 
+import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
@@ -11,9 +12,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Threads do ORT para o Whisper: 4 deu RTF 0,33 no Galaxy A32 (2 threads: 0,43). */
 const val DEFAULT_WHISPER_THREADS: Int = 4
+
+/**
+ * Teto de tokens por segundo de áudio no greedy search. O padrão do sherpa-onnx 2.0.4 (6)
+ * corta frases em português rápido no meio ("decode stopped at the token limit"); 15 dá folga
+ * sem deixar uma alucinação em loop ir longe (o teto absoluto de 224 tokens continua).
+ */
+internal const val WHISPER_MAX_TOKENS_PER_SECOND: String = "15"
+private const val OPTION_MAX_TOKENS_PER_SECOND = "max_tokens_per_second"
+private const val TAG = "Assistant"
+
+/** A falha do setOption é da lib, igual em todo stream: um aviso por processo basta. */
+private val setOptionFailureLogged = AtomicBoolean(false)
 
 /** Caminhos dos arquivos do Whisper exportado para sherpa-onnx. */
 data class WhisperModelFiles(
@@ -59,6 +73,14 @@ class SherpaWhisperRecognizer(
                 check(!closed) { "SherpaWhisperRecognizer já foi fechado" }
                 val stream = recognizer.createStream()
                 try {
+                    // Opção por stream do 2.0.4; se a lib não conhecer, segue com o padrão (loga uma vez).
+                    try {
+                        stream.setOption(OPTION_MAX_TOKENS_PER_SECOND, WHISPER_MAX_TOKENS_PER_SECOND)
+                    } catch (e: Throwable) {
+                        if (setOptionFailureLogged.compareAndSet(false, true)) {
+                            Log.w(TAG, "Whisper sem $OPTION_MAX_TOKENS_PER_SECOND; usando o teto padrão", e)
+                        }
+                    }
                     stream.acceptWaveform(samples, sampleRate)
                     recognizer.decode(stream)
                     cleanWhisperText(recognizer.getResult(stream).text)

@@ -144,14 +144,8 @@ class LevelDiagnostics(
 /** WAV PCM16 mono 16 kHz (grava em `.tmp` e renomeia). */
 fun writeWav16(file: java.io.File, samples: FloatArray, sampleRate: Int = STT_SAMPLE_RATE) {
     file.parentFile?.mkdirs()
-    val data = java.nio.ByteBuffer.allocate(44 + samples.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-    data.put("RIFF".toByteArray()).putInt(36 + samples.size * 2).put("WAVE".toByteArray())
-    data.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(sampleRate).putInt(sampleRate * 2)
-        .putShort(2).putShort(16)
-    data.put("data".toByteArray()).putInt(samples.size * 2)
-    for (s in samples) data.putShort((s.coerceIn(-1f, 1f) * 32767).toInt().toShort())
     val tmp = java.io.File(file.path + ".tmp")
-    tmp.writeBytes(data.array())
+    tmp.writeBytes(com.tiago.androidassistant.audio.stt.encodeWav16(samples, sampleRate))
     if (!tmp.renameTo(file)) tmp.delete()
 }
 

@@ -133,6 +133,7 @@ class AssistantControllerTest {
 
     private class FakeRecognizer : SpeechRecognizer {
         var result = "que horas são"
+        override var notice: String? = null
         var gate: CompletableDeferred<Unit>? = null
         val inputs = mutableListOf<FloatArray>()
         var closed = false
@@ -339,6 +340,20 @@ class AssistantControllerTest {
     }
 
     // ------------------------------------------------------------ testes
+
+    @Test
+    fun `aviso do reconhecedor (reserva do aparelho) aparece sem tom e o comando segue`() = runTest {
+        val h = Harness(this)
+        h.recognizer.notice = "Transcrição do servidor falhou (HTTP 503); usei a do aparelho."
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+        assertEquals(h.recognizer.notice, h.controller.notice.value)
+        assertEquals(0, h.cues.errors)
+        assertEquals(listOf(ChatMessage("user", "que horas são")), h.chat.requests.single().second)
+    }
 
     @Test
     fun `fluxo feliz - wake, comando, LLM, fala e volta a escutar`() = runTest {

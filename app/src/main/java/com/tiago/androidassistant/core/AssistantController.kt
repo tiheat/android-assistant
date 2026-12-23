@@ -52,7 +52,8 @@ import java.util.concurrent.atomic.AtomicLong
  * 1. **Listening**: cada bloco de áudio vai para o KWS até a wake word.
  * 2. **Capturing**: o MESMO fluxo de áudio passa a ir para o VAD até `SpeechEnded`
  *    (ou timeout sem fala / teto de captura).
- * 3. Microfone fechado; **Transcribing** com o Whisper; texto vazio volta a escutar.
+ * 3. Microfone fechado; **Transcribing** (Whisper no aparelho ou LiteLLM, ver
+ *    [SttRoutingEngineLoader]); texto vazio volta a escutar.
  * 4. **Thinking**: histórico + pergunta vão ao [ChatClient] em streaming; os deltas
  *    aparecem em [messages] e alimentam o [StreamingTts] frase a frase (**Speaking**).
  * 5. Fim da fala → espera [AssistantConfig.reopenMicDelayMs] → reabre o microfone.
@@ -502,6 +503,8 @@ class AssistantController(
                 _state.value = AssistantState.Transcribing
                 val whisper = loading.await().getOrThrow()
                 val transcript = whisper.transcribe(utterance, STT_SAMPLE_RATE).trim()
+                // Ex.: o servidor falhou e valeu a transcrição do aparelho (sem tom: não é erro).
+                whisper.notice?.let { _notice.value = it }
                 if (transcript.isEmpty()) {
                     warn(NOTICE_EMPTY_TRANSCRIPT, tone = focused)
                     return@coroutineScope null

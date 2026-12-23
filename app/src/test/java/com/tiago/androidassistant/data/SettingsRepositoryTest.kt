@@ -271,4 +271,42 @@ class SettingsRepositoryTest {
         repository.setThemeId(LumeThemeId.FLORESTA)
         assertEquals("m", repository.read().model)
     }
+
+    @Test
+    fun `transcricao padrao no aparelho com gpt-transcribe e persiste a escolha`() = runBlocking {
+        val file = File(tempFolder.root, "stt.preferences_pb")
+        val (_, repository) = newRepository(file)
+        val initial = repository.read()
+        assertEquals(SttMode.ON_DEVICE, initial.sttMode)
+        assertEquals("openai/gpt-transcribe", initial.sttModel)
+        assertFalse(initial.usesRemoteStt())
+
+        repository.save("https://litellm.local", "chat", "")
+        repository.saveTranscription(SttMode.LITELLM, " whisper-1 ")
+        val saved = repository.read()
+        assertEquals(SttMode.LITELLM, saved.sttMode)
+        assertEquals("whisper-1", saved.sttModel)
+        assertTrue(saved.usesRemoteStt())
+
+        // Salvar a Conexão não mexe na transcrição; modelo vazio volta ao padrão.
+        repository.save("https://litellm.local", "outro", "")
+        assertEquals(SttMode.LITELLM, repository.read().sttMode)
+        assertEquals("whisper-1", repository.read().sttModel)
+        repository.saveTranscription(SttMode.ON_DEVICE, "")
+        assertEquals(SttMode.ON_DEVICE, repository.read().sttMode)
+        assertEquals("openai/gpt-transcribe", repository.read().sttModel)
+        assertEquals("outro", repository.read().model)
+    }
+
+    @Test
+    fun `LiteLLM sem URL valida nao usa transcricao remota`() {
+        assertFalse(AppSettings(baseUrl = "", sttMode = SttMode.LITELLM).usesRemoteStt())
+        assertFalse(AppSettings(baseUrl = "nota url", sttMode = SttMode.LITELLM).usesRemoteStt())
+        assertFalse(AppSettings(baseUrl = "https://h", sttMode = SttMode.LITELLM, sttModel = " ").usesRemoteStt())
+        // Release (padrão) só HTTPS; o debug aceita http:// para LiteLLM local.
+        val http = AppSettings(baseUrl = "http://h:4000", sttMode = SttMode.LITELLM)
+        assertFalse(http.usesRemoteStt())
+        assertTrue(http.usesRemoteStt(CleartextPolicy.AllowCleartext))
+        assertEquals(SttMode.ON_DEVICE, SttMode.fromKey("desconhecido"))
+    }
 }

@@ -52,6 +52,9 @@ import com.tiago.androidassistant.ui.settings.VoiceForm
 import com.tiago.androidassistant.ui.settings.VoiceSettingsSection
 import com.tiago.androidassistant.data.TtsEngine
 import com.tiago.androidassistant.data.VoiceSettings
+import com.tiago.androidassistant.ui.settings.TranscriptionCard
+import com.tiago.androidassistant.ui.settings.TranscriptionForm
+import com.tiago.androidassistant.data.SttMode
 import com.tiago.androidassistant.voice.AssistPanel
 
 /**
@@ -86,11 +89,26 @@ object LumePreviewCatalog {
         "panel-error" to AssistantUiState(status = AssistantState.Listening, messages = listOf(question), notice = "Erro do LLM: HTTP 502"),
     )
 
+    /** Estados do cartão *Transcrição da fala* (nome → formulário). */
+    val transcriptionStates: Map<String, TranscriptionForm> = linkedMapOf(
+        "settings-stt-device" to TranscriptionForm(mode = SttMode.ON_DEVICE),
+        "settings-stt-litellm" to TranscriptionForm(
+            mode = SttMode.LITELLM,
+            feedback = Feedback("Tudo certo: openai/gpt-transcribe respondeu.", isError = false),
+        ),
+        "settings-stt-testing" to TranscriptionForm(mode = SttMode.LITELLM, busy = true, testing = true),
+        "settings-stt-error" to TranscriptionForm(
+            mode = SttMode.LITELLM,
+            model = "anthropic/claude-haiku",
+            feedback = Feedback("HTTP 400: o modelo não aceita transcrição de áudio.", isError = true),
+        ),
+    )
+
     val screens: List<String> = mainStates.keys.toList() + panelStates.keys +
         listOf(
             "settings-appearance", "settings-system", "settings-voice-device", "settings-voice-litellm",
-            "settings-voice-custom", "settings-connection", "ds-gallery",
-        )
+            "settings-voice-custom",
+        ) + transcriptionStates.keys + listOf("settings-connection", "ds-gallery")
 
     @Composable
     fun Render(screen: String, themeId: LumeThemeId, dark: Boolean) {
@@ -160,6 +178,14 @@ object LumePreviewCatalog {
                         ),
                         onBaseUrl = {}, onModel = {}, onApiKey = {}, onSystemPrompt = {},
                         onRemoveKey = {}, onSave = {}, onTest = {},
+                    )
+                }
+            }
+            in transcriptionStates -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
+                LumeSettingsSection("Transcrição da fala") {
+                    TranscriptionCard(
+                        form = checkNotNull(transcriptionStates[screen]),
+                        onMode = {}, onModel = {}, onSave = {}, onTest = {},
                     )
                 }
             }
@@ -316,6 +342,30 @@ private fun PreviewSettingsVoiceCustom() = LumePreviewCatalog.Render("settings-v
 @Preview(name = "Configurações · conexão · Lavanda claro", widthDp = 360, heightDp = 1000)
 @Composable
 private fun PreviewSettingsConnection() = LumePreviewCatalog.Render("settings-connection", LumeThemeId.LAVANDA, dark = false)
+
+@Preview(name = "Configurações · transcrição no aparelho · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSttDevice() = LumePreviewCatalog.Render("settings-stt-device", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · transcrição no aparelho · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSttDeviceDark() = LumePreviewCatalog.Render("settings-stt-device", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Configurações · transcrição LiteLLM · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSttLiteLlm() = LumePreviewCatalog.Render("settings-stt-litellm", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · transcrição LiteLLM · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSttLiteLlmDark() = LumePreviewCatalog.Render("settings-stt-litellm", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Configurações · transcrição testando · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSttTesting() = LumePreviewCatalog.Render("settings-stt-testing", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · transcrição erro no teste · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSttError() = LumePreviewCatalog.Render("settings-stt-error", LumeThemeId.MARE, dark = true)
 
 @Preview(name = "Design System · galeria · Creme claro", widthDp = 360, heightDp = 1000)
 @Composable
