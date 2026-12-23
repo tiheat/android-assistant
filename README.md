@@ -529,7 +529,9 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
 ## Testes
 
 E2E (instrumentados, emulador/A32): catálogo de cenários com IDs, categorias (`@Smoke`, `@Full`,
-`@DeviceOnly`) e roteiro manual em [docs/e2e-roteiro-device.md](docs/e2e-roteiro-device.md).
+`@DeviceOnly`) e roteiro para rodar no A32 em [docs/e2e-roteiro-device.md](docs/e2e-roteiro-device.md).
+O que não é automatizado (uso real com o LiteLLM, ambiente, memória e bateria) não é e2e: fica no
+passo a passo de [docs/validacao-manual-aparelho.md](docs/validacao-manual-aparelho.md).
 
 - **JVM** (`app/src/test`): `AssistantControllerTest` cobre a máquina de estados com fakes
   (microfone, KWS, VAD, Whisper, LLM, TTS): fluxo feliz, histórico, texto vazio, sem fala,
@@ -585,31 +587,11 @@ não permite redistribuição. Vozes, textos exatos e procedimento reprodutível
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e
 [ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md).
 
-## Teste manual (Galaxy A32, Android 13)
+## Validação manual (Galaxy A32)
 
-1. `ANDROID_SERIAL=RX8T802MFAH mise run install` e abra o app.
-2. **Configurações** (engrenagem): URL base do LiteLLM (`https://host`, com ou sem `/v1`, em
-   release; `http://host:4000` só em build debug, com aviso de cleartext), modelo, API key
-   (opcional, fica cifrada) e system prompt. **Testar conexão** deve responder.
-   Em **Transcrição da fala**, escolha **LiteLLM** (modelo `openai/gpt-transcribe`) e toque
-   **Testar transcrição** → "Transcrição OK"; **Salvar**.
-3. **Iniciar escuta** → permita microfone e notificações. Na 1ª vez aparece
-   "Preparando a voz · N%" (Wi-Fi), depois "Carregando a voz" e "Ouvindo “Hey Jarvis”".
-   A notificação mostra o estado e tem **Parar**.
-4. Diga "Hey Jarvis", espere o bipe e fale o pedido; pare de falar. A tela passa por
-   "Ouvindo você…" → "Escrevendo o que você disse…" → "Pensando na resposta…" → "Falando…" e
-   volta a "Ouvindo". A carinha muda em cada estado (com "remover animações" fica estática).
-5. Assistente padrão: Configurações → **Escolher assistente digital** → *Assistente*. Com o
-   app fechado e depois com a tela bloqueada, segure o botão/gesto de assistente: o painel
-   abre, bipa e ouve o pedido sem "Hey Jarvis"; ao terminar, a notificação some.
-6. Confira: **Cancelar** durante a fala volta a ouvir; desligar o Wi-Fi gera aviso
-   "Erro do LLM: Falha de rede…" sem fechar a sessão; **Parar** na notificação encerra o
-   serviço e solta o microfone.
-
-Sem LiteLLM à mão, um servidor OpenAI-compatible local com SSE e `adb reverse tcp:8765 tcp:8765`
-(URL base `http://127.0.0.1:8765` em **build debug**) serve para testar o caminho inteiro. Em
-release a URL base precisa ser `https://` (ex.: LiteLLM atrás de proxy reverso TLS ou Tailscale
-Serve); `http://` é recusado com “HTTP sem criptografia não é permitido. Use uma URL https://.”.
+Configuração do app no aparelho, checklist com o LiteLLM real, memória/bateria e como registrar os
+resultados: [docs/validacao-manual-aparelho.md](docs/validacao-manual-aparelho.md). Não é teste
+automatizado; a suíte e2e no aparelho é `mise run e2e-device` ([roteiro](docs/e2e-roteiro-device.md#roteiro-no-galaxy-a32)).
 
 ## Versões
 

@@ -78,6 +78,6 @@ etapa só o texto da conversa sai do aparelho.
 ## Links
 
 - [README — Fluxo e decisões](../../README.md#fluxo)
-- [README — Teste manual](../../README.md#teste-manual-galaxy-a32-android-13)
+- [Validação manual no aparelho](../validacao-manual-aparelho.md) (configurações e checklist com o LiteLLM real)
 - [PR #2 — prompt de voz e sanitização](https://github.com/tiheat/android-assistant/pull/2)
 - [PR #4 — testes de borda do cliente LLM](https://github.com/tiheat/android-assistant/pull/4)
