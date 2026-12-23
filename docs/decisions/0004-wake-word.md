@@ -4,9 +4,11 @@
 - **Registrado em:** 22/12/2026
 - **Evidências:** [OpenWakeWord.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OpenWakeWord.kt),
   [OwwModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt),
+  [WakeDiagRecorder.kt](../../app/src/main/java/com/tiago/androidassistant/core/WakeDiagRecorder.kt),
   [AppContainer.kt](../../app/src/main/java/com/tiago/androidassistant/AppContainer.kt),
   [mise.toml](../../mise.toml), [README — Wake word](../../README.md#wake-word-openwakeword),
-  [PR #1](https://github.com/tiheat/android-assistant/pull/1)
+  [PR #1](https://github.com/tiheat/android-assistant/pull/1),
+  [PR #13](https://github.com/tiheat/android-assistant/pull/13)
 
 ## Contexto
 
@@ -56,12 +58,19 @@ primeiro motor), e por fim **openWakeWord**.
   de uma linha no `AppContainer`); o KWS gigaspeech 3.3M (~6 MB, ModelScope) só é baixado se for
   escolhido. **Plano B:** microWakeWord `hey_jarvis` (Apache-2.0; 2/3 reais, negativos ≤ 0,004), que
   exigiria wrapper TFLite próprio.
-- **Diagnóstico/calibração:** build debuggable loga `KWS diag` a cada 5 s e picos ≥ 0,1, grava
-  `files/diag/kws_last.wav` (30 s) e `collect/kws_<epochMs>.wav` com `collect=1`; tasks
+- **Diagnóstico/calibração:** build debuggable loga `KWS diag` a cada 5 s e picos ≥ 0,1. A
+  gravação de áudio em `files/diag` é **opt-in, desligada por padrão mesmo em debug** (correção
+  de privacidade/armazenamento: antes `kws_last.wav` era regravado a cada 30 s por padrão,
+  ~2,7 GB/dia de escrita em flash; com o opt-in desligado, o `kws_last.wav` legado é apagado).
+  `files/diag/wake.conf` aceita `threshold` (que não grava áudio), `dump=1` (regrava só
+  `kws_last.wav`, ~0,92 MiB, tamanho fixo) e `collect=1` (também grava
+  `collect/kws_<epochMs>.wav`, podando para no máximo `max_files`, padrão 60 ≈ 55 MiB).
+  `WakeDiagRecorder` faz a gravação atômica, a poda e a limpeza de `.tmp` órfãos em `diag/` e
+  `collect/`; tasks
   `mise run wake-diag-pull` e `wake-score` analisam os WAVs no detector real da JVM; testes
-  `OpenWakeWordTest`/`OpenWakeWordOnnxTest` (JVM) e `OpenWakeWordDeviceTest` (device). No emulador
-  arm64, 60 s de áudio processam em 1,1 s (1,8% de um núcleo do host); **memória/CPU no A32 ainda
-  não medidas** (`verificar`).
+  `WakeDiagRecorderTest`, `OpenWakeWordTest`/`OpenWakeWordOnnxTest` (JVM) e
+  `OpenWakeWordDeviceTest` (device). No emulador arm64, 60 s de áudio processam em 1,1 s (1,8%
+  de um núcleo do host); **memória/CPU no A32 ainda não medidas** (`verificar`).
 
 ## Alternativas e consequências
 
@@ -78,3 +87,4 @@ primeiro motor), e por fim **openWakeWord**.
 - [README — Wake word: openWakeWord](../../README.md#wake-word-openwakeword)
 - [README — Escuta sempre ligada](../../README.md#escuta-sempre-ligada)
 - [PR #1 — openWakeWord com diagnóstico e calibração](https://github.com/tiheat/android-assistant/pull/1)
+- [PR #13 — dump de áudio de diagnóstico opt-in (privacidade/armazenamento)](https://github.com/tiheat/android-assistant/pull/13)

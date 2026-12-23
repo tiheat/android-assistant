@@ -16,6 +16,7 @@ import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AudioCaptureMicrophone
 import com.tiago.androidassistant.core.SherpaVoiceEngineLoader
 import com.tiago.androidassistant.core.WakeDiagConfig
+import com.tiago.androidassistant.core.WakeDiagRecorder
 import com.tiago.androidassistant.core.WakeEngine
 import com.tiago.androidassistant.core.AndroidCpuWakeLock
 import com.tiago.androidassistant.core.ToneAudioCues
@@ -35,7 +36,6 @@ import android.content.pm.ApplicationInfo
 import com.tiago.androidassistant.core.AudioDiagnostics
 import com.tiago.androidassistant.core.LevelDiagnostics
 import com.tiago.androidassistant.core.NetworkStatus
-import com.tiago.androidassistant.core.writeWav16
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -93,6 +93,8 @@ class AppContainer(context: Context) {
 
     private val audioDiagnostics: AudioDiagnostics by lazy { audioDiagnostics() }
 
+    private val wakeDiagRecorder: WakeDiagRecorder by lazy { WakeDiagRecorder(diagDir) }
+
     val speechSynthesizer: SpeechSynthesizer by lazy { AndroidTtsSynthesizer(appContext) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -126,30 +128,17 @@ class AppContainer(context: Context) {
     }
 
     /**
-     * Só em build debuggable: nível do áudio e score da wake word no logcat (`Assistant: KWS diag`)
-     * e os últimos 30 s em `files/diag/kws_last.wav` (sobrescrito a cada 30 s; armazenamento
-     * privado do app). Com `collect=1` em `files/diag/wake.conf`, cada janela de 30 s também
-     * fica em `files/diag/collect/` para calibrar o limiar. Release: nada.
+     * Só em build debuggable: nível do áudio e score da wake word no logcat (`Assistant: KWS diag`).
+     * A gravação de áudio em `files/diag/` é **opt-in** (`dump=1` e/ou `collect=1` no
+     * `files/diag/wake.conf`); por padrão nenhum WAV é criado ou regravado. Release: nada.
      */
     private fun audioDiagnostics(): AudioDiagnostics {
         if (!debuggable) return AudioDiagnostics.None
         val writer = Executors.newSingleThreadExecutor { Thread(it, "AudioDiag").apply { isDaemon = true } }
         return LevelDiagnostics(
             log = { Log.i(TAG, it) },
-            dump = { samples -> writer.execute { runCatching { dumpAudio(samples) } } },
+            dump = { samples -> writer.execute { runCatching { wakeDiagRecorder.record(samples, wakeDiagConfig()) } } },
         )
-    }
-
-    private fun dumpAudio(samples: FloatArray) {
-        writeWav16(File(diagDir, "kws_last.wav"), samples)
-        val config = wakeDiagConfig()
-        if (!config.collect) return
-        val dir = File(diagDir, "collect")
-        writeWav16(File(dir, "kws_${System.currentTimeMillis()}.wav"), samples)
-        dir.listFiles { f -> f.name.endsWith(".wav") }
-            ?.sortedByDescending { it.name }
-            ?.drop(config.maxCollectFiles)
-            ?.forEach { it.delete() }
     }
 
     companion object {
