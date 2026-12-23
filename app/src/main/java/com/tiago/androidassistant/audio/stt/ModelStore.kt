@@ -127,6 +127,29 @@ class ModelFileSet(
     fun presentBytes(): Long = files.filter(::isPresent).sumOf { it.sizeBytes }
 
     /**
+     * Recuperação de modelo corrompido com tamanho certo (falha de carga nativa): confere
+     * o SHA-256 de cada arquivo presente uma vez e apaga os que divergirem do catálogo.
+     * Devolve `true` se apagou algum arquivo (para baixar de novo); conjunto íntegro ou
+     * incompleto devolve `false` (o download normal já trata os ausentes).
+     */
+    fun discardCorruptFiles(): Boolean {
+        if (!allPresent()) return false
+        var removed = false
+        for (model in files) {
+            val f = fileOf(model)
+            val intact = runCatching {
+                fileSha256(f).equals(model.sha256, ignoreCase = true)
+            }.getOrDefault(false)
+            if (!intact) {
+                f.delete()
+                File(f.path + ".part").delete()
+                removed = true
+            }
+        }
+        return removed
+    }
+
+    /**
      * Baixa o que falta; [onProgress] recebe (bytes prontos, total) a cada bloco.
      * Cancelar a coroutine apaga o `.part` do arquivo em curso.
      */
@@ -215,6 +238,19 @@ class ModelFileSet(
 
     private companion object {
         const val BUFFER_SIZE = 64 * 1024
+
+        fun fileSha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered(BUFFER_SIZE).use { input ->
+                val buffer = ByteArray(BUFFER_SIZE)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            return digest.digest().toHex()
+        }
     }
 }
 
@@ -276,6 +312,18 @@ class ModelStore(
                 _state.value = ModelState.Error(e.message ?: e.javaClass.simpleName, e)
                 throw e
             }
+        }
+    }
+
+    /**
+     * Recuperação para falha de carga nativa: confere o SHA-256 do conjunto uma vez e
+     * apaga o que divergir do catálogo. Devolve `true` se algo foi removido.
+     */
+    suspend fun discardIfCorrupt(): Boolean = mutex.withLock {
+        withContext(ioDispatcher) {
+            val removed = fileSet.discardCorruptFiles()
+            if (removed) _state.value = ModelState.NotDownloaded
+            removed
         }
     }
 

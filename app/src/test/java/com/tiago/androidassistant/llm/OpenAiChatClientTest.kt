@@ -1,6 +1,7 @@
 package com.tiago.androidassistant.llm
 
 import com.tiago.androidassistant.net.CleartextPolicy
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -205,6 +206,52 @@ class OpenAiChatClientTest {
         } catch (e: LlmException.Http) {
             assertEquals(401, e.status)
             assertTrue(e.body.contains("invalid api key"))
+            assertFalse("corpo não entra na mensagem", e.message!!.contains("invalid api key"))
+        }
+    }
+
+    @Test
+    fun `error event no meio do SSE vira Stream preservando os chunks anteriores`() = runBlocking {
+        server.enqueue(
+            sseResponse(
+                """data: {"choices":[{"delta":{"content":"Olá"}}]}""",
+                """data: {"error":{"message":"modelo sobrecarregado","type":"server_error","code":503}}""",
+                """data: {"choices":[{"delta":{"content":"ignorado"}}]}""",
+                "data: [DONE]",
+            ).throttleBody(64, 100, TimeUnit.MILLISECONDS),
+        )
+
+        val chunks = mutableListOf<String>()
+        try {
+            client.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m"),
+                listOf(ChatMessage("user", "oi")),
+            ).collect { chunks += it.delta }
+            fail("deveria ter lançado LlmException.Stream")
+        } catch (e: LlmException.Stream) {
+            assertEquals(listOf("Olá"), chunks)
+            assertEquals("modelo sobrecarregado", e.message)
+        }
+    }
+
+    @Test
+    fun `finish reason length vira Stream depois do conteudo parcial`() = runBlocking {
+        server.enqueue(
+            sseResponse(
+                """data: {"choices":[{"delta":{"content":"parcial"},"finish_reason":"length"}]}""",
+                "data: [DONE]",
+            ),
+        )
+
+        val chunks = mutableListOf<String>()
+        try {
+            client.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m"),
+                listOf(ChatMessage("user", "oi")),
+            ).collect { chunks += it.delta }
+            fail("deveria ter lançado LlmException.Stream")
+        } catch (e: LlmException.Stream) {
+            assertTrue(e.message!!.contains("truncada"))
         }
     }
 

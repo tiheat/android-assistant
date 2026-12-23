@@ -140,11 +140,10 @@ class AssistantController(
     /** Há um [Request.Invoke] na fila (a sessão one-shot não pode terminar antes dele). */
     private var invokePending = false
 
-    // Amostras entregues pelo microfone (thread de captura) e consumidas do canal: a
-    // diferença é o áudio acumulado (ex.: durante a carga numa invocação), que não conta
-    // nos prazos de captura — o prazo começa no bipe.
-    private val samplesIn = AtomicLong()
-    private var samplesOut = 0L
+    // Amostras efetivamente enfileiradas no canal de áudio (incrementadas ao enfileirar e
+    // descontadas ao consumir ou ao descartar pelo DROP_OLDEST): mede o backlog real, que
+    // conta nos prazos de captura (o prazo começa no bipe) e no diagnóstico de atraso.
+    private val queuedSamples = AtomicLong()
 
     /**
      * Inicia a sessão de escuta contínua (ou tenta de novo depois de um [AssistantState.Error]).
@@ -289,7 +288,12 @@ class AssistantController(
     // ---------------------------------------------------------------- sessão
 
     private suspend fun runSession(downloadMode: ModelDownloadMode) {
-        val audio = Channel<FloatArray>(AUDIO_BUFFER_CHUNKS, BufferOverflow.DROP_OLDEST)
+        queuedSamples.set(0)
+        val audio = Channel<FloatArray>(
+            capacity = AUDIO_BUFFER_CHUNKS,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            onUndeliveredElement = { dropped -> queuedSamples.addAndGet(-dropped.size.toLong()) },
+        )
         try {
             _state.value = AssistantState.Preparing(null)
             // Sessão inteira, inclusive Listening: a escuta contínua precisa seguir com a tela
@@ -386,8 +390,8 @@ class AssistantController(
                     }
                 }
                 audio.onReceive { samples ->
-                    samplesOut += samples.size
-                    diagnostics.onListeningAudio(samples, samplesIn.get() - samplesOut)
+                    val lag = queuedSamples.addAndGet(-samples.size.toLong()).coerceAtLeast(0)
+                    diagnostics.onListeningAudio(samples, lag)
                     wake.accept(samples).firstOrNull()?.let {
                         diagnostics.onWake(it.keyword)
                         Trigger.Wake(it)
@@ -477,14 +481,15 @@ class AssistantController(
     ): FloatArray? {
         vad.reset()
         // Invocação: o áudio acumulado durante a carga é processado, mas o prazo vale do bipe.
-        val backlog = if (fromBacklog) (samplesIn.get() - samplesOut).coerceAtLeast(0) else 0L
+        // O backlog é só o que está de fato no canal (limitado a AUDIO_BUFFER_CHUNKS blocos).
+        val backlog = if (fromBacklog) queuedSamples.get().coerceAtLeast(0) else 0L
         val noSpeechLimit = samplesFor(config.noSpeechTimeoutMs) + backlog
         val captureLimit = samplesFor(config.maxCaptureMs) + backlog
         var heard = 0L
         var started = false
         while (true) {
             val samples = audio.receive()
-            samplesOut += samples.size
+            queuedSamples.addAndGet(-samples.size.toLong())
             heard += samples.size
             for (event in vad.accept(samples)) {
                 when (event) {
@@ -605,6 +610,7 @@ class AssistantController(
         when {
             error != null -> {
                 endReply(replyId, reply.toString(), MessageStatus.FAILED)
+                logLlmFailure(error)
                 warn(llmErrorMessage(error), tone = speak)
             }
             !completed -> endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
@@ -654,8 +660,10 @@ class AssistantController(
     private fun openMic(audio: Channel<FloatArray>) {
         if (micOpen) return
         microphone.start { samples ->
-            samplesIn.addAndGet(samples.size.toLong())
-            audio.trySend(samples)
+            queuedSamples.addAndGet(samples.size.toLong())
+            if (audio.trySend(samples).isFailure) {
+                queuedSamples.addAndGet(-samples.size.toLong())
+            }
         }
         micOpen = true
     }
@@ -666,10 +674,20 @@ class AssistantController(
             micOpen = false
         }
         while (audio.tryReceive().isSuccess) Unit // descarta o áudio antigo
-        samplesOut = samplesIn.get()
+        queuedSamples.set(0)
     }
 
     private fun samplesFor(ms: Long): Long = ms * STT_SAMPLE_RATE / 1000
+
+    /** Corpo de erro HTTP só vai para o log; a tela recebe um aviso curto e amigável. */
+    private fun logLlmFailure(error: Throwable) {
+        val detail = when (error) {
+            is LlmException.Http ->
+                "HTTP ${error.status}" + if (error.body.isBlank()) "" else ": ${error.body}"
+            else -> error.message ?: error.javaClass.simpleName
+        }
+        log("Falha no LLM: $detail", error)
+    }
 
     companion object {
         /** ~6 s de folga com blocos de 100 ms; além disso descarta o mais antigo. */
@@ -685,7 +703,8 @@ class AssistantController(
             "Áudio ocupado por outro app (ligação?): a resposta ficou só na tela."
 
         fun llmErrorMessage(error: Throwable): String = when (error) {
-            is LlmException -> "Erro do LLM: ${error.message}"
+            is LlmException.Http -> "Erro do LLM: ${error.userMessage}"
+            is LlmException -> "Erro do LLM: ${error.message ?: error.javaClass.simpleName}"
             else -> "Erro do LLM: ${error.message ?: error.javaClass.simpleName}"
         }
     }

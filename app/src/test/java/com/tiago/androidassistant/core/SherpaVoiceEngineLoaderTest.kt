@@ -23,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -78,7 +79,9 @@ class SherpaVoiceEngineLoaderTest {
     private val vad = ClosableVad()
     private val recognizer = ClosableRecognizer()
 
-    private fun file(path: String) = ModelFile(path, "http://nao.usar/$path", 3, "00")
+    private val dummy = ByteArray(3)
+    private val dummySha = MessageDigest.getInstance("SHA-256").digest(dummy).joinToString("") { "%02x".format(it) }
+    private fun file(path: String) = ModelFile(path, "http://nao.usar/$path", dummy.size.toLong(), dummySha)
 
     /** Stores com modelos minúsculos já "baixados" (só existência + tamanho contam). */
     private fun loader(
@@ -88,7 +91,7 @@ class SherpaVoiceEngineLoaderTest {
         val dir = tmp.newFolder("models")
         val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
         val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
-        (stt.all + kws.all).forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(3)) }
+        (stt.all + kws.all).forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(dummy) }
         val http = ModelHttpClient { throw IOException("sem rede no teste") }
         return SherpaVoiceEngineLoader(
             sttModels = ModelStore(dir, http, stt),
@@ -125,6 +128,41 @@ class SherpaVoiceEngineLoaderTest {
         } catch (e: ModelLoadException) {
             assertTrue(e.message!!.contains("Whisper"))
         }
+    }
+
+    @Test
+    fun `modelo corrompido com tamanho certo e baixado de novo e carregado uma vez`() = runBlocking {
+        val dir = tmp.newFolder("recovery")
+        val payload = ByteArray(3) { 9 }
+        val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        fun real(path: String) = ModelFile(path, "http://x/$path", payload.size.toLong(), sha)
+        val stt = SttModelCatalog(real("w/enc"), real("w/dec"), real("w/tok"), real("v/vad"))
+        val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
+        stt.all.forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(payload) }
+        File(dir, "w/dec").writeBytes(ByteArray(payload.size) { 1 }) // mesmo tamanho, hash errado
+        val requested = mutableListOf<String>()
+        val http = ModelHttpClient { url ->
+            requested += url
+            DownloadBody(ByteArrayInputStream(payload), payload.size.toLong())
+        }
+        var attempts = 0
+        val l = SherpaVoiceEngineLoader(
+            sttModels = ModelStore(dir, http, stt, Dispatchers.Unconfined),
+            kwsModels = KwsModelStore(dir, http, kws, Dispatchers.Unconfined),
+            keywordsFile = { File(dir, "keywords.txt") },
+            kwsBytes = kws.totalBytes,
+            sttBytes = stt.totalBytes,
+            recognizerFactory = {
+                attempts++
+                if (attempts == 1) throw IllegalStateException("modelo corrompido")
+                recognizer
+            },
+        )
+
+        assertSame(recognizer, l.loadRecognizer())
+        assertEquals(2, attempts)
+        assertEquals(listOf("http://x/w/dec"), requested)
+        assertArrayEquals(payload, File(dir, "w/dec").readBytes())
     }
 
     @Test

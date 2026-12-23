@@ -265,6 +265,7 @@ class AssistantControllerTest {
         var surfaceShows = 0
         var requiresDownloadValue = false
         val downloadModes = mutableListOf<ModelDownloadMode>()
+        val logs = mutableListOf<Pair<String, Throwable?>>()
 
         val controller = AssistantController(
             scope = scope.backgroundScope,
@@ -306,6 +307,7 @@ class AssistantControllerTest {
             cues = cues,
             wakeLock = wakeLock,
             config = config,
+            log = { message, error -> logs += message to error },
             surface = { surfaceShows++ },
         )
 
@@ -477,7 +479,7 @@ class AssistantControllerTest {
         h.speakCommand()
         runCurrent()
 
-        assertEquals("Erro do LLM: HTTP 500: boom", h.controller.notice.value)
+        assertEquals("Erro do LLM: Erro no servidor do LLM. Tente novamente em instantes.", h.controller.notice.value)
         assertEquals(listOf(MessageRole.USER), h.controller.messages.value.map { it.role })
         advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
         runCurrent()
@@ -513,6 +515,39 @@ class AssistantControllerTest {
         advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
         runCurrent()
         assertEquals(AssistantState.Listening, h.state)
+    }
+
+    @Test
+    fun `erro HTTP do LLM mostra aviso amigavel e corpo so vai para o log`() = runTest {
+        val h = Harness(this)
+        val body = """{"error":{"message":"chave sk-mascarada em http://interno.local"}}"""
+        h.chat.reply = { flow { throw LlmException.Http(401, body) } }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+
+        val notice = h.controller.notice.value!!
+        assertEquals("Erro do LLM: Chave de API inválida ou sem permissão.", notice)
+        assertFalse(notice.contains("sk-mascarada"))
+        assertFalse(notice.contains("interno.local"))
+        assertTrue("corpo fica no log de diagnóstico", h.logs.any { it.first.contains("sk-mascarada") })
+    }
+
+    @Test
+    fun `avisos HTTP por status sao curtos e sem corpo`() {
+        val body = """{"error":{"message":"sk-mascarada http://10.0.0.5/v1"}}"""
+        assertEquals(
+            "Erro do LLM: Chave de API inválida ou sem permissão.",
+            AssistantController.llmErrorMessage(LlmException.Http(403, body)),
+        )
+        assertTrue(AssistantController.llmErrorMessage(LlmException.Http(404, body)).contains("Modelo não encontrado"))
+        assertTrue(AssistantController.llmErrorMessage(LlmException.Http(429, body)).contains("Limite"))
+        assertTrue(AssistantController.llmErrorMessage(LlmException.Http(503, body)).contains("servidor"))
+        val other = AssistantController.llmErrorMessage(LlmException.Http(418, body))
+        assertTrue(other.contains("418"))
+        assertFalse(other.contains("sk-mascarada"))
+        assertFalse(other.contains("10.0.0.5"))
     }
 
     @Test
@@ -1198,6 +1233,28 @@ class AssistantControllerTest {
         assertTrue(h.state is AssistantState.Capturing)
 
         h.mic.emit(SILENCE, times = 59) // 5,9 s depois do bipe
+        runCurrent()
+        assertTrue("ainda ouvindo o comando", h.state is AssistantState.Capturing)
+        h.mic.emit(SILENCE) // 6 s depois do bipe
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_NO_SPEECH, h.controller.notice.value)
+        assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    @Test
+    fun `prazo sem fala da invocacao nao infla com backlog descartado pelo canal`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.loadGate = CompletableDeferred()
+        h.invoke()
+        runCurrent()
+        // 80 blocos (8 s) enquanto carrega; o canal guarda só os 64 mais recentes.
+        h.mic.emit(SILENCE, times = 80)
+        h.loadGate!!.complete(Unit)
+        runCurrent()
+        assertTrue(h.state is AssistantState.Capturing)
+
+        h.mic.emit(SILENCE, times = 59) // 5,9 s depois do bipe (além dos 64 blocos do backlog)
         runCurrent()
         assertTrue("ainda ouvindo o comando", h.state is AssistantState.Capturing)
         h.mic.emit(SILENCE) // 6 s depois do bipe

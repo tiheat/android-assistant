@@ -26,17 +26,21 @@ data class LlmConfig(
 
 /** Erros tipados do cliente LLM. */
 sealed class LlmException(message: String, cause: Throwable? = null) : Exception(message, cause) {
-    /** Resposta HTTP não-2xx. [body] é um trecho limitado do corpo. */
-    class Http(val status: Int, val body: String) : LlmException(
-        buildString {
-            append("HTTP ")
-            append(status)
-            if (body.isNotBlank()) {
-                append(": ")
-                append(body)
+    /**
+     * Resposta HTTP não-2xx. [body] é um trecho limitado do corpo, guardado só para
+     * diagnóstico/log — nunca vai para [message] nem para a tela.
+     */
+    class Http(val status: Int, val body: String) : LlmException("HTTP $status") {
+        /** Aviso curto e amigável (pt-BR) para o status, sem expor o corpo da resposta. */
+        val userMessage: String
+            get() = when (status) {
+                401, 403 -> "Chave de API inválida ou sem permissão."
+                404 -> "Modelo não encontrado no servidor."
+                429 -> "Limite de uso do servidor atingido. Tente novamente em instantes."
+                in 500..599 -> "Erro no servidor do LLM. Tente novamente em instantes."
+                else -> "Falha na requisição ao servidor (HTTP $status)."
             }
-        },
-    )
+    }
 
     /** Falha de conexão/leitura (DNS, conexão recusada, socket fechado etc.). */
     class Network(cause: Throwable) : LlmException(
@@ -52,4 +56,7 @@ sealed class LlmException(message: String, cause: Throwable? = null) : Exception
 
     /** Resposta fora do contrato esperado (JSON inválido, URL inválida etc.). */
     class Protocol(message: String, cause: Throwable? = null) : LlmException(message, cause)
+
+    /** Erro reportado pelo servidor no meio do stream SSE (`data: {"error":...}`) ou fim anormal. */
+    class Stream(message: String) : LlmException(message)
 }

@@ -159,7 +159,8 @@ fun SettingsScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                feedback = Feedback(e.message ?: e.javaClass.simpleName, isError = true)
+                val message = (e as? LlmException.Http)?.userMessage ?: e.message ?: e.javaClass.simpleName
+                feedback = Feedback(message, isError = true)
             } finally {
                 isTesting = false
             }

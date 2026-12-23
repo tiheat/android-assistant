@@ -218,25 +218,55 @@ class SherpaVoiceEngineLoader(
 
     override suspend fun loadWake(): WakeWordDetector = when (wakeEngine) {
         WakeEngine.OPEN_WAKE_WORD -> {
-            val files = models { checkNotNull(owwModels).ensureReady() }
-            val config = owwConfig()
-            log("openWakeWord: limiar ${config.threshold}")
-            create("palavra de ativação (openWakeWord)") { owwFactory(files, config) }
+            val store = checkNotNull(owwModels)
+            withModelRecovery("palavra de ativação (openWakeWord)", { store.discardIfCorrupt() }) {
+                val files = models { store.ensureReady() }
+                val config = owwConfig()
+                log("openWakeWord: limiar ${config.threshold}")
+                create("palavra de ativação (openWakeWord)") { owwFactory(files, config) }
+            }
         }
-        WakeEngine.SHERPA_KWS -> {
+        WakeEngine.SHERPA_KWS -> withModelRecovery(
+            "palavra de ativação (KWS)",
+            { kwsModels.discardIfCorrupt() },
+        ) {
             val files = models { kwsModels.ensureReady() }
             create("palavra de ativação (KWS)") { wakeFactory(files) }
         }
     }
 
-    override suspend fun loadVad(): VoiceActivityDetector {
+    override suspend fun loadVad(): VoiceActivityDetector = withModelRecovery(
+        "VAD",
+        { sttModels.discardIfCorrupt() },
+    ) {
         val paths = models { sttModels.ensureReady() }
-        return create("VAD") { vadFactory(paths.sileroVad) }
+        create("VAD") { vadFactory(paths.sileroVad) }
     }
 
-    override suspend fun loadRecognizer(): SpeechRecognizer {
+    override suspend fun loadRecognizer(): SpeechRecognizer = withModelRecovery(
+        "Whisper",
+        { sttModels.discardIfCorrupt() },
+    ) {
         val paths = models { sttModels.ensureReady() }
-        return create("Whisper") { recognizerFactory(paths.whisper) }
+        create("Whisper") { recognizerFactory(paths.whisper) }
+    }
+
+    /**
+     * Falha de carga nativa: confere o SHA-256 do conjunto uma vez; se algum arquivo
+     * estiver corrompido (mesmo com o tamanho certo), apaga e baixa/carrega de novo uma vez.
+     */
+    private suspend fun <T> withModelRecovery(
+        what: String,
+        discardIfCorrupt: suspend () -> Boolean,
+        load: suspend () -> T,
+    ): T {
+        try {
+            return load()
+        } catch (e: ModelLoadException) {
+            if (!discardIfCorrupt()) throw e
+            log("$what: modelo corrompido; baixando de novo")
+            return load()
+        }
     }
 
     private suspend fun <T> models(block: suspend () -> T): T = try {
