@@ -14,7 +14,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.ui.assistant.AssistantActions
@@ -101,7 +103,8 @@ class LumeSemanticsDeviceTest {
         val handle = compose.onNodeWithTag(LumePanelTags.DRAG_HANDLE)
         val actions = handle.fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertEquals(listOf("Abrir o app"), actions.map { it.label })
-        handle.performTouchInput { swipeUp() }
+        // Arraste de 300 dp no topo da folha: passa do limite de 96 dp.
+        handle.performTouchInput { swipe(center, Offset(center.x, center.y - 300.dp.toPx()), durationMillis = 300) }
         compose.waitUntil(3_000) { opened == 1 }
     }
 

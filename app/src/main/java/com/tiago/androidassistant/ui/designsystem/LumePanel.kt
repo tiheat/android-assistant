@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -161,21 +160,23 @@ fun LumeAssistSheet(
         if (!busy) scope.launch { offset.snapTo((offset.value + delta).coerceAtMost(0f)) }
     }
 
-    Box(
-        contentAlignment = Alignment.BottomCenter,
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.scrim.copy(alpha = PanelGesturePolicy.scrimAlpha(progress) * scrimFactor.value))
-            .semantics { testTag = LumePanelTags.SCRIM }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClickLabel = closeLabel,
-                role = Role.Button,
-                onClick = ::close,
-            ),
-    ) {
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+    Box(contentAlignment = Alignment.BottomCenter, modifier = modifier.fillMaxSize()) {
+        // Scrim como irmão da folha (não pai): o botão acessível "Fechar o painel" não engole o
+        // conteúdo da folha na árvore de semântica.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.scrim.copy(alpha = PanelGesturePolicy.scrimAlpha(progress) * scrimFactor.value))
+                .semantics { testTag = LumePanelTags.SCRIM }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = closeLabel,
+                    role = Role.Button,
+                    onClick = ::close,
+                ),
+        )
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             val confirmScale = gesture.confirmScale
             val scale = PanelGesturePolicy.scale(progress) * (1f - (1f - confirmScale) * shrink.value)
             Surface(

@@ -197,10 +197,15 @@ fun LumeOrb(
     }
     val semantics = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
     Canvas(modifier = modifier.size(size).then(semantics)) {
-        val blob = if (ringed) this.size.minDimension * 0.726f else this.size.minDimension * if (phase.hasEars) 0.84f else 0.94f
+        val blob = when {
+            ringed -> this.size.minDimension * 0.726f
+            progress != null -> this.size.minDimension * 0.78f
+            phase.hasEars -> this.size.minDimension * 0.84f
+            else -> this.size.minDimension * 0.94f
+        }
         val c = Offset(this.size.width / 2, this.size.height / 2 + if (!ringed && phase.hasEars) blob * 0.05f else 0f)
         // Face proporcional ao blob; nos orbes pequenos (painel 48 dp) fica relativamente maior.
-        val u = if (blob < 80.dp.toPx()) blob / 66f else blob / 122f
+        val u = if (blob < 80.dp.toPx()) blob / 78f else blob / 122f
         val thin = 1.dp.toPx()
 
         // Brilho difuso por baixo.
@@ -215,7 +220,7 @@ fun LumeOrb(
             drawCircle(b.copy(alpha = 0.18f), radius = this.size.minDimension / 2 - thin, center = c, style = Stroke(thin))
         }
         if (progress != null) {
-            val r = blob / 2 + blob * 0.1f
+            val r = if (ringed) blob / 2 + blob * 0.1f else this.size.minDimension / 2 - 3 * thin
             drawArc(
                 color = b,
                 startAngle = -90f,

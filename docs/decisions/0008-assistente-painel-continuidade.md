@@ -49,8 +49,10 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
 - **Fechar/tela:** voltar, Fechar, Home e toque fora encerram a sessão da invocação; apagar a tela
   pelo botão de energia não corta a resposta em curso; a tela fica acesa só enquanto há sessão.
   Na tela bloqueada a resposta é falada e mostrada no painel, que só exibe a troca desta invocação;
-  histórico e Configurações (API key) ficam no app, e **Abrir app** pede o desbloqueio
-  (`requestDismissKeyguard`). Não há entrada de texto no painel.
+  histórico e Configurações (API key) ficam no app, e **Abrir** pede o desbloqueio
+  (`requestDismissKeyguard`). Não há entrada de texto no painel. No Lume v2 (PR #__PR__) o painel
+  tem só **Abrir** e **Fechar**; Fechar/toque fora também param a fala e cancelam o turno, e o
+  swipe up equivale a Abrir ([ADR 0009](0009-design-lume-v2.md)).
 - **Privacidade da tela:** `setDisabledShowContext` desliga o contexto da tela; o assistente não
   recebe `AssistStructure` nem screenshot do app em uso.
 - **Limitações conhecidas:** sem hotword do sistema; `recognitionService` é stub; sem entrada de
@@ -133,11 +135,14 @@ já está visível, e recuperar o serviço de voz após o sistema o deixar desvi
 - **Recuperação do `VoiceServiceBinding`:** contorna um estado do sistema sem API privilegiada;
   alternar o estado do componente é um workaround a monitorar em novas versões do Android.
 - **"Aparecer sobre outros apps" (`SYSTEM_ALERT_WINDOW`):** a permissão já está declarada para o
-  fallback, mas pedir ao usuário é decisão pendente; a nota de estado recomenda **não pedir
-  agora** e manter o caminho por assistente padrão/notificação. `verificar` decisão final.
-- **Painel Lume v2:** o comportamento de 2 botões/gestos foi aprovado; a implementação está em
-  andamento em sessão própria, fora da `main` na consulta (`verificar`). Ver
-  [ADR 0009](0009-design-lume-v2.md).
+  fallback; o app **não pede automaticamente** (recomendação da nota de estado). No PR #__PR__,
+  Configurações → *Abrir o painel sem ser o assistente padrão* mostra o estado de "Notificações em
+  tela cheia" (`USE_FULL_SCREEN_INTENT`, Android 14+) e "Aparecer sobre outros apps" (só até o
+  Android 14) com atalhos para os ajustes, deixando claro que o caminho recomendado é o assistente
+  padrão (achado P2-9 da revisão). Pedir automaticamente continua não adotado — `verificar`
+  decisão final do usuário.
+- **Painel Lume v2:** 2 botões/gestos implementados no PR #__PR__ (`em andamento` até o merge;
+  validação no A32 `pendente`). Ver [ADR 0009](0009-design-lume-v2.md).
 
 ## Links
 

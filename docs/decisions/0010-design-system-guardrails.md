@@ -1,7 +1,8 @@
 # ADR 0010 — Design System: tokens, guardrails e previews
 
-- **Status:** aprovada (guardrails mergeados no PR #7); implementação do DS e migração das telas
-  em andamento com o Lume v2 (fora da `main` na consulta — `verificar`)
+- **Status:** aprovada (guardrails mergeados no PR #7); implementação do DS e migração de todas as
+  telas no [PR #__PR__](https://github.com/tiheat/android-assistant/pull/__PR__) (`em andamento` até o
+  merge), com a baseline legada **vazia**
 - **Registrado em:** 22/12/2026
 - **Evidências:** [AGENTS.md](../../AGENTS.md), [docs/design/README.md](../design/README.md),
   [DesignSystemGuardrail.kt](../../app/src/test/java/com/tiago/androidassistant/designguard/DesignSystemGuardrail.kt),
@@ -62,12 +63,14 @@ resultado visual para revisão.
 - **Baseline em vez de migração imediata:** permitiu mergear o guardrail antes de redesenhar as
   telas; o custo é uma allowlist temporária que deve ser reduzida/zerada conforme a migração para o
   Lume v2 (o CI falha se a baseline ficar desatualizada).
-- **Sem `material-icons-extended`:** a proposta Lume v2 usa ~19 ícones vetoriais locais para
-  evitar peso extra; os ícones ainda serão implementados com o DS.
-- **Estado atual:** na `main` `0ea5b16` a camada `ui/designsystem` ainda não existe no código de
-  produção; o guardrail está ativo sobre a baseline legada. Com o Lume v2 aprovado
-  ([ADR 0009](0009-design-lume-v2.md)), a implementação do DS e a migração das telas estão em
-  andamento em sessão própria, sem PR localizado na consulta — `verificar`.
+- **Sem `material-icons-extended`:** o Lume v2 usa 19 ícones vetoriais locais (`LumeIcons`).
+- **Estado no PR #__PR__:** a camada `ui/designsystem` existe (tokens, `LumeTheme`/`AppTheme`,
+  componentes, orbe, painel); `AssistantScreen`, `SettingsScreen`, `AssistantRoleSection`,
+  `BatteryOptimization` e `AssistActivity` foram migrados, o `ui/theme` legado foi removido e
+  `config/design-system-baseline.txt` ficou sem entradas (`mise run design-check` verde). As
+  `@Preview`s chamam o `LumePreviewCatalog`; sem Android Studio, a `DesignPreviewActivity` (só
+  debug) renderiza o catálogo para os prints do PR ([docs/design/README.md](../design/README.md)).
+  Detalhes do design no [ADR 0009](0009-design-lume-v2.md).
 
 ## Links
 

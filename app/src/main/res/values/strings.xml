@@ -1,6 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <string name="app_name">Assistente</string>
-    <string name="assistant_empty">Diga “Hey Jarvis” com a escuta ligada, ou digite uma mensagem.</string>
     <string name="assistant_status_stopped">Desligado</string>
     <string name="assistant_status_downloading">Preparando a voz · %1$d%%</string>
     <string name="assistant_status_loading">Carregando a voz</string>
@@ -102,7 +101,7 @@
     <string name="assistant_message_streaming">recebendo…</string>
     <string name="assistant_orb_description">Lume: %1$s</string>
     <string name="assist_hint_listening">Pode falar — eu envio quando você terminar.</string>
-    <string name="assist_hint_transcribing">Só um instante — o texto aparece já já.</string>
+    <string name="assist_hint_transcribing" tools:ignore="Typos">Só um instante — o texto aparece já já.</string>
     <string name="assist_hint_thinking">A resposta aparece aqui conforme chega.</string>
     <string name="assist_hint_speaking">Volto a te ouvir quando eu terminar.</string>
     <string name="assist_status_listening">Escutando…</string>

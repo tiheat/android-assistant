@@ -1,90 +1,104 @@
 # ADR 0009 — Design: direção Lume e Lume v2
 
-- **Status:** aprovada (design aprovado em 22/12/2026; implementação em andamento em sessão
-  própria, ainda fora da `main` — `verificar` PR/merge)
-- **Registrado em:** 22/12/2026
-- **Evidências:** propostas locais `docs/design-proposals/comparacao.md` e
-  `docs/design-proposals/04-lume-v2/` (`lume-v2-especificacao.md`, `design-system.md`,
-  `lume-v2.html`, `design-system.html`, 35 prévias WebP) — **não versionadas na `main` em
-  22/12/2026; `verificar` quando entrarem em PR próprio**; [docs/design/README.md](../design/README.md);
-  decisão do usuário de 22/12/2026.
-- **Código atual na `main` (`0ea5b16`):** ainda usa `ui/theme` legado (`AndroidAssistantTheme` com
-  Teal/Sand e Material 3 padrão) e o painel com os botões atuais; o Design System Lume ainda não
-  foi implementado (o diretório `ui/designsystem` só aparece nos testes do guardrail).
+- **Status:** aprovada (decisões do usuário em 22/12/2026) e implementada em
+  [PR #__PR__](https://github.com/tiheat/android-assistant/pull/__PR__) (`feat/lume-v2-design-system`,
+  `em andamento` até o merge); validação no Galaxy A32 `pendente`.
+- **Registrado em:** 22/12/2026; atualizado em 22/12/2026 com a aprovação e a implementação.
+- **Evidências:** especificação versionada em [docs/design/lume-v2/](../design/lume-v2/README.md)
+  ([design-system.md](../design/lume-v2/design-system.md),
+  [lume-v2-especificacao.md](../design/lume-v2/lume-v2-especificacao.md), mockups HTML/WebP);
+  implementação em `app/src/main/java/com/tiago/androidassistant/ui/designsystem/`; prints em
+  [docs/design/lume-v2/previews/](../design/lume-v2/previews/); testes
+  [LumeThemeTest](../../app/src/test/java/com/tiago/androidassistant/ui/designsystem/LumeThemeTest.kt),
+  [PanelGesturePolicyTest](../../app/src/test/java/com/tiago/androidassistant/ui/designsystem/PanelGesturePolicyTest.kt),
+  [AssistantPresentationTest](../../app/src/test/java/com/tiago/androidassistant/ui/assistant/AssistantPresentationTest.kt),
+  [PanelFallbackPolicyTest](../../app/src/test/java/com/tiago/androidassistant/ui/settings/PanelFallbackPolicyTest.kt),
+  [SettingsRepositoryTest](../../app/src/test/java/com/tiago/androidassistant/data/SettingsRepositoryTest.kt) e
+  [LumeSemanticsDeviceTest](../../app/src/androidTest/java/com/tiago/androidassistant/ui/LumeSemanticsDeviceTest.kt).
 
 ## Contexto
 
 O app nasceu com UI funcional (Material 3, cores Teal/Sand, telas simples). O usuário pediu uma
 direção visual própria e participou das decisões de design. A rodada 1 comparou três direções —
 **Silêncio**, **Estação** e **Lume** — e o usuário escolheu **Lume**. As rodadas 2 e 3 refinaram a
-proposta para **Lume v2**, com Design System formalizado, temas/aparência, ajustes no painel e
-mensagens de erro claras.
+proposta para **Lume v2**, com Design System formalizado, temas/aparência e ajustes no painel e nas
+mensagens de erro. Em 22/12/2026 o usuário aprovou a especificação (snapshot versionado em
+`docs/design/lume-v2/`; a pasta local `docs/design-proposals/` continua fora do repositório).
 
-## Decisão aprovada (22/12/2026)
+## Decisão (aprovada)
 
-- **Direção visual:** **Lume v2**, com a "carinha" expressiva do Lume, formas orgânicas, cantos
-  generosos e movimento comedido. `01-silencio.html`, `02-estacao.html` e `03-lume.html`
-  permanecem como histórico/arquivo (o v2 substitui o Lume v1).
-- **Temas e modo de aparecimento:** 4 temas — **Creme (padrão)**, **Maré**, **Lavanda** e
-  **Floresta** — cada um com **claro/escuro**. Modo de aparência: **Seguir o sistema (padrão)**,
-  **Claro** ou **Escuro**, independente do tema. (Tokens, papéis semânticos e contraste AA estão
-  na especificação local `design-system.md`.)
-- **Design System Lume:** tokens/componentes do Lume v2 (cores por tema/modo, tipografia,
-  espaçamento, raios, elevação, movimento, estados) prontos para `LumeTheme`/`LumeColors` etc.,
-  integrados aos guardrails do [ADR 0010](0010-design-system-guardrails.md).
-- **Fonte:** **Nunito empacotada** no app (aprovada; não usar só a fonte do sistema).
-- **Erros e permissões:** **copy variante A (clara/direta)** — título do que houve + instrução
-  útil + ação objetiva, sem "Ops", interjeições informais, exclamações, emoji, diminutivo ou
-  linguagem fofa.
-- **Carinha e movimento:** carinha do Lume em **todos os estados**, com **movimento comedido por
-  fase** (animações sutis só nas fases ativas; passivos estáticos, sem pulsos de anéis/morph
-  contínuo) e **fallback estático** em "remover animações".
-- **Painel do assistente:** somente **Abrir** (botão primary; encerra a invocação, cancela o turno,
-  interrompe a fala/TTS, fecha e abre o app, pedindo desbloqueio se preciso) e **Fechar** (variante
-  mute; cancela/para a fala e fecha). **Tocar fora** fecha; **swipe up** abre o app (limites
-  **96 dp / 600 dp/s**; área de arraste no handle/cabeçalho/não rolável). Somem "Cancelar" e
-  "Falar de novo"; erro no painel não tem retry (orienta abrir o app ou fechar e chamar de novo).
-- **Ícones:** **~19 ícones vetoriais locais**, sem `material-icons-extended`.
-- **Escopo:** **UI + preferências locais** (tema/modo de aparência e afins), sem alterar o
-  pipeline de voz/LLM.
-- **Pedido adicional aprovado:** **remover o título "Assistente" e a bolinha do topo da tela
-  inicial** (faz parte da implementação do Lume v2).
+1. **Direção Lume v2** com Design System próprio (`com.tiago.androidassistant.ui.designsystem`):
+   `LumeThemeId`, `AppearanceMode`, `LumeColors` (+ `LumeOrbColors`), `LumeTypography`,
+   `LumeSpacing`, `LumeRadii`, `LumeSizes`, `LumeShapes`, `LumeMotion`/`LumeAnimations`,
+   `LumeTheme` + `AppTheme.*`, componentes e o orbe/carinha. Silêncio, Estação e Lume v1 ficam como
+   histórico (fora do repositório).
+2. **Temas:** **Creme** (padrão), **Maré**, **Lavanda** e **Floresta**, cada um claro/escuro; contraste
+   AA verificado (teste `LumeThemeTest` recalcula os pares de texto nos 8 temas/modos).
+3. **Modo de aparência:** **Seguir o sistema** (padrão) / Claro / Escuro, independente do tema.
+4. **Aplicação imediata e persistida:** `theme_id` e `appearance_mode` no DataStore
+   (`SettingsRepository`, interface `AppearancePreference`); app e `AssistActivity` leem o mesmo
+   tema; seção **Aparência** no topo de Configurações (segmented + 4 cartões de tema com prévia
+   clara/escura + prévia), sem “Salvar”.
+5. **Topo da tela inicial:** removidos o título “Assistente” e a bolinha de status (redundantes);
+   ficam “Limpar” (com conversa) e a engrenagem.
+6. **Copy de erro — Variante A** (clara e direta) em telas, painel e strings, sem “Ops”,
+   interjeições, exclamações, emoji ou linguagem fofa; CTAs “Tentar novamente”, “Abrir ajustes”,
+   “Abrir configurações”. Erro de sessão: “Escuta indisponível” + “Não foi possível carregar os
+   modelos de voz” (ou “Não foi possível abrir o microfone”) + instrução + detalhe técnico.
+7. **Carinha em todos os estados** (desligado, baixando, ouvindo, capturando, transcrevendo,
+   pensando, falando, erro, sem permissão; e os 5 do painel) com movimento comedido só nas fases
+   ativas, passivos estáticos, sem pulsos de anéis nem morph, fallback estático com “remover
+   animações” e fora de primeiro plano (`RESUMED`).
+8. **Painel:** só **Abrir** (primário) e **Fechar** (mute); removidos “Cancelar” e “Falar de novo”;
+   erro sem retry. Fechar e toque fora param a fala/cancelam o turno e fecham (160 ms); arrastar
+   para cima no handle/cabeçalho abre o app (folha segue o dedo, `progress = dy/220 dp`, escala
+   1→0,96, scrim 38%→24%; abre com ≥ **96 dp** ou ≥ **600 dp/s**; saída 220 ms; app entra em
+   240 ms com fade + slide de 24 dp; abaixo do limite volta com mola sem quique). Abrir encerra a
+   invocação e pede desbloqueio se preciso. Privacidade: só a troca da invocação atual.
+9. **Fonte Nunito empacotada** (variável, SIL OFL 1.1, licença em
+   `app/src/main/assets/licenses/nunito-OFL.txt`) com fallback do sistema.
+10. **Ícones:** 19 vetoriais locais (`LumeIcons`), sem `material-icons-extended`.
+11. **Escopo:** UI/UX + preferências locais; pipeline de voz/LLM/STT/TTS inalterado.
 
-## Em implementação / pendente (não inventar status)
+### Entregue junto (revisão geral do repositório)
 
-- **Implementação em andamento em sessão própria**, conforme o usuário; na consulta (22/12/2026)
-  não havia PR de implementação aberto na `main` — `verificar` PR/merge/status.
-- A implementação deve cobrir: Design System/tokens, 4 temas × claro/escuro, modo
-  Sistema/Claro/Escuro e seção Aparência (persistência em DataStore conforme especificação),
-  telas principal/Configurações/`AssistActivity`, painel com 2 botões/gestos, copy variante A,
-  carinha/movimento com fallback estático, fonte Nunito empacotada, ícones locais e a remoção do
-  título "Assistente" + bolinha do topo da tela inicial. Detalhes operacionais da especificação
-  (ex.: chaves `theme_id`/`appearance_mode`, tempos exatos de animação) devem ser confirmados no
-  PR de implementação — `verificar`.
-- A migração das telas deve reduzir/zerar a baseline de `config/design-system-baseline.txt`
-  ([ADR 0010](0010-design-system-guardrails.md)); previews/prints e validação no A32 ficam
-  pendentes até existir o PR de implementação — `verificar`.
-- Documentos em `docs/design-proposals/` continuam sem versionamento na `main` até entrar em PR
-  próprio (ou serem substituídos pela implementação) — `verificar`.
-- Fora do escopo deste ADR: nome da wake word ([ADR 0004](0004-wake-word.md)) e permissão
-  "Aparecer sobre outros apps" ([ADR 0008](0008-assistente-painel-continuidade.md)).
+- **P2-9:** seção “Abrir o painel sem ser o assistente padrão” em Configurações com o estado de
+  “Notificações em tela cheia” (`USE_FULL_SCREEN_INTENT`, Android 14+) e “Aparecer sobre outros
+  apps” (`SYSTEM_ALERT_WINDOW`, só até o Android 14) e atalhos para os ajustes; o caminho
+  recomendado continua sendo o assistente padrão e nada é pedido automaticamente.
+- **P2-10:** estado anunciado como `liveRegion = Polite` (tela e painel); scrim do painel com
+  `Role.Button` e rótulo “Fechar o painel”; folha consome toques sem semântica própria; ação
+  acessível “Abrir o app” equivalente ao swipe; teste instrumentado `LumeSemanticsDeviceTest`.
+- **P2-11:** camada do DS criada, telas migradas, baseline do guardrail vazia e `@Preview`s.
 
 ## Alternativas e consequências
 
-- **Silêncio (minimalista/calma) e Estação (console técnico):** não escolhidas na rodada 1;
-  arquivadas como referência.
-- **Custo de manutenção:** 4 temas × 2 modos + painel; mitigado por tokens únicos e previews por
-  tema/modo. Riscos apontados na especificação: comportamento do painel sobre tela
-  bloqueada/desbloqueio e conflito entre swipe e scroll das mensagens.
-- **Fonte Nunito empacotada:** aumenta o APK e exige licença/atribuição da fonte a conferir na
-  implementação — `verificar`.
-- **Escopo UI + preferências:** evita misturar a mudança visual com as frentes de voz/LLM
-  ([ADRs 0005](0005-stt.md)/[0006](0006-tts.md)), que seguem em PRs próprios.
+- **Silêncio (minimalista) e Estação (console técnico):** não escolhidas na rodada 1.
+- **Copy B/C** e **carinha 100% estática / preferência “Animações do Lume”:** não escolhidas; a
+  preferência fica como opção futura se o movimento distrair no uso real.
+- **Custo:** 4 temas × 2 modos + painel; mitigado por tokens únicos, paleta gerada do HTML aprovado
+  e catálogo de previews por tema/modo.
+- **Riscos a validar no A32:** painel sobre tela bloqueada/desbloqueio após o swipe, conflito entre
+  swipe e scroll das mensagens (o arraste só começa no topo da folha), distração/bateria da carinha
+  animada.
+- **Integração pendente pós-merge:** as seções **Voz do assistente** (PR #10, TTS LiteLLM) e
+  **Transcrição da fala** (PR #12, STT LiteLLM) serão portadas para o padrão de Configurações do DS
+  (`LumeSettingsSection` + `LumeCard`, `LumeSegmented`, `LumeOptionList`, `LumeTextField`) — ver
+  [docs/design/lume-v2/README.md](../design/lume-v2/README.md#configurações-extensíveis).
+
+## Pendências
+
+- Merge do PR #__PR__ e validação no Galaxy A32 (roteiro no PR): temas/modo, carinha e animações,
+  painel (Abrir/Fechar/toque fora/swipe) inclusive com a tela bloqueada.
+- Rebase/porte dos PRs #10 e #12 para o DS.
+- Wake word “Hey Jarvis” vs nova (ex.: “Hey Lume”) segue em aberto ([ADR 0004](0004-wake-word.md)).
 
 ## Links
 
+- [docs/design/lume-v2/README.md](../design/lume-v2/README.md) — especificação aprovada e mapa da implementação
 - [docs/design/README.md](../design/README.md) — fluxo de design e guardrails
 - [ADR 0004 — wake word](0004-wake-word.md)
 - [ADR 0008 — assistente, painel e continuidade](0008-assistente-painel-continuidade.md)
 - [ADR 0010 — guardrails do Design System](0010-design-system-guardrails.md)
 - [PR #7 — guardrails de Design System e documentação de design](https://github.com/tiheat/android-assistant/pull/7)
+- [PR #__PR__ — Lume v2 + Design System](https://github.com/tiheat/android-assistant/pull/__PR__)
