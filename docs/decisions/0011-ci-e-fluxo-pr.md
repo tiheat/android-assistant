@@ -1,6 +1,6 @@
 # ADR 0011 — CI GitHub Actions e fluxo de PR
 
-- **Status:** aprovada (em uso); falha intermitente de CI corrigida no PR #16 (merge `1ba0f8a`); CI da `main` pós-#16 verde
+- **Status:** aprovada (em uso); falha intermitente de CI corrigida no PR #16 (merge `1ba0f8a`); CI da `main` pós-#16 verde; CI instrumentado (wake surface) mergeado no PR #22 (merge `f884372`)
 - **Registrado em:** 22/12/2026
 - **Evidências:** [.github/workflows/ci.yml](../../.github/workflows/ci.yml),
   [.github/workflows/design-guardrails.yml](../../.github/workflows/design-guardrails.yml),

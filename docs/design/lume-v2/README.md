@@ -63,13 +63,14 @@ LumeSettingsScaffold(título, voltar) {
     AppearanceSection(…)                         // Aparência, Tema, Prévia
     LumeSettingsSection("Sistema") { … }          // assistente padrão + fallbacks do painel
     LumeSettingsSection("Escuta") { … }           // escuta sempre ligada, bateria, Samsung
-    // Voz do assistente (PR #10) e Transcrição da fala (PR #12) entram aqui
+    VoiceSettingsSection(…)                       // Voz (PR #10): motor, estilos, voz/tom, salvar/amostra
+    // Transcrição da fala (PR #12) entra aqui
     LumeSettingsSection("Conexão") { … }          // LLM: campos, Salvar, Testar conexão
 }
 ```
 
-Para uma seção nova (ex.: **Voz do assistente** do PR #10 e **Transcrição da fala** do PR #12,
-portadas depois do merge deste PR): `LumeSettingsSection(rótulo)` + um ou mais `LumeCard`; motor
+Para uma seção nova (ex.: **Transcrição da fala** do PR #12; a **Voz** do PR #10 já segue este
+padrão em `ui/settings/VoiceSettingsSection.kt`): `LumeSettingsSection(rótulo)` + um ou mais `LumeCard`; motor
 (“No aparelho” / “LiteLLM”) com `LumeSegmented`; vozes/estilos/modelos com `LumeOptionList`;
 campos com `LumeTextField`; estado/aviso com `LumeBadge`/`LumeNotice`; ações com `LumeButton`
 (`PRIMARY` para salvar, `SOFT` para testar) em `LumeActionRow`. Nada de cores/medidas na tela.
@@ -88,4 +89,5 @@ adb exec-out screencap -p > listen-mare-dark.png
 
 Telas: `idle`, `download`, `listen`, `capture`, `transcribe`, `think`, `speak`, `error`, `denied`,
 `panel-listening`, `panel-transcribing`, `panel-thinking`, `panel-speaking`, `panel-error`,
-`settings-appearance`, `settings-system`, `settings-connection`, `ds-gallery`.
+`settings-appearance`, `settings-system`, `settings-voice-device`, `settings-voice-litellm`,
+`settings-voice-custom` (PR #10), `settings-connection`, `ds-gallery`.
