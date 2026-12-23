@@ -132,6 +132,16 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
       `pm query-services --brief` não lista o motor (run 51404979413: `motores(sistema)=[]`,
       `init=true`), então essa checagem fica inerte lá, sem falso positivo; o API 26 não tem
       visibilidade de pacotes.
+    - **S-08 no API 35 (run [51411422798](https://github.com/tiheat/lume-android-assistant/actions/runs/51411422798)):**
+      depois da falha do microfone, o teste chamava `controller.start()` direto; o `onSessionEnd`
+      da sessão que falhou (assíncrono: lê o DataStore e só depois encerra) parou o serviço ~230
+      ms depois do erro, e o `onDestroy` (`controller.stop()`) derrubou a sessão nova
+      (`Error → Preparing → "Carga cancelada" → Stopped`; o teste esperou `Listening` 60 s). A
+      mesma janela existe em produção: "Tentar de novo" (UI → `AssistantService.start`) logo
+      depois do erro. Correção no app: a sessão que termina sai de `session` antes do
+      `onSessionEnd` e o serviço só encerra se `controller.hasActiveSession()` for falso. O S-08
+      agora tenta de novo pelo serviço, como a UI, e exige a escuta e o serviço de pé 2 s depois;
+      teste JVM novo no `AssistantControllerTest`. Sem aumentar timeout.
     - **Evidência local** (emulador API 30 `google_apis` arm64, 23/12/2026): ciclo de vida C-01..C-04
       PASS; A/B do boot: sem a flag `stopped=true` e o receiver não recebe, com a flag recebe e o
       pacote sai de *stopped*; `run-as kill -9` responde `unknown pid` e o processo segue vivo. A/B

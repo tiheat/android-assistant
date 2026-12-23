@@ -207,6 +207,12 @@ class AssistantController(
         downloadMode: ModelDownloadMode = ModelDownloadMode.ALLOW_METERED,
     ) = launchSession(continuous = false, invoke = true, onSessionEnd, downloadMode)
 
+    /**
+     * `true` se há uma sessão em curso. Quem recebe o `onSessionEnd` de uma sessão usa para não
+     * encerrar por engano uma sessão nova, iniciada logo depois da falha da anterior.
+     */
+    suspend fun hasActiveSession(): Boolean = lifecycle.withLock { session?.isActive == true }
+
     /** `true` se ainda falta baixar algum modelo (~108 MB quando faltam STT/VAD). */
     fun requiresModelDownload(): Boolean = engineLoader.requiresDownload()
 
@@ -251,6 +257,10 @@ class AssistantController(
                     try {
                         runSession(downloadMode)
                     } finally {
+                        // Sai de `session` antes de avisar: um start() logo depois (Tentar de
+                        // novo) cria sessão nova em vez de ser engolido, e hasActiveSession()
+                        // não confunde esta sessão terminando com uma nova.
+                        if (session === coroutineContext[Job]) session = null
                         onSessionEnd()
                     }
                 }

@@ -841,6 +841,28 @@ class AssistantControllerTest {
     }
 
     @Test
+    fun `sessao que terminou nao conta como ativa e tentar de novo abre outra`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        assertTrue(h.controller.hasActiveSession())
+        h.mic.failureFlow.emit("captura interrompida")
+        runCurrent()
+        assertTrue(h.state is AssistantState.Error)
+        // O serviço consulta isto no onSessionEnd: a sessão que falhou já não conta.
+        assertFalse(h.controller.hasActiveSession())
+        h.start()
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
+        assertTrue(h.controller.hasActiveSession())
+        assertTrue(h.mic.isOpen)
+        h.controller.stop()
+        runCurrent()
+        assertFalse(h.controller.hasActiveSession())
+        assertEquals(2, h.sessionEnds)
+    }
+
+    @Test
     fun `microfone que nao abre vira Error`() = runTest {
         val h = Harness(this)
         h.mic.failNextStart = "Microfone indisponível (em uso por outro app?)"

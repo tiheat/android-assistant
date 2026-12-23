@@ -192,6 +192,13 @@ class AssistantService : Service() {
             } else {
                 null
             }
+            // "Tentar de novo"/invocação logo depois da falha já abriu outra sessão (ela tem o
+            // próprio onSessionEnd): encerrar aqui pararia o serviço e o onDestroy derrubaria
+            // a sessão nova. Conferido depois da leitura do DataStore, a janela da corrida.
+            if (controller.hasActiveSession()) {
+                Log.i(TAG, "Sessão terminou, mas outra já começou: o serviço segue")
+                return@launch
+            }
             if (delayMs == null) {
                 shutdown()
                 return@launch
