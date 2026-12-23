@@ -4,6 +4,7 @@ import io.sentry.Breadcrumb
 import io.sentry.SentryEvent
 import io.sentry.SentryLogEvent
 import io.sentry.SentryLogEventAttributeValue
+import io.sentry.protocol.Geo
 import io.sentry.protocol.SentryTransaction
 import io.sentry.protocol.User
 
@@ -108,7 +109,10 @@ object SentryScrubber {
         return log
     }
 
-    /** Só o ID aleatório de instalação do SDK; nada de IP, e-mail, nome ou dados extras. */
+    /**
+     * Só o ID aleatório de instalação do SDK; nada de IP, e-mail, nome ou dados extras. O `geo`
+     * vazio explícito impede o servidor de inferir cidade/região pelo IP da conexão.
+     */
     private fun anonymousUser(user: User): User? =
-        user.id?.let { id -> User().apply { this.id = id } }
+        user.id?.let { id -> User().apply { this.id = id; geo = Geo() } }
 }

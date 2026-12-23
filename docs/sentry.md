@@ -17,7 +17,9 @@ Decisão e estado: [ADR 0018](decisions/0018-sentry.md). Este documento é o gui
 Nunca é enviado: áudio, transcrição, comando, prompt, histórico, respostas do LLM, chaves de API,
 URL base do LiteLLM nem qualquer conteúdo de Configurações. Nenhum código do app passa esses dados
 para a API do Sentry; como última barreira, o `SentryScrubber` limpa todo evento, transação,
-breadcrumb e log (detalhes no ADR).
+breadcrumb e log (detalhes no ADR). Do usuário vai só o ID aleatório de instalação, com `geo`
+vazio para o servidor não inferir a localização; o projeto tem "Prevent Storing of IP Addresses"
+ligado.
 
 **Regra para código novo:** não chame `Sentry.captureMessage`, `Sentry.logger()`,
 `Sentry.setExtra`/`setTag`/`setContext` nem breadcrumbs manuais com texto do usuário, do LLM ou das

@@ -1,8 +1,8 @@
 # ADR 0018 — Sentry: erros, crashes, ANR, tracing e logs com privacidade de app de voz
 
-- **Status:** em andamento. A integração no código está implementada e coberta por testes JVM. A
-  criação do projeto `tiheat/android-assistant` e a opção "Prevent Storing of IP Addresses" estão
-  `pendente` (aguardam aprovação do usuário). Erro de verificação recebido no Sentry: `verificar`.
+- **Status:** aprovada. Implementada, coberta por testes JVM e verificada de ponta a ponta em
+  emulador (API do Sentry, 23/12/2026). Validação no A32 e primeiro build de release com DSN
+  (PR #34): `pendente`.
 - **Registrado em:** 23/12/2026
 - **Evidências:** [app/build.gradle.kts](../../app/build.gradle.kts),
   [gradle/libs.versions.toml](../../gradle/libs.versions.toml),
@@ -49,7 +49,11 @@ serviço de monitoramento.
     sensíveis (`api_key`, `token`, `secret`, `password`, `auth`, `dsn`…), hosts de mensagens de
     rede, IPv4 e e-mails por marcadores e corta textos em 500 caracteres. Descarta breadcrumbs
     HTTP e de console/Logcat e spans cuja descrição tenha conteúdo sensível. Do usuário fica só o
-    ID aleatório de instalação do SDK; `request` e `server_name` saem do evento.
+    ID aleatório de instalação do SDK, com `geo` vazio explícito (sem ele o servidor inferia
+    cidade/região pelo IP da conexão, visto na verificação); `request` e `server_name` saem do
+    evento.
+  - No projeto: **"Prevent Storing of IP Addresses" ligado** (`scrubIPAddresses=true`, aprovado
+    pelo usuário), além dos data scrubbers padrão do servidor.
   - Regra para código novo em [docs/sentry.md](../sentry.md): nada de texto do usuário, do LLM ou
     das Configurações em chamadas da API do Sentry.
 - **Session Replay: fora (decisão do usuário).** A tela mostra transcrições, respostas e
@@ -84,8 +88,27 @@ serviço de monitoramento.
   esconder detalhe útil de diagnóstico de rede; o detalhe continua no Logcat do aparelho.
 - O APK ganha as libs do SDK, inclusive `libsentry.so`/`libsentry-android.so` (~0,9 MB por ABI).
 
+## Verificação (23/12/2026)
+
+- Projeto `tiheat/android-assistant` criado pela CLI do Sentry (plataforma `android`, time
+  `tiheat`), com aprovação do usuário; DSN lido pela CLI e posto só no `local.properties`.
+- Build debug com o DSN num emulador separado (AVD `Pixel_10_Pro_XL` read-only, API 35, arm64).
+  Gatilho temporário no `MainActivity` (extra `sentry_test_error`, `IllegalStateException`
+  depois de 3 s) — **removido antes do commit**.
+- Chegou: issue **ANDROID-ASSISTANT-1** — `IllegalStateException: Sentry test error 1798047346`
+  (<https://tiheat.sentry.io/issues/7914942731/>), `handled: false`, environment `development`,
+  release `com.tiago.androidassistant@0.1.0+1`. Stack trace legível
+  (`MainActivity.onCreate$lambda…`, `MainActivity.kt:29`).
+- Evento sem PII: `user` só com o ID de instalação (`ip_address`, e-mail e nome nulos), sem
+  `request`, breadcrumbs só `app.lifecycle`/`ui.lifecycle`/`device.event`/`network.event`. O
+  primeiro evento veio com `geo` (cidade) inferido no servidor; com o `geo` vazio no scrubber, o
+  segundo (`Sentry test error 1798047445`, mesmo issue) chegou com `geo: null`.
+- Tracing: 3 transações `MainActivity` (`ui.load`) no dataset de spans.
+
 ## Pendências
 
-- Criar o projeto `tiheat/android-assistant` (plataforma android, time `tiheat`) e ligar
-  "Prevent Storing of IP Addresses": `pendente`, aguardam aprovação do usuário.
-- Verificação ponta a ponta (erro de teste do app chegando ao Sentry): `verificar`.
+- Validação no A32 com o build do dia a dia (debug com `sentry.dsn` no `local.properties`):
+  `pendente`.
+- Primeiro build de release com `SENTRY_DSN` pelo job do PR #34 (environment `production`,
+  tracing 0.1): `pendente`. Ligar o minify exige conferir o upload do mapping num erro novo.
+- Issue de teste ANDROID-ASSISTANT-1 pode ser resolvida no Sentry.

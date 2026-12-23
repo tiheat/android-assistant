@@ -59,6 +59,7 @@ class SentryScrubberTest {
                 email = "alguem@example.com"
                 ipAddress = "{{auto}}"
                 username = "tiago"
+                geo = io.sentry.protocol.Geo().apply { city = "Cidade" }
             }
             serverName = "meu-aparelho"
         }
@@ -74,6 +75,9 @@ class SentryScrubberTest {
         assertNull(out.user!!.email)
         assertNull(out.user!!.ipAddress)
         assertNull(out.user!!.username)
+        // Geo vazio explícito: o servidor não infere cidade/região pelo IP da conexão.
+        assertNull(out.user!!.geo!!.city)
+        assertNull(out.user!!.geo!!.region)
     }
 
     @Test
