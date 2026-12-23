@@ -85,6 +85,10 @@ class AudioCaptureMicrophone(private val capture: AudioCapture) : Microphone {
 /** Falha ao baixar ou carregar os modelos on-device. */
 class ModelLoadException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/** Aviso quando o download automático foi adiado por estar em rede medida. */
+const val METERED_DOWNLOAD_DEFERRED_MESSAGE =
+    "Download dos modelos adiado: aguardando Wi-Fi/rede não medida"
+
 /** Motor da wake word "Hey Jarvis". */
 enum class WakeEngine {
     /** openWakeWord hey_jarvis (ONNX; padrão do app: reconhece a voz real do usuário). */
@@ -128,6 +132,7 @@ class SherpaVoiceEngineLoader(
         VoiceActivityDetector(SherpaSileroVadEngine(it, vadConfig), vadConfig.windowSize)
     },
     private val recognizerFactory: (WhisperModelFiles) -> SpeechRecognizer = { SherpaWhisperRecognizer(it) },
+    private val networkStatus: NetworkStatus = NetworkStatus.Unmetered,
     private val log: (String) -> Unit = {},
 ) : VoiceEngineLoader {
 
@@ -167,10 +172,23 @@ class SherpaVoiceEngineLoader(
         }
     }
 
-    override suspend fun ensureModels(onProgress: (Float?) -> Unit) {
+    override fun requiresDownload(): Boolean =
+        !wakeReady() || sttModels.refresh() !is ModelState.Ready
+
+    override suspend fun ensureModels(onProgress: (Float?) -> Unit, downloadMode: ModelDownloadMode) {
         // O progresso mede só o que falta: conjuntos já no disco não contam.
-        val alreadyPresent = (if (wakeReady()) wakeBytes else 0L) +
-            (if (sttModels.refresh() is ModelState.Ready) sttBytes else 0L)
+        val wakePresent = wakeReady()
+        val sttPresent = sttModels.refresh() is ModelState.Ready
+        val alreadyPresent = (if (wakePresent) wakeBytes else 0L) +
+            (if (sttPresent) sttBytes else 0L)
+        // P2-8: restauração automática (boot/sticky/retry) não gasta ~108 MB em rede medida.
+        // Modelos já presentes seguem sem rede; o uso manual passa ALLOW_METERED.
+        if (downloadMode == ModelDownloadMode.UNMETERED_ONLY &&
+            (!wakePresent || !sttPresent) &&
+            networkStatus.isActiveNetworkMetered()
+        ) {
+            throw ModelLoadException(METERED_DOWNLOAD_DEFERRED_MESSAGE)
+        }
         coroutineScope {
             val progress = launch {
                 combine(wakeProgress(), sttModels.state) { w, s -> downloadProgress(w, s, alreadyPresent) }.collect { p ->

@@ -36,7 +36,7 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Foco de áudio | `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`) da wake word até voltar a escutar: música de outros apps abaixa. Perder o foco (ligação) cancela a interação. Foco **recusado** (ligação em curso): sem bipe, tom nem fala — a resposta fica só na tela, com aviso. |
 | Wake lock | `PARTIAL_WAKE_LOCK` (`AndroidAssistant:listening`) durante a sessão inteira, inclusive em Listening, para a escuta seguir com a tela apagada. Renovado a cada 5 min (o lock tem teto de 10 min) e solto em todos os caminhos (parar, erro, invocação atendida). |
 | Sinais sonoros | Bipe curto depois da wake word; tom grave de erro (`TONE_PROP_NACK`, 350 ms) quando a interação de voz falha (nada ouvido, texto vazio, sem configuração, LLM, resposta vazia, sem voz, teto de tempo) ou a sessão para por falha. Texto digitado sem sessão não toca. |
-| Teto da resposta | `replyTimeoutMs` = 120 s para Thinking + Speaking (LLM travado, TTS sem fim): para a fala e volta a escutar com aviso. |
+| Teto da resposta | `replyTimeoutMs` = 120 s para Thinking + Speaking (LLM travado, TTS sem fim): para a fala e volta a escutar com aviso. Além do teto total, cada trecho do TTS tem teto proporcional ao texto (15–30 s); se o TTS morrer/atualizar sem `onDone`, o watchdog para a fala, desliga e recria o `TextToSpeech` e o microfone reabre bem antes de 120 s. O TTS usa `USAGE_ASSISTANT`/`CONTENT_TYPE_SPEECH`. |
 | Histórico | Só em memória: as últimas 10 trocas completas vão ao LLM, mais o system prompt das Configurações (acrescido do prompt base de voz). A tela guarda até 100 mensagens; **Limpar** zera tudo. Resposta cancelada no meio não entra no contexto. |
 | Voz e markdown | O prompt base (`VoiceSystemPrompt`) pede português natural em texto simples, sem markdown, emojis ou links. Na defesa extra, `SpeechTextSanitizer` limpa markdown, emojis, símbolos decorativos e URLs antes do TTS (em `StreamingTts` e `AndroidTtsSynthesizer`), sem alterar o texto exibido nem o histórico. |
 | Captura | Desiste se ninguém falar em 6 s depois da wake word; teto de 25 s por comando (o VAD já corta em 20 s de fala contínua). |
@@ -64,6 +64,14 @@ Ligado, o app ouve "Hey Jarvis" com a tela apagada e o app fechado:
   credencial-encriptado. Antes disso não há escuta.
 - **Falhas** (ex.: microfone ocupado por uma ligação): a sessão é tentada de novo com espera
   crescente (30 s, 1, 2, 4, 8, até 10 min), com a notificação de pé ("Tentando de novo em…").
+- **Rede medida (4G/5G):** a restauração automática (boot, atualização, sticky e retry do
+  serviço) não baixa os modelos (~110 MB) sem o usuário ver. Ela consulta
+  `ConnectivityManager.isActiveNetworkMetered`; se faltar modelo e a rede estiver medida, adia,
+  mostra "Aguardando Wi-Fi para baixar os modelos de voz (~110 MB)…" na notificação e tenta de
+  novo com espera crescente (30 s … 10 min). Quando os modelos já estão no disco, restaura
+  normalmente mesmo em 4G. O uso manual na UI (**Iniciar escuta**/invocação) não é bloqueado e
+  pode baixar na rede atual. O mesmo guarda existe em `SherpaVoiceEngineLoader.ensureModels`
+  (`ModelDownloadMode.UNMETERED_ONLY` nos caminhos automáticos, `ALLOW_METERED` no manual).
 - **Parar** (notificação ou botão "Parar escuta") desliga também o modo, senão ele voltaria
   no boot. "Forçar parada" nos ajustes do Android também desliga até o app ser aberto de novo:
   o sistema não reinicia nada de um app parado à força.
@@ -170,8 +178,10 @@ o estado é serializado e wake word/VAD ficam fora da main thread.
 
 **Modelos** (baixados na 1ª escuta para `filesDir/models`, com tamanho + SHA-256 conferidos):
 openWakeWord v0.5.1 "hey_jarvis" (~3,7 MB, GitHub Releases), Whisper tiny INT8 + Silero VAD
-(~104 MB, Hugging Face/GitHub). Use Wi-Fi na primeira vez. O KWS gigaspeech 3.3M (~6 MB,
-ModelScope) só é baixado se o motor alternativo for escolhido.
+(~104 MB, Hugging Face/GitHub). Use Wi-Fi na primeira vez; o download automático (restauração
+do modo sempre ouvindo) só acontece em rede não medida, e o manual pode baixar em 4G/5G sob
+decisão do usuário. O KWS gigaspeech 3.3M (~6 MB, ModelScope) só é baixado se o motor
+alternativo for escolhido.
 
 ## Wake word: openWakeWord
 
@@ -304,9 +314,14 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   (microfone, KWS, VAD, Whisper, LLM, TTS): fluxo feliz, histórico, texto vazio, sem fala,
   sem configuração, erro do LLM (antes e no meio), TTS indisponível, cancelar em
   transcrição/Thinking/Speaking, parar, falha de modelo e de microfone, tentar de novo,
-  tom de erro, wake lock, corrida stop/start, teto de resposta, foco recusado/perdido.
-  `SherpaVoiceEngineLoaderTest`: parar durante a carga fecha os motores criados; com o
-  openWakeWord só os modelos dele são baixados. `OpenWakeWordTest` (blocos, janelas, limiar,
+  tom de erro, wake lock, corrida stop/start, teto de resposta (total e por trecho do TTS),
+  foco recusado/perdido, modo de download (manual x restauração). `AndroidTtsSynthesizerTest`:
+  watchdog proporcional à frase (frase longa), motor sem `onDone`/com erro é desligado
+  (`shutdown`) e recriado, e a próxima fala usa o motor novo. `SherpaVoiceEngineLoaderTest`:
+  parar durante a carga fecha os motores criados; com o openWakeWord só os modelos dele são
+  baixados; download automático em rede medida é adiado sem baixar, manual e rede não medida
+  seguem. `ListeningPolicyTest`: restauração em rede medida/não medida e com modelos no disco.
+  `OpenWakeWordTest` (blocos, janelas, limiar,
   refratário, reset, com inferência fake) e `OpenWakeWordOnnxTest` (modelos reais: TTS dispara,
   frases pt não). `LevelDiagnosticsTest`: nível, anel, picos de score e `wake.conf`.
   Invocação do sistema: captura sem wake word, sessão de uma interação, microfone na carga,

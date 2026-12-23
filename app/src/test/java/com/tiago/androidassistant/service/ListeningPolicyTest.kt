@@ -33,4 +33,63 @@ class ListeningPolicyTest {
         assertNull(ListeningPolicy.retryDelayMs(alwaysListening = false, stoppedByUser = false, attempt = 0))
         assertNull(ListeningPolicy.retryDelayMs(alwaysListening = true, stoppedByUser = true, attempt = 0))
     }
+
+    @Test
+    fun `restauracao automatica adia download em rede medida e segue em rede nao medida`() {
+        // Faltam modelos (~108 MB) em 4G/5G: espera Wi-Fi em vez de baixar sozinho.
+        assertEquals(
+            RestoreAction.WAIT_FOR_UNMETERED_NETWORK,
+            ListeningPolicy.restoreAction(
+                alwaysListening = true,
+                hasMicPermission = true,
+                requiresModelDownload = true,
+                activeNetworkMetered = true,
+            ),
+        )
+        // Em Wi-Fi/rede não medida, baixa e restaura.
+        assertEquals(
+            RestoreAction.START,
+            ListeningPolicy.restoreAction(
+                alwaysListening = true,
+                hasMicPermission = true,
+                requiresModelDownload = true,
+                activeNetworkMetered = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `restauracao em rede medida segue se os modelos ja estao no disco`() {
+        assertEquals(
+            RestoreAction.START,
+            ListeningPolicy.restoreAction(
+                alwaysListening = true,
+                hasMicPermission = true,
+                requiresModelDownload = false,
+                activeNetworkMetered = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `restauracao ignora download quando modo desligado ou sem microfone`() {
+        assertEquals(
+            RestoreAction.SKIP,
+            ListeningPolicy.restoreAction(
+                alwaysListening = false,
+                hasMicPermission = true,
+                requiresModelDownload = true,
+                activeNetworkMetered = false,
+            ),
+        )
+        assertEquals(
+            RestoreAction.SKIP,
+            ListeningPolicy.restoreAction(
+                alwaysListening = true,
+                hasMicPermission = false,
+                requiresModelDownload = true,
+                activeNetworkMetered = false,
+            ),
+        )
+    }
 }

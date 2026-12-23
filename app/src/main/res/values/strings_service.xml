@@ -17,6 +17,7 @@
     <string name="assistant_wake_title">Assistente ouvindo</string>
     <string name="assistant_wake_text">Toque para ver o painel do assistente.</string>
     <string name="assistant_service_retrying">Erro: %1$s. Tentando de novo em %2$d s</string>
+    <string name="assistant_service_waiting_unmetered">Aguardando Wi-Fi para baixar os modelos de voz (~110 MB). Tentando de novo em %1$d s</string>
     <string name="assistant_restore_title">Escuta pausada</string>
     <string name="assistant_restore_text">O sistema não deixou a escuta voltar sozinha. Toque para reativar “Hey Jarvis”.</string>
 </resources>

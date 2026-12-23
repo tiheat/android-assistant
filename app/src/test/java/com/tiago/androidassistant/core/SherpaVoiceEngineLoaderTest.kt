@@ -102,7 +102,7 @@ class SherpaVoiceEngineLoaderTest {
     fun `carrega cada motor por etapa sem baixar nada`() = runBlocking {
         val l = loader()
         var progress: Float? = -1f
-        l.ensureModels { progress = it }
+        l.ensureModels({ progress = it }, ModelDownloadMode.ALLOW_METERED)
         assertNull("nada a baixar: só sinaliza carga", progress)
         assertSame(wake, l.loadWake())
         assertSame(recognizer, l.loadRecognizer())
@@ -145,6 +145,62 @@ class SherpaVoiceEngineLoaderTest {
         assertTrue("Whisper vazou", recognizer.closed)
     }
 
+    private fun meteredLoader(network: NetworkStatus): Pair<SherpaVoiceEngineLoader, MutableList<String>> {
+        val dir = tmp.newFolder("metered-${System.nanoTime()}")
+        val payload = ByteArray(3) { 7 }
+        val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        fun real(path: String) = ModelFile(path, "http://x/$path", 3, sha)
+        val stt = SttModelCatalog(real("w/enc"), real("w/dec"), real("w/tok"), real("v/vad"))
+        val kws = KwsModelCatalog(real("k/enc"), real("k/dec"), real("k/join"), real("k/tok"))
+        val requested = mutableListOf<String>()
+        val http = ModelHttpClient { url ->
+            requested += url
+            DownloadBody(ByteArrayInputStream(payload), payload.size.toLong())
+        }
+        val loader = SherpaVoiceEngineLoader(
+            sttModels = ModelStore(dir, http, stt),
+            kwsModels = KwsModelStore(dir, http, kws),
+            keywordsFile = { File(dir, "keywords.txt") },
+            kwsBytes = kws.totalBytes,
+            sttBytes = stt.totalBytes,
+            wakeFactory = { wake },
+            vadFactory = { VoiceActivityDetector(vad) },
+            recognizerFactory = { recognizer },
+            networkStatus = network,
+        )
+        return loader to requested
+    }
+
+    @Test
+    fun `download automatico em rede medida e adiado sem baixar`() = runBlocking {
+        val (l, requested) = meteredLoader(NetworkStatus.Metered)
+        assertTrue("faltam modelos novos", l.requiresDownload())
+        try {
+            l.ensureModels({}, ModelDownloadMode.UNMETERED_ONLY)
+            fail("esperava ModelLoadException")
+        } catch (e: ModelLoadException) {
+            assertTrue(e.message!!.contains("adiado"))
+        }
+        assertTrue("nada pode ser baixado em 4G: $requested", requested.isEmpty())
+        assertTrue(l.requiresDownload())
+    }
+
+    @Test
+    fun `download manual em rede medida e permitido`() = runBlocking {
+        val (l, requested) = meteredLoader(NetworkStatus.Metered)
+        l.ensureModels({}, ModelDownloadMode.ALLOW_METERED)
+        assertTrue(requested.isNotEmpty())
+        assertFalse(l.requiresDownload())
+    }
+
+    @Test
+    fun `download automatico em rede nao medida segue normalmente`() = runBlocking {
+        val (l, requested) = meteredLoader(NetworkStatus.Unmetered)
+        l.ensureModels({}, ModelDownloadMode.UNMETERED_ONLY)
+        assertTrue(requested.isNotEmpty())
+        assertFalse(l.requiresDownload())
+    }
+
     @Test
     fun `openWakeWord baixa so os modelos dele e o KWS fica de fora`() = runBlocking {
         val dir = tmp.newFolder("oww")
@@ -178,7 +234,7 @@ class SherpaVoiceEngineLoaderTest {
             recognizerFactory = { recognizer },
         )
         val progress = mutableListOf<Float?>()
-        l.ensureModels { progress += it }
+        l.ensureModels({ progress += it }, ModelDownloadMode.ALLOW_METERED)
         assertTrue("só os 3 do openWakeWord: $requested", requested.size == 3 && requested.all { "/o/" in it })
         assertNull(progress.last())
         assertSame(owwWake, l.loadWake())

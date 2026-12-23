@@ -11,6 +11,7 @@ import com.tiago.androidassistant.audio.wake.OwwConfig
 import com.tiago.androidassistant.audio.wake.OwwModelStore
 import com.tiago.androidassistant.audio.wake.WakeKeywords
 import com.tiago.androidassistant.core.AndroidAudioFocus
+import com.tiago.androidassistant.core.AndroidNetworkStatus
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AudioCaptureMicrophone
 import com.tiago.androidassistant.core.SherpaVoiceEngineLoader
@@ -33,6 +34,7 @@ import kotlinx.coroutines.SupervisorJob
 import android.content.pm.ApplicationInfo
 import com.tiago.androidassistant.core.AudioDiagnostics
 import com.tiago.androidassistant.core.LevelDiagnostics
+import com.tiago.androidassistant.core.NetworkStatus
 import com.tiago.androidassistant.core.writeWav16
 import java.io.File
 import java.util.concurrent.Executors
@@ -67,6 +69,9 @@ class AppContainer(context: Context) {
     val chatClient: ChatClient by lazy {
         OpenAiChatClient(cleartextPolicy = cleartextPolicy)
     }
+
+    /** Rede ativa medida (4G/5G/hotspot) para adiar download automático de ~108 MB. */
+    val networkStatus: NetworkStatus by lazy { AndroidNetworkStatus(appContext) }
 
     val modelStore: ModelStore by lazy { ModelStore.create(appContext) }
 
@@ -103,6 +108,7 @@ class AppContainer(context: Context) {
                 wakeEngine = WakeEngine.OPEN_WAKE_WORD,
                 owwConfig = { wakeDiagConfig().threshold?.let { OwwConfig(threshold = it) } ?: OwwConfig() },
                 onWakeScore = audioDiagnostics.takeIf { it !== AudioDiagnostics.None }?.let { d -> d::onWakeScore },
+                networkStatus = networkStatus,
                 log = { Log.i(TAG, it) },
             ),
             microphone = AudioCaptureMicrophone(AudioCapture.create(appContext)),

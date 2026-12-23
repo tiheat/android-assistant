@@ -9,6 +9,18 @@ package com.tiago.androidassistant.service
  * - Sob demanda ("Iniciar escuta" com o modo desligado): vale enquanto o app está em uso;
  *   tirar o app dos recentes para a escuta e nada é restaurado.
  */
+/** Decisão da restauração automática (boot, atualização, sticky, nova tentativa). */
+enum class RestoreAction {
+    /** Restaurar já a escuta. */
+    START,
+
+    /** Faltam modelos e a rede está medida: não baixar; aguardar Wi-Fi com retry/aviso. */
+    WAIT_FOR_UNMETERED_NETWORK,
+
+    /** Modo desligado ou sem permissão de microfone. */
+    SKIP,
+}
+
 object ListeningPolicy {
 
     /** Primeira espera antes de tentar de novo; dobra a cada falha seguida. */
@@ -20,6 +32,22 @@ object ListeningPolicy {
     /** Restaurar a escuta sem o usuário (boot, atualização, reinício sticky)? */
     fun shouldRestore(alwaysListening: Boolean, hasMicPermission: Boolean): Boolean =
         alwaysListening && hasMicPermission
+
+    /**
+     * P2-8: o serviço chama isto antes de restaurar. Com modelos já no disco, restaura mesmo
+     * em rede medida (não vai baixar nada); se falta baixar ~108 MB em 4G/5G, adia até uma
+     * rede não medida, com aviso e nova tentativa. O uso manual na UI não passa por aqui.
+     */
+    fun restoreAction(
+        alwaysListening: Boolean,
+        hasMicPermission: Boolean,
+        requiresModelDownload: Boolean,
+        activeNetworkMetered: Boolean,
+    ): RestoreAction = when {
+        !shouldRestore(alwaysListening, hasMicPermission) -> RestoreAction.SKIP
+        requiresModelDownload && activeNetworkMetered -> RestoreAction.WAIT_FOR_UNMETERED_NETWORK
+        else -> RestoreAction.START
+    }
 
     /** O usuário tirou o app dos recentes: parar a escuta? */
     fun stopOnTaskRemoved(alwaysListening: Boolean): Boolean = !alwaysListening

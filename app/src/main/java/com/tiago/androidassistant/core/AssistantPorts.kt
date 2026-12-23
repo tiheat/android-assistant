@@ -33,12 +33,32 @@ class MicrophoneException(message: String) : Exception(message)
  * Cada `load*` é seguro sob cancelamento: o que foi criado e não chegou a ser entregue é
  * fechado pelo próprio loader. Quem recebe um motor fecha (close é idempotente).
  */
+/**
+ * Quando o download dos modelos é permitido.
+ *
+ * - [ALLOW_METERED]: caminho manual (usuário tocou Iniciar escuta/invocação visível) — baixa
+ *   também em rede medida, sem bloquear a UI.
+ * - [UNMETERED_ONLY]: restauração/serviço em segundo plano — se faltar modelo e a rede ativa
+ *   for medida, não baixa; adia com aviso e nova tentativa (força o download só quando já
+ *   estão no disco, que não gasta rede).
+ */
+enum class ModelDownloadMode {
+    ALLOW_METERED,
+    UNMETERED_ONLY,
+}
+
 interface VoiceEngineLoader {
     /**
      * Garante todos os modelos no disco (baixa o que faltar). [onProgress]: fração do
      * download em 0..1, ou `null` enquanto verifica/carrega.
      */
-    suspend fun ensureModels(onProgress: (Float?) -> Unit)
+    suspend fun ensureModels(
+        onProgress: (Float?) -> Unit,
+        downloadMode: ModelDownloadMode = ModelDownloadMode.ALLOW_METERED,
+    )
+
+    /** `true` se algum modelo ainda falta no disco (precisaria baixar). */
+    fun requiresDownload(): Boolean
 
     /** KWS "Hey Jarvis" (residente durante a escuta contínua). */
     suspend fun loadWake(): WakeWordDetector
