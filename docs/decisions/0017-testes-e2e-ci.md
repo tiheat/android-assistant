@@ -3,8 +3,8 @@
 - **Status:** em andamento — suíte, scripts e workflow implementados no
   [PR #33](https://github.com/tiheat/android-assistant/pull/33)
   ([issue #30](https://github.com/tiheat/android-assistant/issues/30)); smoke, completo, ciclo de
-  vida e release verdes no emulador local (API 37 arm64); primeiro smoke do CI no PR `verificar`
-  (ver *Pendências*); o completo em matriz 26/30/35 só roda depois do merge (`workflow_dispatch`
+  vida e release verdes no emulador local (API 37 arm64); smoke do CI (API 35) verde no PR
+  depois da correção do foco de áudio (ver *Pendências*); o completo em matriz 26/30/35 só roda depois do merge (`workflow_dispatch`
   e `schedule` exigem o workflow na `main`); roteiro no A32 (D-01/D-02/D-03, C-05, M-03)
   pendente com o usuário.
 - **Registrado em:** 23/12/2026
@@ -124,7 +124,7 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
 - **Primeiro smoke no CI** (PR #33): o 1º run ([51386876827](https://github.com/tiheat/android-assistant/actions/runs/51386876827),
   API 35 x86_64) falhou em 4 de 12 testes (V-01, V-05, L-01, L-04) por foco de áudio recusado no
   Android 15 (decisão 15); passaram U-04 (permissão negada), S-01/S-03, U-01, L-09,
-  `VoiceInteractionManifestDeviceTest` e o release R-01..R-04. Correção no mesmo PR; novo run `verificar`.
+  `VoiceInteractionManifestDeviceTest` e o release R-01..R-04. Corrigido no mesmo PR: o run [51392956692](https://github.com/tiheat/android-assistant/actions/runs/51392956692) (`a91f59e`) ficou **verde** (smoke + permissão negada + release).
 - **Completo em matriz 26/30/35:** depois do merge, `gh workflow run android-instrumented.yml -f suite=full`
   (o lead dispara); até lá só o API 37 local e o smoke do 35 no CI têm evidência.
 - **Política de retry ampla** (LLM, STT, TTS, modelos; onde não deve haver retry): proposta numa
