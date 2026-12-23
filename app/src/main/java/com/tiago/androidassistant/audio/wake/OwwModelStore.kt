@@ -128,6 +128,18 @@ class OwwModelStore(
         }
     }
 
+    /**
+     * Recuperação para falha de carga nativa: confere o SHA-256 do conjunto uma vez e
+     * apaga o que divergir do catálogo. Devolve `true` se algo foi removido.
+     */
+    suspend fun discardIfCorrupt(): Boolean = mutex.withLock {
+        withContext(ioDispatcher) {
+            val removed = fileSet.discardCorruptFiles()
+            if (removed) _state.value = OwwModelState.NotDownloaded
+            removed
+        }
+    }
+
     private fun files() = OwwModelFiles(
         melspectrogram = fileSet.fileOf(catalog.melspectrogram),
         embedding = fileSet.fileOf(catalog.embedding),

@@ -6,6 +6,9 @@
   [LlmModels.kt](../../app/src/main/java/com/tiago/androidassistant/llm/LlmModels.kt),
   [VoiceSystemPrompt.kt](../../app/src/main/java/com/tiago/androidassistant/llm/VoiceSystemPrompt.kt),
   [SettingsScreen.kt](../../app/src/main/java/com/tiago/androidassistant/ui/settings/SettingsScreen.kt),
+  [OpenAiChatClientTest.kt](../../app/src/test/java/com/tiago/androidassistant/llm/OpenAiChatClientTest.kt),
+  [OpenAiChatClientEdgeTest.kt](../../app/src/test/java/com/tiago/androidassistant/llm/OpenAiChatClientEdgeTest.kt),
+  [AssistantControllerTest.kt](../../app/src/test/java/com/tiago/androidassistant/core/AssistantControllerTest.kt),
   [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml), [README](../../README.md#fluxo)
 
 ## Contexto
@@ -19,7 +22,15 @@ etapa só o texto da conversa sai do aparelho.
 - **Cliente OpenAI-compatible:** `OpenAiChatClient` faz `POST {baseUrl}/v1/chat/completions` com
   `stream: true` e lê SSE (`data: {...}` até `data: [DONE]`). `baseUrl` aceita com/sem barra final
   e com/sem sufixo `/v1`; envia `Authorization: Bearer <apiKey>` quando há chave; erros tipados
-  (`Http`, `Network`, `Timeout`, `Protocol`); cancelamento da coroutine cancela a chamada OkHttp.
+  (`Http`, `Stream`, `Network`, `Timeout`, `Protocol`); cancelamento da coroutine cancela a chamada
+  OkHttp. Eventos `data: {"error":{...}}` no meio do SSE lançam `LlmException.Stream` com a
+  mensagem do servidor (limitada) em vez de descartar o evento; `finish_reason` diferente de
+  `stop` (`length`, `content_filter` etc.) também vira `LlmException.Stream`, e `stop` encerra o
+  stream. Em `LlmException.Http`, o corpo fica fora de `message` e só vai para o log de
+  diagnóstico em build debug (em release o log registra só `HTTP <status>`); um evento SSE
+  inválido vira `Protocol` com mensagem genérica ao usuário e o fragmento bruto só em
+  `diagnostic`/log de diagnóstico em build debug. A tela recebe aviso curto em pt-BR por status
+  (401/403 chave inválida, 404 modelo não encontrado, 429 limite, 5xx servidor) — PR #21.
 - **Configurável no app:** URL base, modelo, API key (opcional, cifrada — [ADR 0002](0002-segredos-identidade.md))
   e system prompt personalizado em Configurações, com **Testar conexão**. Em release a URL base
   precisa ser `https://` (ex.: `https://litellm.exemplo` ou via Tailscale/HTTPS); em build debug

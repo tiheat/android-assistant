@@ -140,6 +140,7 @@ class OpenAiChatClientEdgeTest {
             assertEquals(401, e.status)
             assertEquals(500, e.body.length)
             assertEquals("x".repeat(500), e.body)
+            assertEquals("HTTP 401", e.message)
         }
     }
 

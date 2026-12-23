@@ -242,7 +242,12 @@ class AssistantControllerTest {
         }
     }
 
-    private inner class Harness(scope: TestScope, config: AssistantConfig = AssistantConfig()) {
+    private inner class Harness(
+        scope: TestScope,
+        config: AssistantConfig = AssistantConfig(),
+        logLlmDiagnostics: Boolean = true,
+        diagnostics: AudioDiagnostics = AudioDiagnostics.None,
+    ) {
         val mic = FakeMicrophone()
         val wake = FakeWake()
         val vadEngine = FakeVadEngine()
@@ -265,6 +270,7 @@ class AssistantControllerTest {
         var surfaceShows = 0
         var requiresDownloadValue = false
         val downloadModes = mutableListOf<ModelDownloadMode>()
+        val logs = mutableListOf<Pair<String, Throwable?>>()
 
         val controller = AssistantController(
             scope = scope.backgroundScope,
@@ -306,6 +312,9 @@ class AssistantControllerTest {
             cues = cues,
             wakeLock = wakeLock,
             config = config,
+            log = { message, error -> logs += message to error },
+            logLlmDiagnostics = logLlmDiagnostics,
+            diagnostics = diagnostics,
             surface = { surfaceShows++ },
         )
 
@@ -477,7 +486,7 @@ class AssistantControllerTest {
         h.speakCommand()
         runCurrent()
 
-        assertEquals("Erro do LLM: HTTP 500: boom", h.controller.notice.value)
+        assertEquals("Erro do LLM: Erro no servidor do LLM. Tente novamente em instantes.", h.controller.notice.value)
         assertEquals(listOf(MessageRole.USER), h.controller.messages.value.map { it.role })
         advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
         runCurrent()
@@ -509,6 +518,120 @@ class AssistantControllerTest {
         assertEquals(MessageStatus.FAILED, reply.status)
         assertEquals("Começo da resposta. ", reply.text)
         assertTrue(h.controller.notice.value!!.startsWith("Erro do LLM: Falha de rede"))
+        assertTrue(h.synth.stopCalls > 0)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
+    }
+
+    @Test
+    fun `erro HTTP do LLM mostra aviso amigavel e corpo so vai para o log em debug`() = runTest {
+        val h = Harness(this)
+        val body = """{"error":{"message":"chave sk-mascarada em http://interno.local"}}"""
+        h.chat.reply = { flow { throw LlmException.Http(401, body) } }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+
+        val notice = h.controller.notice.value!!
+        assertEquals("Erro do LLM: Chave de API inválida ou sem permissão.", notice)
+        assertFalse(notice.contains("sk-mascarada"))
+        assertFalse(notice.contains("interno.local"))
+        assertTrue("corpo fica no log de diagnóstico", h.logs.any { it.first.contains("sk-mascarada") })
+    }
+
+    @Test
+    fun `log de falha HTTP em release nao inclui corpo nem throwable`() = runTest {
+        val h = Harness(this, logLlmDiagnostics = false)
+        val body = """{"error":{"message":"chave sk-mascarada em http://interno.local"}}"""
+        h.chat.reply = { flow { throw LlmException.Http(401, body) } }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+
+        assertTrue(h.logs.any { it.first == "Falha no LLM: HTTP 401" && it.second == null })
+        assertFalse(h.logs.any { it.first.contains("sk-mascarada") })
+        assertFalse(h.logs.any { it.second?.message?.contains("sk-mascarada") == true })
+    }
+
+    @Test
+    fun `formatador do log de falha inclui corpo e diagnostico so com includeBody`() {
+        val secret = "sk-mascarada http://interno.local"
+        val http = LlmException.Http(401, secret)
+        val shortHttp = AssistantController.llmFailureLogDetail(http, includeBody = false)
+        assertEquals("HTTP 401", shortHttp)
+        assertFalse(shortHttp.contains("sk-mascarada"))
+        assertTrue(AssistantController.llmFailureLogDetail(http, includeBody = true).contains(secret))
+
+        val protocol = LlmException.Protocol(
+            "O servidor enviou uma resposta inválida.",
+            diagnostic = "Evento SSE inválido: {\"secret\":\"$secret\"}",
+        )
+        val shortProtocol = AssistantController.llmFailureLogDetail(protocol, includeBody = false)
+        assertEquals("O servidor enviou uma resposta inválida.", shortProtocol)
+        assertFalse(shortProtocol.contains("sk-mascarada"))
+        assertTrue(AssistantController.llmFailureLogDetail(protocol, includeBody = true).contains(secret))
+    }
+
+    @Test
+    fun `fragmento SSE invalido nao aparece na tela e so vai para o log em debug`() = runTest {
+        val raw = """{"quebrado":"sk-mascarada"}"""
+        val h = Harness(this)
+        h.chat.reply = {
+            flow {
+                throw LlmException.Protocol(
+                    "O servidor enviou uma resposta inválida.",
+                    diagnostic = "Evento SSE inválido: $raw",
+                )
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+
+        val notice = h.controller.notice.value!!
+        assertEquals("Erro do LLM: O servidor enviou uma resposta inválida.", notice)
+        assertFalse(notice.contains("sk-mascarada"))
+        assertTrue(h.logs.any { it.first.contains("sk-mascarada") })
+    }
+
+    @Test
+    fun `avisos HTTP por status sao curtos e sem corpo`() {
+        val body = """{"error":{"message":"sk-mascarada http://10.0.0.5/v1"}}"""
+        assertEquals(
+            "Erro do LLM: Chave de API inválida ou sem permissão.",
+            AssistantController.llmErrorMessage(LlmException.Http(403, body)),
+        )
+        assertTrue(AssistantController.llmErrorMessage(LlmException.Http(404, body)).contains("Modelo não encontrado"))
+        assertTrue(AssistantController.llmErrorMessage(LlmException.Http(429, body)).contains("Limite"))
+        assertTrue(AssistantController.llmErrorMessage(LlmException.Http(503, body)).contains("servidor"))
+        val other = AssistantController.llmErrorMessage(LlmException.Http(418, body))
+        assertTrue(other.contains("418"))
+        assertFalse(other.contains("sk-mascarada"))
+        assertFalse(other.contains("10.0.0.5"))
+    }
+
+    @Test
+    fun `erro Stream no meio do stream mantem parcial como falho e mostra a mensagem`() = runTest {
+        val h = Harness(this)
+        h.chat.reply = {
+            flow {
+                emit(ChatChunk("Começo da resposta. "))
+                throw LlmException.Stream("modelo sobrecarregado")
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+
+        val reply = h.controller.messages.value.last()
+        assertEquals(MessageStatus.FAILED, reply.status)
+        assertEquals("Começo da resposta. ", reply.text)
+        assertEquals("Erro do LLM: modelo sobrecarregado", h.controller.notice.value)
         assertTrue(h.synth.stopCalls > 0)
         advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
         runCurrent()
@@ -1198,6 +1321,50 @@ class AssistantControllerTest {
         assertTrue(h.state is AssistantState.Capturing)
 
         h.mic.emit(SILENCE, times = 59) // 5,9 s depois do bipe
+        runCurrent()
+        assertTrue("ainda ouvindo o comando", h.state is AssistantState.Capturing)
+        h.mic.emit(SILENCE) // 6 s depois do bipe
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_NO_SPEECH, h.controller.notice.value)
+        assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    @Test
+    fun `diagnostico de atraso reflete so amostras enfileiradas apos DROP_OLDEST`() = runTest {
+        val lags = mutableListOf<Long>()
+        val diagnostics = object : AudioDiagnostics {
+            override fun onListeningAudio(samples: FloatArray, lagSamples: Long) {
+                lags += lagSamples
+            }
+
+            override fun onWake(keyword: String) = Unit
+        }
+        val h = Harness(this, diagnostics = diagnostics)
+        h.start()
+        runCurrent()
+        h.mic.emit(SILENCE, times = 70) // canal guarda os 64 mais recentes; 6 descartados
+        runCurrent()
+
+        assertEquals(65, lags.size) // 1 recebido direto pelo select + 64 no canal
+        assertEquals(64L * CHUNK, lags.first())
+        assertEquals(0L, lags.last())
+        assertTrue(lags.all { it <= 64L * CHUNK })
+    }
+
+    @Test
+    fun `prazo sem fala da invocacao nao infla com backlog descartado pelo canal`() = runTest {
+        val h = Harness(this)
+        h.loadProgress = null
+        h.loadGate = CompletableDeferred()
+        h.invoke()
+        runCurrent()
+        // 80 blocos (8 s) enquanto carrega; o canal guarda só os 64 mais recentes.
+        h.mic.emit(SILENCE, times = 80)
+        h.loadGate!!.complete(Unit)
+        runCurrent()
+        assertTrue(h.state is AssistantState.Capturing)
+
+        h.mic.emit(SILENCE, times = 59) // 5,9 s depois do bipe (além dos 64 blocos do backlog)
         runCurrent()
         assertTrue("ainda ouvindo o comando", h.state is AssistantState.Capturing)
         h.mic.emit(SILENCE) // 6 s depois do bipe

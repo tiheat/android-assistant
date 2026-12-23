@@ -20,8 +20,10 @@ pesado, com binários de licença restritiva e builds lentos.
 ## Decisão
 
 - **Modelos baixados em runtime na primeira escuta:** para `filesDir/models`, com tamanho e
-  **SHA-256 conferidos** antes de usar; Wi-Fi recomendado na primeira vez. Catálogos fixam URLs,
-  tamanhos e hashes:
+  **SHA-256 conferidos** antes de usar; Wi-Fi recomendado na primeira vez. A verificação rápida
+  (`refresh`) usa existência + tamanho; em falha de carga nativa com arquivos presentes, o
+  conjunto é conferido por SHA-256 uma vez e os arquivos divergentes (mesmo com o tamanho certo)
+  são apagados e baixados de novo — PR #21. Catálogos fixam URLs, tamanhos e hashes:
   - **Rede medida (P2-8):** o download automático (restauração do modo sempre ouvindo no
     boot/atualização/sticky/retry) só acontece em rede não medida
     (`ConnectivityManager.isActiveNetworkMetered` via `NetworkStatus`/`AndroidNetworkStatus`,

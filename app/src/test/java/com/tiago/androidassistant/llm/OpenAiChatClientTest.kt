@@ -1,6 +1,7 @@
 package com.tiago.androidassistant.llm
 
 import com.tiago.androidassistant.net.CleartextPolicy
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -205,6 +206,104 @@ class OpenAiChatClientTest {
         } catch (e: LlmException.Http) {
             assertEquals(401, e.status)
             assertTrue(e.body.contains("invalid api key"))
+            assertFalse("corpo não entra na mensagem", e.message!!.contains("invalid api key"))
+        }
+    }
+
+    @Test
+    fun `error event no meio do SSE vira Stream preservando os chunks anteriores`() = runBlocking {
+        server.enqueue(
+            sseResponse(
+                """data: {"choices":[{"delta":{"content":"Olá"}}]}""",
+                """data: {"error":{"message":"modelo sobrecarregado","type":"server_error","code":503}}""",
+                """data: {"choices":[{"delta":{"content":"ignorado"}}]}""",
+                "data: [DONE]",
+            ).throttleBody(64, 100, TimeUnit.MILLISECONDS),
+        )
+
+        val chunks = mutableListOf<String>()
+        try {
+            client.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m"),
+                listOf(ChatMessage("user", "oi")),
+            ).collect { chunks += it.delta }
+            fail("deveria ter lançado LlmException.Stream")
+        } catch (e: LlmException.Stream) {
+            assertEquals(listOf("Olá"), chunks)
+            assertEquals("modelo sobrecarregado", e.message)
+        }
+    }
+
+    @Test
+    fun `finish reason length vira Stream depois do conteudo parcial`() = runBlocking {
+        server.enqueue(
+            sseResponse(
+                """data: {"choices":[{"delta":{"content":"parcial"},"finish_reason":"length"}]}""",
+                "data: [DONE]",
+            ),
+        )
+
+        val chunks = mutableListOf<String>()
+        try {
+            client.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m"),
+                listOf(ChatMessage("user", "oi")),
+            ).collect { chunks += it.delta }
+            fail("deveria ter lançado LlmException.Stream")
+        } catch (e: LlmException.Stream) {
+            assertTrue(e.message!!.contains("truncada"))
+        }
+    }
+
+    @Test
+    fun `finish reason content_filter vira Stream`() = runBlocking {
+        server.enqueue(
+            sseResponse(
+                """data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}""",
+                "data: [DONE]",
+            ),
+        )
+
+        try {
+            client.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m"),
+                listOf(ChatMessage("user", "oi")),
+            ).toList()
+            fail("deveria ter lançado LlmException.Stream")
+        } catch (e: LlmException.Stream) {
+            assertTrue(e.message!!.contains("filtro"))
+        }
+    }
+
+    @Test
+    fun `error event sem message usa type e code como fallback`() = runBlocking {
+        server.enqueue(
+            sseResponse("""data: {"error":{"type":"server_error","code":503}}"""),
+        )
+
+        try {
+            client.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m"),
+                listOf(ChatMessage("user", "oi")),
+            ).toList()
+            fail("deveria ter lançado LlmException.Stream")
+        } catch (e: LlmException.Stream) {
+            assertEquals("server_error 503", e.message)
+        }
+    }
+
+    @Test
+    fun `error event vazio usa mensagem padrao`() = runBlocking {
+        server.enqueue(sseResponse("""data: {"error":{}}"""))
+
+        try {
+            client.streamChat(
+                LlmConfig(baseUrl = baseUrl(), model = "m"),
+                listOf(ChatMessage("user", "oi")),
+            ).toList()
+            fail("deveria ter lançado LlmException.Stream")
+        } catch (e: LlmException.Stream) {
+            assertEquals("Erro no servidor durante a resposta", e.message)
         }
     }
 
@@ -235,7 +334,9 @@ class OpenAiChatClientTest {
             ).toList()
             fail("deveria ter lançado LlmException.Protocol")
         } catch (e: LlmException.Protocol) {
-            assertTrue(e.message!!.contains("Evento SSE inválido"))
+            assertEquals("O servidor enviou uma resposta inválida.", e.message)
+            assertFalse(e.message!!.contains("nao-e-json"))
+            assertEquals("Evento SSE inválido: {nao-e-json}", e.diagnostic)
         }
     }
 

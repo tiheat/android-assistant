@@ -266,6 +266,53 @@ class ModelStoreTest {
     }
 
     @Test
+    fun `arquivo corrompido com o mesmo tamanho e detectado e baixado de novo`() = runBlocking {
+        val http = FakeHttp()
+        val store = store(http)
+        store.ensureReady()
+        val enc = File(dir, "whisper/enc.onnx")
+        val corrupted = payloads.getValue("enc").copyOf().also { it[0] = (it[0].toInt() xor 0xFF).toByte() }
+        enc.writeBytes(corrupted)
+        http.requests.clear()
+
+        assertTrue(store.discardIfCorrupt())
+        assertEquals(ModelState.NotDownloaded, store.state.value)
+
+        store.ensureReady()
+        assertEquals(listOf("https://fake/enc"), http.requests)
+        assertArrayEquals(payloads.getValue("enc"), enc.readBytes())
+        assertTrue(store.state.value is ModelState.Ready)
+    }
+
+    @Test
+    fun `conjunto integro nao e apagado na recuperacao`() = runBlocking {
+        val store = store(FakeHttp())
+        val paths = store.ensureReady()
+
+        assertFalse(store.discardIfCorrupt())
+        assertTrue(paths.whisper.encoder.isFile)
+        assertEquals(ModelState.Ready(paths), store.state.value)
+    }
+
+    @Test
+    fun `falha ao apagar arquivo corrompido nao conta como recuperacao`() = runBlocking {
+        val store = store(FakeHttp())
+        store.ensureReady()
+        val enc = File(dir, "whisper/enc.onnx")
+        val corrupted = payloads.getValue("enc").copyOf().also { it[0] = (it[0].toInt() xor 0xFF).toByte() }
+        enc.writeBytes(corrupted)
+        val parent = enc.parentFile!!
+        assertTrue(parent.setWritable(false))
+        try {
+            assertFalse("delete falhou: não deve contar remoção", store.discardIfCorrupt())
+            assertTrue("arquivo continua no disco", enc.exists())
+            assertTrue(store.state.value is ModelState.Ready)
+        } finally {
+            parent.setWritable(true)
+        }
+    }
+
+    @Test
     fun `deleteAll remove os modelos`() = runBlocking {
         val store = store(FakeHttp())
         store.ensureReady()

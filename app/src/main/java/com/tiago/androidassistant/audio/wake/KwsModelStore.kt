@@ -156,6 +156,18 @@ class KwsModelStore(
         }
     }
 
+    /**
+     * Recuperação para falha de carga nativa: confere o SHA-256 do conjunto uma vez e
+     * apaga o que divergir do catálogo. Devolve `true` se algo foi removido.
+     */
+    suspend fun discardIfCorrupt(): Boolean = mutex.withLock {
+        withContext(ioDispatcher) {
+            val removed = fileSet.discardCorruptFiles()
+            if (removed) _state.value = KwsModelState.NotDownloaded
+            removed
+        }
+    }
+
     /** Apaga só o modelo de KWS (STT/VAD no mesmo diretório ficam). */
     suspend fun deleteAll() = mutex.withLock {
         withContext(ioDispatcher) {
