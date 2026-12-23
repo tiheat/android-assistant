@@ -295,6 +295,24 @@ class ModelStoreTest {
     }
 
     @Test
+    fun `falha ao apagar arquivo corrompido nao conta como recuperacao`() = runBlocking {
+        val store = store(FakeHttp())
+        store.ensureReady()
+        val enc = File(dir, "whisper/enc.onnx")
+        val corrupted = payloads.getValue("enc").copyOf().also { it[0] = (it[0].toInt() xor 0xFF).toByte() }
+        enc.writeBytes(corrupted)
+        val parent = enc.parentFile!!
+        assertTrue(parent.setWritable(false))
+        try {
+            assertFalse("delete falhou: não deve contar remoção", store.discardIfCorrupt())
+            assertTrue("arquivo continua no disco", enc.exists())
+            assertTrue(store.state.value is ModelState.Ready)
+        } finally {
+            parent.setWritable(true)
+        }
+    }
+
+    @Test
     fun `deleteAll remove os modelos`() = runBlocking {
         val store = store(FakeHttp())
         store.ensureReady()

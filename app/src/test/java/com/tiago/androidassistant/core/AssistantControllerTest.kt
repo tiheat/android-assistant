@@ -242,7 +242,12 @@ class AssistantControllerTest {
         }
     }
 
-    private inner class Harness(scope: TestScope, config: AssistantConfig = AssistantConfig()) {
+    private inner class Harness(
+        scope: TestScope,
+        config: AssistantConfig = AssistantConfig(),
+        logLlmDiagnostics: Boolean = true,
+        diagnostics: AudioDiagnostics = AudioDiagnostics.None,
+    ) {
         val mic = FakeMicrophone()
         val wake = FakeWake()
         val vadEngine = FakeVadEngine()
@@ -308,6 +313,8 @@ class AssistantControllerTest {
             wakeLock = wakeLock,
             config = config,
             log = { message, error -> logs += message to error },
+            logLlmDiagnostics = logLlmDiagnostics,
+            diagnostics = diagnostics,
             surface = { surfaceShows++ },
         )
 
@@ -518,7 +525,7 @@ class AssistantControllerTest {
     }
 
     @Test
-    fun `erro HTTP do LLM mostra aviso amigavel e corpo so vai para o log`() = runTest {
+    fun `erro HTTP do LLM mostra aviso amigavel e corpo so vai para o log em debug`() = runTest {
         val h = Harness(this)
         val body = """{"error":{"message":"chave sk-mascarada em http://interno.local"}}"""
         h.chat.reply = { flow { throw LlmException.Http(401, body) } }
@@ -535,6 +542,63 @@ class AssistantControllerTest {
     }
 
     @Test
+    fun `log de falha HTTP em release nao inclui corpo nem throwable`() = runTest {
+        val h = Harness(this, logLlmDiagnostics = false)
+        val body = """{"error":{"message":"chave sk-mascarada em http://interno.local"}}"""
+        h.chat.reply = { flow { throw LlmException.Http(401, body) } }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+
+        assertTrue(h.logs.any { it.first == "Falha no LLM: HTTP 401" && it.second == null })
+        assertFalse(h.logs.any { it.first.contains("sk-mascarada") })
+        assertFalse(h.logs.any { it.second?.message?.contains("sk-mascarada") == true })
+    }
+
+    @Test
+    fun `formatador do log de falha inclui corpo e diagnostico so com includeBody`() {
+        val secret = "sk-mascarada http://interno.local"
+        val http = LlmException.Http(401, secret)
+        val shortHttp = AssistantController.llmFailureLogDetail(http, includeBody = false)
+        assertEquals("HTTP 401", shortHttp)
+        assertFalse(shortHttp.contains("sk-mascarada"))
+        assertTrue(AssistantController.llmFailureLogDetail(http, includeBody = true).contains(secret))
+
+        val protocol = LlmException.Protocol(
+            "O servidor enviou uma resposta inválida.",
+            diagnostic = "Evento SSE inválido: {\"secret\":\"$secret\"}",
+        )
+        val shortProtocol = AssistantController.llmFailureLogDetail(protocol, includeBody = false)
+        assertEquals("O servidor enviou uma resposta inválida.", shortProtocol)
+        assertFalse(shortProtocol.contains("sk-mascarada"))
+        assertTrue(AssistantController.llmFailureLogDetail(protocol, includeBody = true).contains(secret))
+    }
+
+    @Test
+    fun `fragmento SSE invalido nao aparece na tela e so vai para o log em debug`() = runTest {
+        val raw = """{"quebrado":"sk-mascarada"}"""
+        val h = Harness(this)
+        h.chat.reply = {
+            flow {
+                throw LlmException.Protocol(
+                    "O servidor enviou uma resposta inválida.",
+                    diagnostic = "Evento SSE inválido: $raw",
+                )
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+
+        val notice = h.controller.notice.value!!
+        assertEquals("Erro do LLM: O servidor enviou uma resposta inválida.", notice)
+        assertFalse(notice.contains("sk-mascarada"))
+        assertTrue(h.logs.any { it.first.contains("sk-mascarada") })
+    }
+
+    @Test
     fun `avisos HTTP por status sao curtos e sem corpo`() {
         val body = """{"error":{"message":"sk-mascarada http://10.0.0.5/v1"}}"""
         assertEquals(
@@ -548,6 +612,30 @@ class AssistantControllerTest {
         assertTrue(other.contains("418"))
         assertFalse(other.contains("sk-mascarada"))
         assertFalse(other.contains("10.0.0.5"))
+    }
+
+    @Test
+    fun `erro Stream no meio do stream mantem parcial como falho e mostra a mensagem`() = runTest {
+        val h = Harness(this)
+        h.chat.reply = {
+            flow {
+                emit(ChatChunk("Começo da resposta. "))
+                throw LlmException.Stream("modelo sobrecarregado")
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+
+        val reply = h.controller.messages.value.last()
+        assertEquals(MessageStatus.FAILED, reply.status)
+        assertEquals("Começo da resposta. ", reply.text)
+        assertEquals("Erro do LLM: modelo sobrecarregado", h.controller.notice.value)
+        assertTrue(h.synth.stopCalls > 0)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
     }
 
     @Test
@@ -1239,6 +1327,28 @@ class AssistantControllerTest {
         runCurrent()
         assertEquals(AssistantController.NOTICE_NO_SPEECH, h.controller.notice.value)
         assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    @Test
+    fun `diagnostico de atraso reflete so amostras enfileiradas apos DROP_OLDEST`() = runTest {
+        val lags = mutableListOf<Long>()
+        val diagnostics = object : AudioDiagnostics {
+            override fun onListeningAudio(samples: FloatArray, lagSamples: Long) {
+                lags += lagSamples
+            }
+
+            override fun onWake(keyword: String) = Unit
+        }
+        val h = Harness(this, diagnostics = diagnostics)
+        h.start()
+        runCurrent()
+        h.mic.emit(SILENCE, times = 70) // canal guarda os 64 mais recentes; 6 descartados
+        runCurrent()
+
+        assertEquals(65, lags.size) // 1 recebido direto pelo select + 64 no canal
+        assertEquals(64L * CHUNK, lags.first())
+        assertEquals(0L, lags.last())
+        assertTrue(lags.all { it <= 64L * CHUNK })
     }
 
     @Test

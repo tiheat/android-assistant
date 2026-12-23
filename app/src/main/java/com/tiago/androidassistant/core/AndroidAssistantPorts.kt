@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -142,6 +144,12 @@ class SherpaVoiceEngineLoader(
 
     private val wakeBytes: Long get() = if (wakeEngine == WakeEngine.OPEN_WAKE_WORD) owwBytes else kwsBytes
 
+    // Serializa "carregar → detectar → reparar → recarregar" por conjunto: VAD e Whisper
+    // usam os mesmos arquivos e podem falhar juntos; quem espera relê o conjunto já reparado.
+    private val sttLoadMutex = Mutex()
+    private val kwsLoadMutex = Mutex()
+    private val owwLoadMutex = Mutex()
+
     /** Estado do download dos modelos da wake word escolhida: (baixando?, bytes prontos). */
     private fun wakeProgress(): Flow<Pair<Boolean, Long>> = when (wakeEngine) {
         WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).state.map {
@@ -219,7 +227,7 @@ class SherpaVoiceEngineLoader(
     override suspend fun loadWake(): WakeWordDetector = when (wakeEngine) {
         WakeEngine.OPEN_WAKE_WORD -> {
             val store = checkNotNull(owwModels)
-            withModelRecovery("palavra de ativação (openWakeWord)", { store.discardIfCorrupt() }) {
+            withModelRecovery("palavra de ativação (openWakeWord)", owwLoadMutex, { store.discardIfCorrupt() }) {
                 val files = models { store.ensureReady() }
                 val config = owwConfig()
                 log("openWakeWord: limiar ${config.threshold}")
@@ -228,6 +236,7 @@ class SherpaVoiceEngineLoader(
         }
         WakeEngine.SHERPA_KWS -> withModelRecovery(
             "palavra de ativação (KWS)",
+            kwsLoadMutex,
             { kwsModels.discardIfCorrupt() },
         ) {
             val files = models { kwsModels.ensureReady() }
@@ -237,6 +246,7 @@ class SherpaVoiceEngineLoader(
 
     override suspend fun loadVad(): VoiceActivityDetector = withModelRecovery(
         "VAD",
+        sttLoadMutex,
         { sttModels.discardIfCorrupt() },
     ) {
         val paths = models { sttModels.ensureReady() }
@@ -245,6 +255,7 @@ class SherpaVoiceEngineLoader(
 
     override suspend fun loadRecognizer(): SpeechRecognizer = withModelRecovery(
         "Whisper",
+        sttLoadMutex,
         { sttModels.discardIfCorrupt() },
     ) {
         val paths = models { sttModels.ensureReady() }
@@ -254,18 +265,21 @@ class SherpaVoiceEngineLoader(
     /**
      * Falha de carga nativa: confere o SHA-256 do conjunto uma vez; se algum arquivo
      * estiver corrompido (mesmo com o tamanho certo), apaga e baixa/carrega de novo uma vez.
+     * O [mutex] por conjunto serializa cargas concorrentes (VAD + Whisper) para que a
+     * segunda chamada espere a reparação e recarregue em vez de relançar a falha antiga.
      */
     private suspend fun <T> withModelRecovery(
         what: String,
+        mutex: Mutex,
         discardIfCorrupt: suspend () -> Boolean,
         load: suspend () -> T,
-    ): T {
+    ): T = mutex.withLock {
         try {
-            return load()
+            return@withLock load()
         } catch (e: ModelLoadException) {
             if (!discardIfCorrupt()) throw e
             log("$what: modelo corrompido; baixando de novo")
-            return load()
+            load()
         }
     }
 

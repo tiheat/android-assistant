@@ -86,6 +86,8 @@ class AssistantController(
     private val wakeLock: CpuWakeLock = CpuWakeLock.None,
     private val config: AssistantConfig = AssistantConfig(),
     private val log: (String, Throwable?) -> Unit = { _, _ -> },
+    /** Inclui corpo/detalhe bruto no log de falhas do LLM (somente build debug). */
+    private val logLlmDiagnostics: Boolean = false,
     private val diagnostics: AudioDiagnostics = AudioDiagnostics.None,
     /** Painel para interações da wake word (app em segundo plano/tela bloqueada). */
     private val surface: AssistantSurface = AssistantSurface.None,
@@ -679,14 +681,10 @@ class AssistantController(
 
     private fun samplesFor(ms: Long): Long = ms * STT_SAMPLE_RATE / 1000
 
-    /** Corpo de erro HTTP só vai para o log; a tela recebe um aviso curto e amigável. */
+    /** Corpo/detalhe bruto só vai para o log em build debug; nunca para a tela. */
     private fun logLlmFailure(error: Throwable) {
-        val detail = when (error) {
-            is LlmException.Http ->
-                "HTTP ${error.status}" + if (error.body.isBlank()) "" else ": ${error.body}"
-            else -> error.message ?: error.javaClass.simpleName
-        }
-        log("Falha no LLM: $detail", error)
+        val detail = llmFailureLogDetail(error, includeBody = logLlmDiagnostics)
+        log("Falha no LLM: $detail", error.takeIf { logLlmDiagnostics })
     }
 
     companion object {
@@ -701,6 +699,23 @@ class AssistantController(
         const val NOTICE_REPLY_TIMEOUT = "A resposta demorou demais e foi interrompida."
         const val NOTICE_FOCUS_DENIED =
             "Áudio ocupado por outro app (ligação?): a resposta ficou só na tela."
+
+        /** Detalhe do log de falhas do LLM; [includeBody] só é verdadeiro em build debug. */
+        internal fun llmFailureLogDetail(error: Throwable, includeBody: Boolean): String = when (error) {
+            is LlmException.Http -> buildString {
+                append("HTTP ").append(error.status)
+                if (includeBody && error.body.isNotBlank()) append(": ").append(error.body)
+            }
+            is LlmException.Protocol -> {
+                val detail = error.diagnostic
+                if (includeBody && !detail.isNullOrBlank()) {
+                    "${error.message ?: error.javaClass.simpleName}: $detail"
+                } else {
+                    error.message ?: error.javaClass.simpleName
+                }
+            }
+            else -> error.message ?: error.javaClass.simpleName
+        }
 
         fun llmErrorMessage(error: Throwable): String = when (error) {
             is LlmException.Http -> "Erro do LLM: ${error.userMessage}"

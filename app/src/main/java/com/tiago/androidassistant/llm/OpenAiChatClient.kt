@@ -133,7 +133,11 @@ class OpenAiChatClient(
         val parsed = try {
             json.decodeFromString(StreamResponse.serializer(), data)
         } catch (e: SerializationException) {
-            throw LlmException.Protocol("Evento SSE inválido: ${data.take(120)}", e)
+            throw LlmException.Protocol(
+                message = "O servidor enviou uma resposta inválida.",
+                cause = e,
+                diagnostic = "Evento SSE inválido: ${data.take(120)}",
+            )
         }
         parsed.error?.let { throw streamError(it) }
         val choice = parsed.choices.firstOrNull()

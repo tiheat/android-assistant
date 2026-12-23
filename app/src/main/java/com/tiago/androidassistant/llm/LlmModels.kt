@@ -54,9 +54,20 @@ sealed class LlmException(message: String, cause: Throwable? = null) : Exception
         cause,
     )
 
-    /** Resposta fora do contrato esperado (JSON inválido, URL inválida etc.). */
-    class Protocol(message: String, cause: Throwable? = null) : LlmException(message, cause)
+    /**
+     * Resposta fora do contrato esperado (JSON inválido, URL inválida etc.).
+     * [diagnostic] guarda um detalhe bruto (ex.: trecho SSE) só para log em build debug;
+     * nunca entra em [message] nem é exibido.
+     */
+    class Protocol(
+        message: String,
+        cause: Throwable? = null,
+        val diagnostic: String? = null,
+    ) : LlmException(message, cause)
 
-    /** Erro reportado pelo servidor no meio do stream SSE (`data: {"error":...}`) ou fim anormal. */
+    /**
+     * Erro reportado pelo servidor no meio do stream SSE (`data: {"error":...}`) ou
+     * `finish_reason` diferente de `stop` (ex.: `length`, `content_filter`).
+     */
     class Stream(message: String) : LlmException(message)
 }

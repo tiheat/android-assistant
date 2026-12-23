@@ -119,6 +119,7 @@ class AppContainer(context: Context) {
             cues = ToneAudioCues(),
             wakeLock = AndroidCpuWakeLock(appContext),
             log = { message, error -> Log.i(TAG, message, error) },
+            logLlmDiagnostics = debuggable,
             diagnostics = audioDiagnostics,
             surface = SystemAssistantSurface(appContext),
         )

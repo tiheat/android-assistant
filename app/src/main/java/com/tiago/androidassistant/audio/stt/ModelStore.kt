@@ -141,9 +141,9 @@ class ModelFileSet(
                 fileSha256(f).equals(model.sha256, ignoreCase = true)
             }.getOrDefault(false)
             if (!intact) {
-                f.delete()
+                val deleted = f.delete()
                 File(f.path + ".part").delete()
-                removed = true
+                if (deleted || !f.exists()) removed = true
             }
         }
         return removed
