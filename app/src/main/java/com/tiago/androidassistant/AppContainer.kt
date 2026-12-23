@@ -4,7 +4,15 @@ import android.content.Context
 import android.util.Log
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.audio.stt.ModelStore
+import com.tiago.androidassistant.audio.tts.AndroidPcmPlayer
 import com.tiago.androidassistant.audio.tts.AndroidTtsSynthesizer
+import com.tiago.androidassistant.audio.tts.OpenAiSpeechClient
+import com.tiago.androidassistant.audio.tts.PcmPlayer
+import com.tiago.androidassistant.audio.tts.RemoteSpeechClient
+import com.tiago.androidassistant.audio.tts.RemoteTtsConfig
+import com.tiago.androidassistant.audio.tts.RemoteTtsSynthesizer
+import com.tiago.androidassistant.audio.tts.remoteTtsLogMessage
+import com.tiago.androidassistant.data.awaitFirstSettings
 import com.tiago.androidassistant.audio.tts.SpeechSynthesizer
 import com.tiago.androidassistant.audio.wake.KwsModelStore
 import com.tiago.androidassistant.audio.wake.OwwConfig
@@ -23,6 +31,8 @@ import com.tiago.androidassistant.core.AndroidCpuWakeLock
 import com.tiago.androidassistant.core.ToneAudioCues
 import com.tiago.androidassistant.voice.SystemAssistantSurface
 import com.tiago.androidassistant.data.AndroidKeystoreSecretStore
+import com.tiago.androidassistant.data.AppSettings
+import com.tiago.androidassistant.data.remoteTtsConfig
 import com.tiago.androidassistant.data.SecretStore
 import com.tiago.androidassistant.data.SettingsRepository
 import com.tiago.androidassistant.data.settingsDataStore
@@ -33,6 +43,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.stateIn
 import android.content.pm.ApplicationInfo
 import com.tiago.androidassistant.core.AudioDiagnostics
 import com.tiago.androidassistant.core.LevelDiagnostics
@@ -96,7 +110,56 @@ class AppContainer(context: Context) {
 
     private val wakeDiagRecorder: WakeDiagRecorder by lazy { WakeDiagRecorder(diagDir) }
 
-    val speechSynthesizer: SpeechSynthesizer by lazy { AndroidTtsSynthesizer(appContext) }
+    /** Escopo do app para estados derivados das configurações (vive com o processo). */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Últimas configurações em memória (`null` até a primeira leitura do DataStore). O TTS lê
+     * daqui a cada trecho; antes da primeira leitura ele espera o valor real em vez de usar o
+     * padrão (motor Android), para a primeira frase logo após abrir o app respeitar o LiteLLM.
+     */
+    private val currentSettings: StateFlow<AppSettings?> by lazy {
+        settingsRepository.settings
+            .catch { e -> Log.w(TAG, "Falha ao ler configurações", e) }
+            .stateIn(appScope, SharingStarted.Eagerly, null)
+    }
+
+    /** Configuração atual da voz remota; espera a primeira leitura (até [SETTINGS_WAIT_MS]). */
+    private suspend fun currentRemoteTtsConfig(): RemoteTtsConfig? =
+        awaitFirstSettings(currentSettings, SETTINGS_WAIT_MS)?.remoteTtsConfig(cleartextPolicy)
+
+    val remoteSpeechClient: RemoteSpeechClient by lazy { OpenAiSpeechClient(cleartextPolicy = cleartextPolicy) }
+
+    private val remoteTts: RemoteTtsSynthesizer by lazy {
+        RemoteTtsSynthesizer(
+            fallback = AndroidTtsSynthesizer(appContext),
+            client = remoteSpeechClient,
+            player = AndroidPcmPlayer(),
+            config = ::currentRemoteTtsConfig,
+            scope = appScope,
+            log = { message, error -> Log.w(TAG, remoteTtsLogMessage(message, error, includeBody = debuggable), error) },
+        )
+    }
+
+    /** Voz das respostas: LiteLLM quando escolhido nas Configurações, senão (ou se falhar) a do Android. */
+    val speechSynthesizer: SpeechSynthesizer get() = remoteTts
+
+    /** Depois de salvar a voz: a próxima frase volta a tentar o remoto. */
+    fun onVoiceSettingsChanged() = remoteTts.resetFallbackCooldown()
+
+    private val previewPlayer: PcmPlayer by lazy { AndroidPcmPlayer() }
+
+    /** Toca uma amostra com a voz remota informada (botão "Ouvir amostra"); lança em erro. */
+    suspend fun previewVoice(config: RemoteTtsConfig, text: String) {
+        previewPlayer.stop()
+        try {
+            previewPlayer.play(remoteSpeechClient.synthesize(config, text))
+        } finally {
+            previewPlayer.stop()
+        }
+    }
+
+    fun stopVoicePreview() = previewPlayer.stop()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val assistantController: AssistantController by lazy {
@@ -144,6 +207,9 @@ class AppContainer(context: Context) {
     }
 
     companion object {
+        /** Teto da espera pela primeira leitura das configurações antes de falar (cai para o Android). */
+        private const val SETTINGS_WAIT_MS = 2_000L
+
         private const val TAG = "Assistant"
 
         @Volatile

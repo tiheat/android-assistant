@@ -1,8 +1,8 @@
 # ADR 0010 — Design System: tokens, guardrails e previews
 
 - **Status:** aprovada (guardrails mergeados no PR #7); implementação do DS e migração de todas as
-  telas no [PR #23](https://github.com/tiheat/android-assistant/pull/23) (`em andamento` até o
-  merge), com a baseline legada **vazia**
+  telas mergeadas no [PR #23](https://github.com/tiheat/android-assistant/pull/23) (`b902890`), com
+  a baseline legada **vazia**
 - **Registrado em:** 22/12/2026
 - **Evidências:** [AGENTS.md](../../AGENTS.md), [docs/design/README.md](../design/README.md),
   [DesignSystemGuardrail.kt](../../app/src/test/java/com/tiago/androidassistant/designguard/DesignSystemGuardrail.kt),

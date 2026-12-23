@@ -48,6 +48,10 @@ import com.tiago.androidassistant.ui.settings.FallbackState
 import com.tiago.androidassistant.ui.settings.Feedback
 import com.tiago.androidassistant.ui.settings.PanelFallbackCard
 import com.tiago.androidassistant.ui.settings.PanelFallbackStatus
+import com.tiago.androidassistant.ui.settings.VoiceForm
+import com.tiago.androidassistant.ui.settings.VoiceSettingsSection
+import com.tiago.androidassistant.data.TtsEngine
+import com.tiago.androidassistant.data.VoiceSettings
 import com.tiago.androidassistant.voice.AssistPanel
 
 /**
@@ -83,7 +87,10 @@ object LumePreviewCatalog {
     )
 
     val screens: List<String> = mainStates.keys.toList() + panelStates.keys +
-        listOf("settings-appearance", "settings-system", "settings-connection", "ds-gallery")
+        listOf(
+            "settings-appearance", "settings-system", "settings-voice-device", "settings-voice-litellm",
+            "settings-voice-custom", "settings-connection", "ds-gallery",
+        )
 
     @Composable
     fun Render(screen: String, themeId: LumeThemeId, dark: Boolean) {
@@ -120,6 +127,25 @@ object LumePreviewCatalog {
                 LumeSettingsSection("Escuta") {
                     AlwaysListeningCard(ignoringBattery = false, onAllow = {}, onOpenBatterySettings = {})
                 }
+            }
+            "settings-voice-device" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
+                VoiceSettingsSection(VoiceForm(VoiceSettings()), onChange = {}, onSave = {}, onPreview = {})
+            }
+            "settings-voice-litellm" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
+                VoiceSettingsSection(
+                    VoiceForm(VoiceSettings(engine = TtsEngine.LITELLM), feedback = Feedback("Voz salva.", isError = false)),
+                    onChange = {}, onSave = {}, onPreview = {},
+                )
+            }
+            "settings-voice-custom" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
+                VoiceSettingsSection(
+                    VoiceForm(
+                        VoiceSettings(engine = TtsEngine.LITELLM, voice = "cedar", instructions = "Fale baixinho, devagar e com calma."),
+                        previewing = true,
+                        feedback = Feedback("Não foi possível gerar a amostra. A chave da API foi recusada pelo servidor (HTTP 401).", isError = true),
+                    ),
+                    onChange = {}, onSave = {}, onPreview = {},
+                )
             }
             "settings-connection" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
                 LumeSettingsSection("Conexão") {
@@ -270,6 +296,22 @@ private fun PreviewSettingsAppearanceDark() = LumePreviewCatalog.Render("setting
 @Preview(name = "Configurações · sistema · Creme claro", widthDp = 360, heightDp = 1200)
 @Composable
 private fun PreviewSettingsSystem() = LumePreviewCatalog.Render("settings-system", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · voz · no aparelho · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSettingsVoiceDevice() = LumePreviewCatalog.Render("settings-voice-device", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · voz · LiteLLM · Creme claro", widthDp = 360, heightDp = 1400)
+@Composable
+private fun PreviewSettingsVoiceLiteLlm() = LumePreviewCatalog.Render("settings-voice-litellm", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · voz · LiteLLM · Maré escuro", widthDp = 360, heightDp = 1400)
+@Composable
+private fun PreviewSettingsVoiceLiteLlmDark() = LumePreviewCatalog.Render("settings-voice-litellm", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Configurações · voz · personalizado + erro · Floresta escuro", widthDp = 360, heightDp = 1400)
+@Composable
+private fun PreviewSettingsVoiceCustom() = LumePreviewCatalog.Render("settings-voice-custom", LumeThemeId.FLORESTA, dark = true)
 
 @Preview(name = "Configurações · conexão · Lavanda claro", widthDp = 360, heightDp = 1000)
 @Composable

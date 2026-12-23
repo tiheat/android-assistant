@@ -33,9 +33,10 @@ import androidx.compose.ui.semantics.Role
  *       LumeSettingsSection("Aparência") { LumeCard { … } }
  *       LumeSettingsSection("Sistema")   { LumeCard { … } }
  *       LumeSettingsSection("Escuta")    { LumeCard { … } }
- *       // Voz do assistente (PR #10) e Transcrição da fala (PR #12) entram aqui, cada uma como
- *       // LumeSettingsSection + LumeCard, usando LumeOptionList (vozes/estilos/modelos),
- *       // LumeSegmented (motor: No aparelho / LiteLLM), LumeTextField e LumeNotice.
+ *       LumeSettingsSection("Voz")       { LumeCard { … } }   // ui/settings/VoiceSettingsSection.kt
+ *       // Transcrição da fala (PR #12) entra aqui do mesmo jeito: LumeSettingsSection + LumeCard,
+ *       // LumeOptionList (modelos), LumeSegmented (motor: No aparelho / LiteLLM), LumeTextField
+ *       // e LumeNotice.
  *       LumeSettingsSection("Conexão")   { LumeCard { campos + Salvar/Testar } }
  *   }
  *

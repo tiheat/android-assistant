@@ -220,8 +220,14 @@ class OpenAiChatClient(
             encodeDefaults = true
         }
 
-        /** Cliente padrão com timeouts para uso no app. */
+        /**
+         * Cliente padrão com timeouts para uso no app. Não segue redirects que trocam de
+         * protocolo (https→http ou http→https): no mesmo host o OkHttp reenviaria o
+         * `Authorization`, e um https→http mandaria a chave em claro, contornando a política de
+         * HTTPS de release. O 3xx vira [LlmException.Http].
+         */
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .followSslRedirects(false)
             .connectTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)

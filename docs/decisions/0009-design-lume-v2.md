@@ -1,8 +1,8 @@
 # ADR 0009 — Design: direção Lume e Lume v2
 
-- **Status:** aprovada (decisões do usuário em 22/12/2026) e implementada em
-  [PR #23](https://github.com/tiheat/android-assistant/pull/23) (`feat/lume-v2-design-system`,
-  `em andamento` até o merge); validação no Galaxy A32 `pendente`.
+- **Status:** aprovada (decisões do usuário em 22/12/2026) e implementada no
+  [PR #23](https://github.com/tiheat/android-assistant/pull/23) (mergeado em `b902890`);
+  validação no Galaxy A32 `pendente`.
 - **Registrado em:** 22/12/2026; atualizado em 22/12/2026 com a aprovação e a implementação.
 - **Evidências:** especificação versionada em [docs/design/lume-v2/](../design/lume-v2/README.md)
   ([design-system.md](../design/lume-v2/design-system.md),
@@ -97,16 +97,18 @@ nas cores de ação/estado, `onPrimary` ≥ 3:1 sobre `tertiary`) e não cobra 3
 - **Riscos a validar no A32:** painel sobre tela bloqueada/desbloqueio após o swipe, conflito entre
   swipe e scroll das mensagens (o arraste só começa no topo da folha), distração/bateria da carinha
   animada.
-- **Integração pendente pós-merge:** as seções **Voz do assistente** (PR #10, TTS LiteLLM) e
-  **Transcrição da fala** (PR #12, STT LiteLLM) serão portadas para o padrão de Configurações do DS
-  (`LumeSettingsSection` + `LumeCard`, `LumeSegmented`, `LumeOptionList`, `LumeTextField`) — ver
-  [docs/design/lume-v2/README.md](../design/lume-v2/README.md#configurações-extensíveis).
+- **Integração pós-merge:** as seções **Voz** (PR #10, TTS LiteLLM) e **Transcrição da fala**
+  (PR #12, STT LiteLLM) usam o padrão de Configurações do DS (`LumeSettingsSection` + `LumeCard`,
+  `LumeSegmented`, `LumeOptionList`, `LumeTextField`); ver
+  [docs/design/lume-v2/README.md](../design/lume-v2/README.md#configurações-extensíveis). A
+  seção Voz já foi portada no branch do PR #10 (aberto, [ADR 0006](0006-tts.md)); a do PR #12
+  segue pendente.
 
 ## Pendências
 
-- Merge do PR #23 e validação no Galaxy A32 (roteiro no PR): temas/modo, carinha e animações,
-  painel (Abrir/Fechar/toque fora/swipe) inclusive com a tela bloqueada.
-- Rebase/porte dos PRs #10 e #12 para o DS.
+- Validação no Galaxy A32 (roteiro no PR #23): temas/modo, carinha e animações, painel
+  (Abrir/Fechar/toque fora/swipe) inclusive com a tela bloqueada.
+- Merge do PR #10 (seção Voz já portada para o DS no branch) e rebase/porte do PR #12.
 - Wake word “Hey Jarvis” vs nova (ex.: “Hey Lume”) segue em aberto ([ADR 0004](0004-wake-word.md)).
 
 ## Links
