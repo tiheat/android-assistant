@@ -4,8 +4,8 @@ Registro versionado das decisões, planos, validações e pendências do projeto
 o que antes ficava espalhado entre README, `docs/design/`, `AGENTS.md`, descrições de PRs e notas
 de sessão.
 
-**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `1ba0f8a` (merge do PR #16),
-com os PRs #10 (draft), #12–#15 e #17 abertos e o CI da `main` pós-#16 verde (ver abaixo).
+**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `4b8953f` (merge do PR #14),
+com os PRs #10 e #12 (draft) e #13, #15 e #17–#21 abertos (`gh`, ver abaixo).
 **Fontes:** código e docs da `main`, PRs e runs (`gh`), notas de estado do projeto (Project
 knowledge, 22/12/2026) e propostas locais de design em `docs/design-proposals/` (ainda **não
 versionadas** na `main` — verificar antes de linkar).
@@ -49,7 +49,9 @@ versionado junto do código.
 | [0011](0011-ci-e-fluxo-pr.md) | CI GitHub Actions e fluxo de PR | aprovada; falha intermitente corrigida no PR #16 (`1ba0f8a`); CI da `main` pós-#16 verde |
 | [0012](0012-modelos-e-binarios.md) | Modelos e binários fora do git | aprovada |
 | [0013](0013-serena-e-registro.md) | Serena e registro de decisões | aprovada |
-| [0014](0014-https-rede.md) | Rede: HTTPS obrigatório em release, cleartext só em debug | aprovada |
+| [0014](0014-https-rede.md) | Rede: HTTPS obrigatório em release, cleartext só em debug | aprovada (PR #17 aberto) |
+| 0015 (PR #18, fora da `main`) | Licenças, avisos de terceiros e atribuições | em andamento (PR #18; `0015-licencas-e-atribuicoes.md`) |
+| 0016 (PR #20, fora da `main`) | Assistente digital só no Android 12+ e religamento do serviço de voz | em andamento (PR #20; `0016-assistente-android-12-voice-service.md`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Validação formal do Whisper on-device no
@@ -92,11 +94,12 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 ### Implementado e coberto por testes
 
-- **Rede/HTTPS em release:** manifest principal com `usesCleartextTraffic="false"`, overlay
-  debug com `true`, validação/repositório/cliente rejeitando `http://` em release com mensagem em
-  pt-BR e testes dos endpoints LLM/TTS/STT. Coberto por `mise run check`,
-  `compileDebugAndroidTestKotlin` e manifests mesclados (release `false` / debug `true`); falta
-  validação manual em aparelho com build release — `verificar`. [ADR 0014](0014-https-rede.md).
+- **Rede/HTTPS em release (PR #17, aberto; rebaseado após o #14):** manifest principal com
+  `usesCleartextTraffic="false"`, overlay debug com `true`, validação/repositório/cliente
+  rejeitando `http://` em release com mensagem em pt-BR e testes dos endpoints LLM/TTS/STT.
+  Coberto por `mise run check`, `compileDebugAndroidTestKotlin` e manifests mesclados (release
+  `false` / debug `true`); falta validação manual em aparelho com build release — `verificar`.
+  [ADR 0014](0014-https-rede.md).
 
 ### Em andamento
 
@@ -114,8 +117,11 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 - **Outros PRs abertos que também tocam `docs/decisions/`** (rebase após o #14): **#13**
   ([ADR 0004](0004-wake-word.md): dump de áudio de diagnóstico opt-in), **#15**
   ([ADR 0008](0008-assistente-painel-continuidade.md): sem histórico anterior com aparelho
-  bloqueado) e **#17** (ADR 0014 novo + ADRs 0002/0003/índice: HTTPS em release e cleartext só em
-  debug) — detalhes nos PRs/branches, sem duplicar aqui.
+  bloqueado), **#17** (ADR 0014 novo + ADRs 0002/0003/índice: HTTPS em release e cleartext só em
+  debug), **#18** (ADR 0015 novo: licenças e atribuições), **#19** (ADRs 0006/0007/0012/índice:
+  TTS sem `onDone` e download em rede medida), **#20** (ADR 0016 novo + ADR 0008: assistente
+  digital só no Android 12+ e religamento do serviço de voz) e **#21** (ADRs 0003/0005/0012/índice:
+  robustez de áudio, SSE, erros HTTP e modelos) — detalhes nos PRs/branches, sem duplicar aqui.
 
 ### Aguardando decisão do usuário
 
@@ -135,17 +141,19 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
 
 ### Pull requests
 
-PRs #1–#9, #11 e #16 estão **mergeados**. Abertos na consulta: **#10** (TTS LiteLLM, draft),
-**#12** (STT LiteLLM), **#13** (dump de áudio de diagnóstico opt-in), **#14** (correções de revisão
-deste índice), **#15** (privacidade na tela bloqueada) e **#17** (HTTPS em release/cleartext só em
-debug). Este registro nasceu no PR #11 (merge `0ea5b16`).
+PRs #1–#9, #11, #14 (merge `4b8953f`) e #16 (merge `1ba0f8a`) estão **mergeados**. Abertos na
+consulta (`gh`, 22/12/2026): **#10** (TTS LiteLLM, draft), **#12** (STT LiteLLM, draft), **#13**
+(dump de áudio de diagnóstico opt-in), **#15** (privacidade na tela bloqueada), **#17** (HTTPS em
+release/cleartext só em debug — este PR, rebaseado após o #14), **#18** (licenças/atribuições,
+ADR 0015), **#19** (TTS/rede medida), **#20** (assistente Android 12+/serviço de voz, ADR 0016) e
+**#21** (robustez de áudio/SSE/HTTP/modelos). Este registro nasceu no PR #11 (merge `0ea5b16`).
 
-**Ordem de merge sugerida:** **#14 primeiro** (reestrutura este índice). Depois, os PRs que também
-editam `docs/decisions/README.md` e/ou ADRs — **#10** (ADR 0006/índice), **#13** (ADR 0004/índice),
-**#15** (ADR 0008/índice) e **#17** (ADR 0014 novo + ADRs 0002/0003/índice) — fazem rebase na
-`main` e mantêm suas atualizações; **#12** atualiza o ADR 0005 e o índice no rebase antes do merge.
-Até lá, cada frente descreve os detalhes no próprio PR/branch e aqui fica só o estado resumido,
-sem duplicar.
+Os PRs que editam `docs/decisions/README.md` e/ou ADRs — **#10** (ADR 0006/índice), **#13**
+(ADR 0004/índice), **#15** (ADR 0008/índice), **#17** (ADR 0014 novo + ADRs 0002/0003/índice),
+**#18** (ADR 0015 novo), **#19** (ADRs 0006/0007/0012/índice), **#20** (ADR 0016 novo + ADR 0008)
+e **#21** (ADRs 0003/0005/0012/índice) — fazem rebase na `main` pós-#14 e mantêm suas atualizações;
+**#12** atualiza o ADR 0005 e o índice no rebase antes do merge. Até lá, cada frente descreve os
+detalhes no próprio PR/branch e aqui fica só o estado resumido, sem duplicar.
 
 | PR | Título | Estado |
 | --- | --- | --- |
@@ -160,12 +168,16 @@ sem duplicar.
 | [#9](https://github.com/tiheat/android-assistant/pull/9) | test(audio): corrige flake do fan-out no AudioCaptureTest | mergeado |
 | [#10](https://github.com/tiheat/android-assistant/pull/10) | feat(tts): voz natural pelo LiteLLM com estilos do Lume e fallback on-device | **aberto** (draft; em revisão; A32 pendente) |
 | [#11](https://github.com/tiheat/android-assistant/pull/11) | docs(decisions): cria registro versionado de decisões, ADRs e estado atual | mergeado (`0ea5b16`) |
-| [#12](https://github.com/tiheat/android-assistant/pull/12) | feat(stt): transcrição via LiteLLM com reserva no aparelho e correções do Whisper | **aberto** (em andamento) |
+| [#12](https://github.com/tiheat/android-assistant/pull/12) | feat(stt): transcrição via LiteLLM com reserva no aparelho e correções do Whisper | **aberto** (draft; em andamento) |
 | [#13](https://github.com/tiheat/android-assistant/pull/13) | fix(wake): gravação de áudio de diagnóstico vira opt-in (desligada por padrão em debug) | **aberto** |
-| [#14](https://github.com/tiheat/android-assistant/pull/14) | docs(decisions): correções da revisão do registro (CI real, Lume v2 aprovado, responsabilidades) | **aberto** (este PR) |
+| [#14](https://github.com/tiheat/android-assistant/pull/14) | docs(decisions): correções da revisão do registro (CI real, Lume v2 aprovado, responsabilidades) | mergeado (`4b8953f`) |
 | [#15](https://github.com/tiheat/android-assistant/pull/15) | fix(privacy): não envia histórico anterior ao LLM com o aparelho bloqueado | **aberto** |
 | [#16](https://github.com/tiheat/android-assistant/pull/16) | test(data): corrige flake de FileStorage no SettingsRepositoryTest | mergeado (`1ba0f8a`) |
-| [#17](https://github.com/tiheat/android-assistant/pull/17) | fix(network): exige HTTPS em release e libera cleartext só em debug | **aberto** (toca `docs/decisions/`; rebase após o #14) |
+| [#17](https://github.com/tiheat/android-assistant/pull/17) | fix(network): exige HTTPS em release e libera cleartext só em debug | **aberto** (este PR; rebaseado após #14; aguardando revisão) |
+| [#18](https://github.com/tiheat/android-assistant/pull/18) | docs(licenças): adiciona avisos de terceiros, atribuição e pendências (ADR 0015) | **aberto** |
+| [#19](https://github.com/tiheat/android-assistant/pull/19) | fix(voice): corrige TTS sem onDone e download automático em rede medida (P2-6, P2-8) | **aberto** |
+| [#20](https://github.com/tiheat/android-assistant/pull/20) | fix(voice): assistente digital só no Android 12+ e religamento do serviço de voz sob evidência (ADR 0016) | **aberto** |
+| [#21](https://github.com/tiheat/android-assistant/pull/21) | fix: corrige achados P2 de áudio, SSE, erros HTTP e modelos | **aberto** |
 
 ## Como manter o registro vivo
 
