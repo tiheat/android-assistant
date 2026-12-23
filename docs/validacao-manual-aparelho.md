@@ -79,7 +79,8 @@ https://.".
 ## 4. Checklist com o LiteLLM real
 
 Marque PASS, FAIL ou N/A em cada item e anote o que viu (texto do aviso, horário, print). A coluna
-"e2e" aponta o cenário automatizado que cobre o mesmo comportamento com fakes. Atualização do app
+"e2e" aponta o cenário automatizado que cobre o mesmo comportamento com fakes. Quando o app tenta
+de novo e quando não tenta: [ADR 0020](decisions/0020-politica-de-retry.md). Atualização do app
 e processo morto (C-01, C-02) não entram aqui: o `mise run e2e-device` da seção 2 já roda os dois
 no aparelho; confira só o resultado deles em `app/build/e2e-artifacts/lifecycle.txt`.
 
@@ -97,8 +98,8 @@ no aparelho; confira só o resultado deles em `app/build/e2e-artifacts/lifecycle
 | MA-10 | Durante uma ligação real, "Hey Jarvis, que horas são?" | resposta só na tela, sem voz; aviso de áudio ocupado | S-07 |
 | MA-11 | Escutando, abra o gravador de voz e grave 10 s; feche | sem crash; a wake word volta a funcionar ao fechar o gravador (se não voltar, anote) | S-08, S-10 |
 | MA-12 | No LiteLLM, ponha `max_budget` baixo na chave e esgote | "Orçamento de uso do LLM esgotado…" (não "tente em instantes") | L-05 |
-| MA-13 | Várias perguntas rápidas com `rpm_limit` baixo na chave | "Limite de uso do servidor atingido…" | L-06 |
-| MA-14 | Desligue o Wi-Fi no meio de uma resposta / com o servidor fora | "Erro do LLM: Falha de rede…" e volta a escutar; ao religar, o próximo turno funciona | L-03, L-12 |
+| MA-13 | Várias perguntas rápidas com `rpm_limit` baixo na chave | o app tenta de novo uma vez (com `Retry-After` longo, "Tentando de novo…" na tela e falado); se o limite persistir, "Limite de uso do servidor atingido…" | L-06, L-16 |
+| MA-14 | Desligue o Wi-Fi no meio de uma resposta / com o servidor fora | no meio da resposta: sem nova tentativa, parcial marcado e "Erro do LLM: Falha de rede…"; servidor fora: uma nova tentativa e depois o mesmo aviso; volta a escutar e, ao religar, o próximo turno funciona | L-03, L-12 |
 | MA-15 | Escutando, troque o modelo nas Configurações e pergunte de novo | a próxima resposta já vem do novo modelo, sem reiniciar a escuta | V-10 |
 | MA-16 | **Parar** na notificação | serviço encerra, notificação some, microfone solto (indicador verde apaga) | S-01 |
 | MA-17 | Ouça 3 respostas com cada estilo de voz configurado | voz natural em pt-BR, sem ler markdown/emoji/links, pausas aceitáveis entre trechos | T-02, T-03 |
