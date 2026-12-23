@@ -1,6 +1,6 @@
 # ADR 0011 — CI GitHub Actions e fluxo de PR
 
-- **Status:** aprovada (em uso; runs de CI/guardrails com sucesso nos PRs recentes e na `main`)
+- **Status:** aprovada (em uso; correção do flake de DataStore no PR #16)
 - **Registrado em:** 22/12/2026
 - **Evidências:** [.github/workflows/ci.yml](../../.github/workflows/ci.yml),
   [.github/workflows/design-guardrails.yml](../../.github/workflows/design-guardrails.yml),
@@ -50,6 +50,15 @@ pull_request).
 - **Correção de flake (PR #9):** `AudioCaptureTest` foi corrigido só no teste (latch contando os
   4 eventos do fan-out e `stop()` em `finally`); 50/50 execuções passaram. Não houve alteração de
   produção.
+- **Correção de flake de DataStore (PR #16):** o push da `main` em `0174211` (merge do PR #3)
+  falhou em `SettingsRepositoryTest` > "escuta sempre ligada sobrevive a um novo processo"
+  (`IllegalStateException` em `FileStorage.kt:52`: múltiplos DataStores ativos no mesmo arquivo).
+  Era o teste: `first.cancel()` não aguardava o scope do DataStore terminar de fechar o arquivo
+  antes de a segunda instância simulando outro processo ser criada. Corrigido com `cancelAndJoin()`
+  no teste e no tearDown dos demais testes DataStore (`SettingsRepositoryTest`,
+  `SettingsRepositoryEdgeTest` e `SecretStoreDeviceTest`), sem mudança de produção (o delegate
+  `preferencesDataStore` é singleton por processo). 50/50 execuções locais passaram e
+  `mise run check` passou no PR #16.
 
 ## Alternativas e consequências
 
@@ -65,4 +74,5 @@ pull_request).
 - [PR #5 — workflows do GitHub Actions](https://github.com/tiheat/android-assistant/pull/5)
 - [PR #8 — gatilhos PR main + push só main](https://github.com/tiheat/android-assistant/pull/8)
 - [PR #9 — correção de flake no AudioCaptureTest](https://github.com/tiheat/android-assistant/pull/9)
+- [PR #16 — correção do flake de DataStore no SettingsRepositoryTest](https://github.com/tiheat/android-assistant/pull/16)
 - [.github/pull_request_template.md](../../.github/pull_request_template.md)
