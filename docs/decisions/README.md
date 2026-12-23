@@ -197,8 +197,9 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   Android 11 ou, no futuro, subir `minSdk`/implementar reconhecedor real? Calibrar a carência de
   30 s com os logs do A32 — [ADR 0016](0016-assistente-android-12-voice-service.md).
 
-- **Reenvio do OkHttp em queda de conexão:** manter o `retryOnConnectionFailure` padrão (pode
-  duplicar um pedido ao LiteLLM) ou desligar no cliente do chat? [ADR 0017](0017-testes-e2e-ci.md).
+- **Política de retry ampla** (onde pode e onde não deve haver retry: LLM, STT, TTS, modelos):
+  proposta numa sessão separada. Já decidido: manter o reenvio do OkHttp em queda de conexão
+  (`retryOnConnectionFailure=true`) — [ADR 0017](0017-testes-e2e-ci.md).
 
 ### Validações pendentes (não são decisões de produto)
 

@@ -87,7 +87,8 @@ Matriz rápida em JVM (`LlmFailureMatrixTest`, cliente real + MockWebServer) e o
 no aparelho (`E2eLlmDeviceTest`, OkHttp do Android). **O app não faz retry automático**: a falha
 vira aviso e a "reconexão" é o próximo turno. Exceção do transporte: o OkHttp reenvia o POST
 **uma vez** se a conexão cai antes de qualquer resposta (`retryOnConnectionFailure`, padrão) —
-o pedido pode chegar duas vezes ao LiteLLM (ver ADR 0017).
+o pedido pode chegar duas vezes ao LiteLLM. Mantido por decisão do usuário (ADR 0017); uma política
+de retry mais ampla fica para uma sessão separada.
 
 | ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
 | --- | --- | --- | --- | --- | --- |
@@ -152,7 +153,7 @@ o pedido pode chegar duas vezes ao LiteLLM (ver ADR 0017).
 | --- | --- | --- | --- | --- | --- |
 | R-01 | Smoke | — | `assembleRelease -PreleaseSmoke=true` | libs nativas arm64-v8a + x86_64 (sherpa, ORT), sem x86/armv7; informa o alinhamento de 16 KB | `.github/scripts/release-smoke.sh` |
 | R-02 | Smoke | emulador com o debug | `install -r` do release e abrir | instala por cima, abre sem crash | `.github/scripts/release-smoke.sh` |
-| R-03 | Smoke | permissões | "Iniciar escuta" | notificação "ouvindo" (motores nativos carregados) | `.github/scripts/release-smoke.sh` |
+| R-03 | Smoke | permissões | "Iniciar escuta" | notificação "ouvindo" (motores nativos carregados). **Passe fraco** (`WEAK`) se o microfone do emulador não abrir: os modelos e o openWakeWord carregaram, mas só o R-04 exercita o sherpa-onnx; no aparelho o esperado é o texto de escuta | `.github/scripts/release-smoke.sh` |
 | R-04 | Smoke | Android 12+ | `KEYCODE_ASSIST` | invocação captura sem `UnsatisfiedLinkError`/crash | `.github/scripts/release-smoke.sh` |
 
 ### Métricas de não-regressão
@@ -189,8 +190,32 @@ dados (artifact `metrics.txt` de vários runs) no PR que muda o desempenho.
    ```
 3. Os testes instalam o **APK debug** por cima (mesma assinatura do seu debug: dados e
    configurações ficam). Se o app no aparelho for de outra assinatura, desinstale antes.
-4. Deixe o aparelho desbloqueado, com volume de mídia audível e, para D-01, num lugar silencioso.
-5. Num segundo terminal, acompanhe: `adb logcat -s E2E Assistant AssistantService ListeningRestore`.
+4. **Tire o PIN/senha/padrão durante o roteiro** (Configurações → Tela de bloqueio → Tipo de
+   bloqueio → Deslizar ou Nenhum) e ponha de volta no fim. Os testes acendem a tela e tiram o
+   keyguard com `wm dismiss-keyguard`, que **não destrava PIN**: com PIN, a tela fica no bloqueio
+   e os testes de UI/painel falham por tempo esgotado. Se preferir manter o PIN, fique com o
+   aparelho na mão e **desbloqueie sempre que a tela acender no bloqueio** (o log `E2E` mostra o
+   teste atual). Isso afeta em especial:
+   - **S-05** (apaga a tela de propósito e espera o keyguard): com "Nenhum" ele é pulado (sem
+     bloqueio não há o que testar); com "Deslizar" roda inteiro; com PIN, desbloqueie depois que a
+     resposta for pedida, quando o log mostrar `FIM …s05…`.
+   - **C-03** (tela apagada 30 s) e o fim do ciclo de vida: com PIN, desbloqueie quando a tela
+     acender, senão os passos seguintes (C-04/tocar em "Iniciar escuta") não acham a tela.
+5. Deixe o aparelho com volume de mídia audível e, para D-01, num lugar silencioso.
+6. Num segundo terminal, acompanhe: `adb logcat -s E2E Assistant AssistantService ListeningRestore`.
+
+### O que os scripts mudam no aparelho e como volta
+
+| Estado | Quem muda | Restauração automática | Se precisar restaurar à mão |
+| --- | --- | --- | --- |
+| Assistente padrão (papel *Assistente digital*) | `run-instrumented.sh`, testes `WakeSurface*`/`WakeFollowUp*`, `release-smoke.sh` | `trap` de saída dos scripts volta ao assistente de antes (`cmd role get-role-holders` no início) | Configurações → Apps → Apps padrão → **App assistente digital** → escolha o anterior (ex.: Google); ou `adb shell cmd role add-role-holder android.app.role.ASSISTANT <pacote> 0` |
+| "Sempre ouvindo" | S-01/S-03/S-04, ciclo de vida | `@After` do teste + backup em `files/e2e-always-listening.backup` (restaurado no próximo teste se a instrumentação morrer) + `trap` dos scripts com o valor de antes do run | Tela principal do app → **Sempre ouvindo** |
+| Permissão de microfone | passe U-04 (revoga e concede de volta) | script concede de novo no fim | Configurações → Apps → Assistente → Permissões → Microfone |
+| APK instalado | `release-smoke.sh` instala o release | reinstala o debug no fim (`RESTORE_DEBUG=false` mantém o release) | `mise run install` |
+| Tela de bloqueio do emulador | S-05 liga o keyguard de deslizar só no emulador | volta no fim do teste | — |
+
+O fim de cada `am instrument` força a parada do app: se você usava o "sempre ouvindo", o valor é
+restaurado, mas a escuta só volta ao abrir o app (ou no próximo boot/atualização).
 
 ### 1. Suíte automatizada no aparelho (≈ 30-40 min)
 

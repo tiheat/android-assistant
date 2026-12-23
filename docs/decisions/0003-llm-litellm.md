@@ -53,7 +53,8 @@ etapa só o texto da conversa sai do aparelho.
 - **Falhas cobertas por e2e ([ADR 0017](0017-testes-e2e-ci.md)):** orçamento estourado do
   LiteLLM (HTTP 422 `budget_exceeded`) tem aviso próprio, distinto do 429; o cancelamento aborta a
   chamada na hora mesmo com o servidor travado (antes esperava o `readTimeout`); o app não faz
-  retry (o OkHttp reenvia uma vez em queda de conexão sem resposta — decisão pendente no ADR 0017).
+  retry (o OkHttp reenvia uma vez em queda de conexão sem resposta — mantido por decisão do usuário,
+  ADR 0017).
 - **Acesso remoto:** diretriz do projeto é acessar o LiteLLM de fora de casa por **Tailscale**
   (VPN), sem expor o endpoint na internet. Não há configuração de Tailscale versionada no
   repositório — `verificar` na máquina/servidor.

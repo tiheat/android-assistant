@@ -1,9 +1,12 @@
 # ADR 0017 — Testes e2e: categorias, injeção debug-only e CI em emulador
 
-- **Status:** em andamento — suíte, scripts e workflow implementados no PR desta frente
-  ([issue #30](https://github.com/tiheat/android-assistant/issues/30)); smoke verde no emulador
-  local (API 37 arm64); primeiro run do CI (smoke e nightly 26/30/35) `verificar`; roteiro no A32
-  (D-01/D-02/D-03, C-05, M-03) pendente com o usuário.
+- **Status:** em andamento — suíte, scripts e workflow implementados no
+  [PR #33](https://github.com/tiheat/android-assistant/pull/33)
+  ([issue #30](https://github.com/tiheat/android-assistant/issues/30)); smoke, completo, ciclo de
+  vida e release verdes no emulador local (API 37 arm64); primeiro smoke do CI no PR `verificar`
+  (ver *Pendências*); o completo em matriz 26/30/35 só roda depois do merge (`workflow_dispatch`
+  e `schedule` exigem o workflow na `main`); roteiro no A32 (D-01/D-02/D-03, C-05, M-03)
+  pendente com o usuário.
 - **Registrado em:** 23/12/2026
 - **Evidências:** [docs/e2e-roteiro-device.md](../e2e-roteiro-device.md) (catálogo e roteiro),
   [.github/workflows/android-instrumented.yml](../../.github/workflows/android-instrumented.yml),
@@ -47,8 +50,12 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
 6. **Sem retry automático no app** (mantido; testado contando pedidos): a falha vira aviso e o
    próximo turno reconecta. Registrado o comportamento do transporte: o OkHttp reenvia o POST
    **uma vez** quando a conexão cai antes de qualquer resposta (`retryOnConnectionFailure`
-   padrão), então um pedido pode chegar duas vezes ao LiteLLM. Desligar isso é decisão pendente
-   (abaixo).
+   padrão), então um pedido pode chegar duas vezes ao LiteLLM. **Decisão do usuário (aprovada,
+   23/12/2026): manter `retryOnConnectionFailure=true`** — recupera conexões velhas do pool (troca
+   de rede no celular) e o risco de pedido duplicado é aceito. `LlmFailureMatrixTest` trava a
+   decisão (teste dedicado) e conta os pedidos com o reenvio. Uma política de retry mais ampla
+   (onde pode e onde **não** deve haver retry: LLM, STT, TTS, download de modelos) será proposta
+   numa sessão/PR separados.
 7. **Orçamento do LiteLLM:** HTTP 422 com `"type": "budget_exceeded"` (spike do LiteLLM) vira aviso
    próprio ("Orçamento de uso do LLM esgotado… aumente o limite (budget) da chave…"), distinto do
    429; detectado pelo tipo no corpo, que nunca vai para a tela (`LlmException.Http.isBudgetExceeded`).
@@ -75,6 +82,24 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
     (nunca distribuir); o smoke confere libs nativas das duas ABIs, instala por cima do debug (mesma
     assinatura, reaproveita os modelos), abre, escuta e invoca sem `UnsatisfiedLinkError`/crash.
 14. **minSdk 26 mantido:** nada nesta frente exigiu subir.
+15. **Foco de áudio no Android 15+:** o sistema só concede foco a app em primeiro plano ou com
+    serviço em foreground. O primeiro smoke do CI (API 35) falhou nos cenários que ligavam o
+    controlador sem tela visível (aviso "Áudio ocupado…", sem fala nem tom); o `E2eHarness` agora
+    abre a tela principal antes de escutar, como em produção (FGS ou tela/painel visível) e como o
+    `AndroidPortsDeviceTest` já fazia. No API 37 local o foco era concedido mesmo assim.
+16. **Aparelho do usuário volta como estava:** os scripts guardam o assistente padrão e o "sempre
+    ouvindo" no início e restauram num `trap` de saída; o teste de serviço também guarda o valor em
+    arquivo e o restaura num próximo run se a instrumentação morrer antes do `@After`. O
+    `release-smoke.sh` reinstala o debug no fim. O roteiro pede o A32 sem PIN (o
+    `wm dismiss-keyguard` não destrava PIN) ou que o usuário desbloqueie quando a tela acender.
+17. **Actions por tag, não por SHA:** mantida a convenção dos workflows existentes (`ci.yml`,
+    `design-guardrails.yml`: `@vN` de publicadores conhecidos, `permissions: contents: read`, sem
+    secrets). Pinar por SHA sem Dependabot congelaria correções de segurança; fica como endurecimento
+    futuro junto com Dependabot para `github-actions`.
+18. **Filtro `paths` mantido:** PR só de docs não sobe o emulador (~15 min). A `main` não tem
+    proteção de branch nem rulesets (consultado em 23/12/2026), então nenhum check obrigatório fica
+    pendente. Se o smoke virar check obrigatório, trocar o filtro por um job de detecção de
+    mudanças que pula o smoke (job pulado conta como sucesso).
 
 ## Alternativas consideradas
 
@@ -96,11 +121,15 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
 
 ## Pendências
 
-- **Decisão do usuário:** manter o reenvio automático do OkHttp em queda de conexão (pode duplicar
-  um pedido ao LiteLLM, mas recupera conexões velhas do pool) ou desligar
-  `retryOnConnectionFailure` no cliente do chat?
-- Primeiro run do smoke e do nightly (26/30/35) no CI e calibração dos tetos de métrica com dados
-  reais (`verificar`).
+- **Primeiro smoke no CI** (PR #33): o 1º run ([51386876827](https://github.com/tiheat/android-assistant/actions/runs/51386876827),
+  API 35 x86_64) falhou em 4 de 12 testes (V-01, V-05, L-01, L-04) por foco de áudio recusado no
+  Android 15 (decisão 15); passaram U-04 (permissão negada), S-01/S-03, U-01, L-09,
+  `VoiceInteractionManifestDeviceTest` e o release R-01..R-04. Correção no mesmo PR; novo run `verificar`.
+- **Completo em matriz 26/30/35:** depois do merge, `gh workflow run android-instrumented.yml -f suite=full`
+  (o lead dispara); até lá só o API 37 local e o smoke do 35 no CI têm evidência.
+- **Política de retry ampla** (LLM, STT, TTS, modelos; onde não deve haver retry): proposta numa
+  sessão separada. O reenvio do OkHttp em queda de conexão já foi decidido (mantido, decisão 6).
+- Calibração dos tetos de métrica com dados reais do CI e do A32 (`verificar`).
 - Roteiro no A32: D-01/D-02 (áudio real), D-03 (LiteLLM real, inclusive L-05 com orçamento
   baixo), C-05 (reboot real), M-03 (bateria).
 - Opcional (etapa 7): Gradle Managed Devices, Firebase Test Lab ou runner self-hosted só por
