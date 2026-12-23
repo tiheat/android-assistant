@@ -161,7 +161,8 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   `android-instrumented.yml` com gatilhos em PR/push da `main` (filtro de `paths`), semanal e sob
   demanda, `wake_surface`, cache de AVD e dos modelos de voz (~114 MB, incluindo KWS), seed via
   `run-as`/`filesDir` e verificação dos XMLs que falha se uma classe inteira for pulada (ver
-  [ADR 0011](0011-ci-e-fluxo-pr.md)); primeiro run do workflow em validação — `verificar`.
+  [ADR 0011](0011-ci-e-fluxo-pr.md)); primeiro run no CI verde (run 51221949430): seed OK com
+  11 arquivos, 34 testes executados, 3 pulados permitidos e 0 falhas.
 
 ### Aguardando decisão do usuário
 

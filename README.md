@@ -357,7 +357,9 @@ Não precisa de secrets. Os workflows ficam em `.github/workflows/`:
   (`WakeSurfaceDeviceTest`, `VoiceServiceRebindDeviceTest`, `WakeFollowUpDeviceTest`,
   `WakeMicPolicyDeviceTest`); com `test_class`, exige a classe escolhida. A única classe manual
   liberada explicitamente é `AlwaysListeningControlDeviceTest`, que só roda com argumentos
-  próprios. Ainda depende de rede para o que não estiver em cache e é mais demorado.
+  próprios. Ainda depende de rede para o que não estiver em cache e é mais demorado. Primeiro
+  run no PR #22 (run 51221949430) verde: seed OK com 11 arquivos, 34 testes executados, 3 pulados
+  permitidos e 0 falhas.
 
 Validação local do YAML e como disparar:
 

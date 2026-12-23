@@ -49,7 +49,10 @@ pull_request).
   `test_class` (ou a classe escolhida quando há). Só `AlwaysListeningControlDeviceTest` (manual,
   com argumentos próprios) é liberada como pulada. Os testes de device ainda dependem de rede
   para o que não estiver em cache e o run é mais demorado; o A32 segue como alvo de validação
-  real. Primeiro run do workflow (PR #22): `verificar`.
+  real. Primeiro run do workflow (PR #22, run 51221949430) verde: seed OK com 11 arquivos,
+  34 testes executados, 3 pulados permitidos e 0 falhas; para o suite completo no emulador,
+  `WakeFollowUpDeviceTest` restaura o controlador do `AppContainer` e `AndroidPortsDeviceTest`
+  abre `MainActivity` para o foco de áudio no Android 15+.
 - **Fluxo de PR adotado:** trabalho em branch temática a partir da `main` atual → commits focados
   com o e-mail pessoal → PR para `main` (histórico PRs #1–#17) com descrição de resumo, validação
   e observações. PR de tela inclui prints das previews do Compose e checklist do Design System
