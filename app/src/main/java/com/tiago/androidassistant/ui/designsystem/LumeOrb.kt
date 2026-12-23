@@ -245,10 +245,10 @@ fun LumeOrb(
             val r = blob * 0.17f
             val bc = c + Offset(blob * 0.40f, blob * 0.36f)
             drawCircle(colors.surface, radius = r, center = bc)
-            drawCircle(colors.errorContainer, radius = r, center = bc, style = Stroke(thin))
+            drawCircle(b, radius = r, center = bc, style = Stroke(thin))
             val iconSize = r * 1.15f
             translate(bc.x - iconSize / 2, bc.y - iconSize / 2) {
-                with(badgeIcon) { draw(Size(iconSize, iconSize), colorFilter = ColorFilter.tint(colors.error)) }
+                with(badgeIcon) { draw(Size(iconSize, iconSize), colorFilter = ColorFilter.tint(b)) }
             }
         }
     }

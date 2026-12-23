@@ -228,7 +228,7 @@ Pares adicionais verificados no script de paleta: `on-tertiary-soft` sobre `tert
 
 ## 4. Orbe e estados
 
-> **Cor fixa (23/12/2026):** a coluna “Orbe (gradiente)” é a mesma em todas as linhas: `orb-lume-a/b`. A coluna “Selo” descreve o texto/ícone do estado; no painel e na tela principal o selo usa sempre `primary-soft`/`on-primary-soft` (cor do Lume), não a cor por fase. O corpo do Lume não fica vermelho em nenhuma fase (erro/sem permissão usam sobrancelhas/boca); o selo pequeno de alerta/microfone cortado ainda é vermelho (`error`/`error-soft`), **pendente de decisão do usuário** ([ADR 0009](../../decisions/0009-design-lume-v2.md)).
+> **Cor fixa (23/12/2026):** a coluna “Orbe (gradiente)” é a mesma em todas as linhas: `orb-lume-a/b`. A coluna “Selo” descreve o texto/ícone do estado; no painel e na tela principal o selo usa sempre `primary-soft`/`on-primary-soft` (cor do Lume), não a cor por fase. O corpo do Lume não fica vermelho em nenhuma fase (erro/sem permissão usam sobrancelhas/boca); o selo pequeno de alerta/microfone cortado também usa a cor do Lume (`orb-lume-b`, sobre `surface`), nunca `error`; o estado é comunicado pelo ícone/forma ([ADR 0009](../../decisions/0009-design-lume-v2.md)).
 
 | Estado (`AssistantState`/UI) | `data-st` | Selo (fundo/texto) | Orbe (gradiente) | Carinha (expressão sempre presente) | Movimento sutil / fallback estático |
 |---|---|---|---|---|---|
@@ -239,7 +239,7 @@ Pares adicionais verificados no script de paleta: `on-tertiary-soft` sobre `tert
 | Transcrevendo | `transcribe` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhar para cima + **3 pontinhos** acima dos olhos + sorriso pequeno | pontinhos 1,3 s (subida 3 dp); sem animação: olhar para cima + 3 pontos estáticos |
 | Pensando (streaming) | `think` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | mesma carinha de transcrição (olhar para cima + 3 pontinhos) | pontinhos 1,3 s; fallback estático igual |
 | Falando | `speak` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos abertos + **boca animada** (5 barras) | boca em barras 0,8 s; sem animação: olhos abertos + barras na altura base |
-| Erro | `error` | `primary-soft` / `on-primary-soft` (texto do estado; selo pequeno de alerta: `error`, pendente) | `orb-lume-a/b` | sobrancelhas inclinadas + olhos abertos + boca virada para baixo + selo de alerta | estático (expressão abatida é legível sem movimento) |
+| Erro | `error` | `primary-soft` / `on-primary-soft` (texto do estado; selo pequeno de alerta na cor do Lume) | `orb-lume-a/b` | sobrancelhas inclinadas + olhos abertos + boca virada para baixo + selo de alerta | estático (expressão abatida é legível sem movimento) |
 | Sem permissão | `denied` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos abertos + boca neutra/reta + selo de microfone cortado | estático |
 
 **Onde a carinha aparece:** tela principal (orbe hero/compacto do estado, inclusive dentro do cabeçalho de conversa em “pensando” e “falando”, via orbe compacto de 96 dp), tela de transcrição, tela de erro/permissão, painel do assistente (orbe de 48 dp em todos os 5 estados), galeria de temas e prévias. O glifo de ondas/pontos antigo dentro do orbe foi **substituído** pela boca/pontinhos da própria carinha; o corpo (blob) não é mais “vazio”.

@@ -78,7 +78,7 @@ lilás/salmão/rosa, destoando da marca). Decisão do usuário: **o Lume mantém
 tema**, independentemente do estado. Implementação: `LumeOrbColors` passa a ter só `lumeA/lumeB`
 (gradiente antes chamado `listen`, família `primary`) + `foreground`/`face`; `LumeOrb`,
 `LumeStatusChip` (sempre `primaryContainer`) e `LumeProgressBar` (`lumeB`) não escolhem cor por fase;
-erro/sem permissão ficam na cor do tema e usam expressão + selo de alerta/microfone cortado (**pendente de decisão do usuário:** o selo pequeno “!”/microfone cortado ainda usa `error`/`errorContainer`, por ser um indicador separado do corpo do Lume; não é decisão fechada e só muda se o usuário responder). Teste:
+erro/sem permissão ficam na cor do tema e usam expressão + selo de alerta/microfone cortado (decisão do usuário, 23/12/2026: “cor do tema” também para o selo pequeno “!”/microfone cortado, que usa `orb.lumeB` em ícone e borda sobre `surface`, não `error`; o estado vai pela forma do ícone). Teste:
 `LumeThemeTest` (cor idêntica em todas as fases, temas e modos). Design:
 [design-system.md](../design/lume-v2/design-system.md#4-orbe-e-estados). Previews (capturas reais; mocks com os
 tokens): [previews/lume-cor-fixa/](../design/lume-v2/previews/lume-cor-fixa/) (capturas reais do emulador) e `previews/lume-cor-fixa-*-mock.png` (mocks). Validação no A32: `pendente`.
