@@ -55,5 +55,5 @@ de infraestrutura (ex.: chaves de API) fora do repositório.
 
 ## Links
 
-- [README — Configurações/teste manual](../../README.md#teste-manual-galaxy-a32-android-13)
+- [Validação manual no aparelho](../validacao-manual-aparelho.md) (configurações e checklist com o LiteLLM real)
 - [PR #4 — testes de borda (SecretStoreDeviceTest)](https://github.com/tiheat/android-assistant/pull/4)

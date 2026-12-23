@@ -316,8 +316,14 @@ class E2eServiceLifecycleDeviceTest {
         assertTrue(error.message.contains("Microfone"))
         // O estado vira Error antes do finally da sessão fechar o microfone: espera curta.
         waitFor(5_000, "microfone solto depois do erro") { !h.mic.isOpen }
-        // Tentar de novo (UI/serviço) volta a escutar.
-        h.controller.start()
+        // "Tentar de novo" como a UI faz (pelo serviço) logo depois da falha: o fim da sessão
+        // anterior não pode encerrar o serviço e derrubar a sessão nova (corrida vista no API 35).
+        assertEquals(null, AssistantService.start(targetContext))
         h.awaitState(60_000) { it == AssistantState.Listening }
+        waitFor(10_000, "serviço em execução depois de tentar de novo") { serviceRunning() }
+        // A sessão nova segue de pé depois que o fim da anterior foi processado.
+        Thread.sleep(2_000)
+        assertEquals(AssistantState.Listening, h.controller.state.value)
+        assertTrue("serviço caiu depois de tentar de novo", serviceRunning())
     }
 }

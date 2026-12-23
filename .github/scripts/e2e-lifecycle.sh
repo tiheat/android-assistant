@@ -5,7 +5,7 @@
 #   C-02 processo morto (kill -9) -> serviço sticky volta e restaura
 #   C-03 tela apagada por 30 s com a escuta ligada: serviço e processo seguem vivos
 #   C-04 boot simulado (BOOT_COMPLETED via adb root; só emulador/userdebug) restaura ou avisa
-#   C-05 reboot real (só com REAL_REBOOT=true; manual no A32)
+#   C-05 reboot real (só com REAL_REBOOT=true; no A32 a pessoa só desbloqueia quando ligar)
 #
 # Pré-requisito: APKs debug e de teste instalados e modelos semeados (run-instrumented.sh).
 # Resultado em $ARTIFACTS_DIR/lifecycle.txt; sai != 0 se algum cenário falhar.
@@ -18,6 +18,7 @@ PKG="com.tiago.androidassistant"
 RUNNER_CLASS="${RUNNER_CLASS:-com.tiago.androidassistant.DeviceModelsAndroidJUnitRunner}"
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-app/build/e2e-artifacts}"
 REAL_REBOOT="${REAL_REBOOT:-false}"
+USE_ROOT="${USE_ROOT:-true}" # false: simula aparelho sem root (C-02 por run-as, C-04 SKIP)
 APK="app/build/outputs/apk/debug/app-debug.apk"
 mkdir -p "$ARTIFACTS_DIR"
 report="$ARTIFACTS_DIR/lifecycle.txt"
@@ -30,11 +31,22 @@ result() { # id status detalhe
   [ "$2" = "FAIL" ] && failures=$((failures + 1))
   return 0
 }
+has_log() { # regex -> 0 se já está no logcat do app
+  grep -qE "$1" <<<"$(adb_sh logcat -d -s 'ListeningRestore:*' 'AssistantService:*')"
+}
 wait_log() { # regex timeout_s -> 0 se apareceu no logcat
   local end=$((SECONDS + $2))
   while [ "$SECONDS" -lt "$end" ]; do
-    grep -qE "$1" <<<"$(adb_sh logcat -d -s 'ListeningRestore:*' 'AssistantService:*')" && return 0
+    has_log "$1" && return 0
     sleep 2
+  done
+  return 1
+}
+pid_gone() { # pid timeout_s -> 0 se o processo com esse pid sumiu
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(adb_sh pidof "$PKG" | tr -d '\r')" != "$1" ] && return 0
+    sleep 1
   done
   return 1
 }
@@ -86,16 +98,44 @@ if ! service_running "$PKG"; then
   sleep 5
 fi
 
+# adb root (emulador google_apis/userdebug) uma vez para C-02 e C-04; o cleanup desfaz.
+if [ "$USE_ROOT" = "true" ] && grep -qiE "restarting|already running as root" <<<"$("$ADB" root 2>&1)"; then
+  rooted=true
+  sleep 3
+  "$ADB" wait-for-device
+fi
+echo "adb root: $rooted" >> "$report"
+
 # C-02: processo morto
+# Com root (emulador), kill direto. Sem root, pelo uid do app (run-as): em algumas versões o
+# SELinux não deixa o run-as sinalizar o processo do app (API 30: "kill: unknown pid", processo
+# vivo). Aí o C-02 vira SKIP com o motivo: não há alternativa sem root que mate só o processo e
+# mantenha o serviço sticky (am kill não mata FGS; am force-stop para o serviço e o sticky não
+# volta, então não testaria nada). O CI roda o C-02 com root.
 if service_running "$PKG"; then
   pid="$(adb_sh pidof "$PKG" | tr -d '\r')"
   adb_sh logcat -c
-  adb_sh run-as "$PKG" kill -9 "$pid"
-  if wait_log "Restaurando a escuta sempre ligada|startForeground falhou" 90; then
-    newpid="$(adb_sh pidof "$PKG" | tr -d '\r')"
-    detail="$(restore_outcome 30)" && result C-02 PASS "pid $pid -> $newpid; $detail" || result C-02 FAIL "$detail"
+  if [ "$rooted" = "true" ]; then how="root"; else how="run-as"; fi
+  if [ "$how" = "root" ]; then
+    killed="$(adb_sh kill -9 "$pid" 2>&1 | tr -d '\r')"
   else
-    result C-02 FAIL "serviço sticky não voltou em 90 s depois do kill -9"
+    killed="$(adb_sh run-as "$PKG" kill -9 "$pid" 2>&1 | tr -d '\r')"
+  fi
+  if ! pid_gone "$pid" 10; then
+    if [ "$how" = "run-as" ]; then
+      result C-02 SKIP "sem root e o run-as não matou o processo $pid (${killed:-sem saída}); C-02 fica coberto no emulador com root"
+    else
+      result C-02 FAIL "kill -9 como root não derrubou o processo $pid (${killed:-sem saída})"
+    fi
+  elif wait_log "Restaurando a escuta sempre ligada|startForeground falhou" 90; then
+    newpid="$(adb_sh pidof "$PKG" | tr -d '\r')"
+    if [ -z "$newpid" ] || [ "$newpid" = "$pid" ]; then
+      result C-02 FAIL "restaurou, mas sem processo novo (pid $pid -> '${newpid}')"
+    else
+      detail="$(restore_outcome 30)" && result C-02 PASS "pid $pid -> $newpid ($how); $detail" || result C-02 FAIL "$detail"
+    fi
+  else
+    result C-02 FAIL "serviço sticky não voltou em 90 s depois do kill -9 (pid $pid -> '$(adb_sh pidof "$PKG" | tr -d '\r')')"
   fi
 else
   result C-02 FAIL "serviço não estava de pé para matar o processo"
@@ -116,18 +156,24 @@ else
   result C-03 SKIP "serviço não estava de pé"
 fi
 
-# C-04: boot simulado (precisa de adb root: emulador google_apis/userdebug)
-if grep -qiE "restarting|already running as root" <<<"$("$ADB" root 2>&1)"; then
-  rooted=true
-  sleep 3
-  "$ADB" wait-for-device
+# C-04: boot simulado (precisa de adb root: só root envia o broadcast protegido BOOT_COMPLETED)
+if [ "$rooted" = "true" ]; then
+  # force-stop zera processo e serviço sticky (como depois de desligar), mas deixa o pacote em
+  # "stopped" e o sistema não entrega broadcast a pacote parado (receiversSize:0; no boot real o
+  # app não está parado). --include-stopped-packages (FLAG_INCLUDE_STOPPED_PACKAGES) entrega
+  # mesmo assim, e a entrega tira o pacote de "stopped" como num boot normal.
   adb_sh am force-stop "$PKG"
+  stopped="$(adb_sh dumpsys package "$PKG" | grep -oE 'stopped=(true|false)' | head -1)"
   adb_sh logcat -c
-  adb_sh am broadcast -a android.intent.action.BOOT_COMPLETED -p "$PKG" >/dev/null
-  if wait_log "BOOT_COMPLETED: restaurando" 30; then
-    detail="$(restore_outcome 30)" && result C-04 PASS "BOOT_COMPLETED -> $detail" || result C-04 FAIL "$detail"
+  sent="$(adb_sh am broadcast -a android.intent.action.BOOT_COMPLETED --include-stopped-packages -p "$PKG" | tr -d '\r' | tail -1)"
+  if wait_log "BOOT_COMPLETED: (restaurando|nada a restaurar)" 30; then
+    if has_log "BOOT_COMPLETED: restaurando"; then
+      detail="$(restore_outcome 30)" && result C-04 PASS "BOOT_COMPLETED -> $detail" || result C-04 FAIL "$detail"
+    else
+      result C-04 FAIL "receiver recebeu, mas achou o sempre ouvindo desligado"
+    fi
   else
-    result C-04 FAIL "receiver não reagiu ao BOOT_COMPLETED"
+    result C-04 FAIL "receiver não reagiu ao BOOT_COMPLETED ($stopped; $sent)"
   fi
   "$ADB" unroot >/dev/null 2>&1 || true
   rooted=false

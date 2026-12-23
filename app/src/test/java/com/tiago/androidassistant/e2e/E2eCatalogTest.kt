@@ -13,7 +13,9 @@ import java.io.File
  *   (`@Smoke`, `@Full` ou `@DeviceOnly`), senão ela some do filtro do CI sem ninguém notar;
  * - todo teste citado no catálogo (`` `Classe#metodo` ``) existe em `src/androidTest` ou `src/test`;
  * - todo cenário com ID nos testes e2e (`v01_…` → `V-01`) aparece no catálogo;
- * - os IDs do catálogo não se repetem.
+ * - os IDs do catálogo não se repetem;
+ * - todo cenário do catálogo é automatizado: categoria Smoke/Full/DeviceOnly/Host/JVM e um teste
+ *   ou script citado (validação humana fica em `docs/validacao-manual-aparelho.md`, fora do e2e).
  */
 class E2eCatalogTest {
 
@@ -30,7 +32,7 @@ class E2eCatalogTest {
     private val unitTestDir get() = File(root, "app/src/test/java")
     private val doc get() = File(root, "docs/e2e-roteiro-device.md").readText()
 
-    /** Só a seção "## Catálogo" (o roteiro manual repete IDs de propósito). */
+    /** Só a seção "## Catálogo" (o roteiro repete IDs de propósito). */
     private val catalog get() = doc.substringAfter("## Catálogo").substringBefore("## Roteiro")
 
     private fun testFiles(dir: File) = dir.walkTopDown().filter { it.isFile && it.name.endsWith("Test.kt") }.toList()
@@ -81,5 +83,24 @@ class E2eCatalogTest {
         val ids = Regex("^\\| ([A-Z]{1,2}-\\d{2}) \\|", RegexOption.MULTILINE).findAll(catalog).map { it.groupValues[1] }.toList()
         assertTrue("catálogo sem tabela de IDs", ids.size >= 30)
         assertEquals("IDs repetidos: ${ids.groupBy { it }.filterValues { it.size > 1 }.keys}", ids.size, ids.toSet().size)
+    }
+
+    @Test
+    fun `todo cenario do catalogo e automatizado`() {
+        val allowed = setOf("Smoke", "Full", "DeviceOnly", "Host", "JVM")
+        val rows = Regex("^\\| ([A-Z]{1,2}-\\d{2}) \\|(.*)\\|\\s*$", RegexOption.MULTILINE).findAll(catalog).toList()
+        assertTrue("catálogo sem tabela de IDs", rows.size >= 30)
+        val problems = rows.mapNotNull { m ->
+            val id = m.groupValues[1]
+            val cells = m.groupValues[2].split(" | ").map { it.trim().trim('|').trim() }
+            val category = cells.first()
+            val test = cells.last()
+            when {
+                category !in allowed -> "$id: categoria '$category'"
+                !test.contains('`') -> "$id: sem teste/script ('$test')"
+                else -> null
+            }
+        }
+        assertTrue("cenários não automatizados no catálogo: $problems", problems.isEmpty())
     }
 }

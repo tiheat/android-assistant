@@ -5,8 +5,10 @@
   ([issue #30](https://github.com/tiheat/android-assistant/issues/30)); smoke, completo, ciclo de
   vida e release verdes no emulador local (API 37 arm64); smoke do CI (API 35) verde no PR
   depois da correção do foco de áudio (ver *Pendências*); o completo em matriz 26/30/35 só roda depois do merge (`workflow_dispatch`
-  e `schedule` exigem o workflow na `main`); roteiro no A32 (D-01/D-02/D-03, C-05, M-03)
-  pendente com o usuário.
+  e `schedule` exigem o workflow na `main`); a 1ª matriz pós-merge falhou e foi corrigida no PR
+  `fix/e2e-matrix` (decisão 19; novo run `verificar`); suíte no A32 (D-01/D-02, C-05) e validação
+  manual ([validacao-manual-aparelho.md](../validacao-manual-aparelho.md), fora do e2e) pendentes
+  com o usuário.
 - **Registrado em:** 23/12/2026
 - **Evidências:** [docs/e2e-roteiro-device.md](../e2e-roteiro-device.md) (catálogo e roteiro),
   [.github/workflows/android-instrumented.yml](../../.github/workflows/android-instrumented.yml),
@@ -102,6 +104,61 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
     pendente. Se o smoke virar check obrigatório, trocar o filtro por um job de detecção de
     mudanças que pula o smoke (job pulado conta como sucesso).
 
+19. **Matriz completa pós-merge (run [51397572481](https://github.com/tiheat/android-assistant/actions/runs/51397572481)):**
+    falhou nos 3 jobs; corrigido no PR `fix/e2e-matrix` (`verificar` o novo run).
+    - **C-04 (26/30/35):** o script fazia `am force-stop` antes do `BOOT_COMPLETED` simulado; o
+      force-stop deixa o pacote em *stopped* e o sistema não entrega broadcast a pacote parado
+      (no API 35: `BOOT_COMPLETED … receiversSize:0`). No boot real o app não está parado. Agora o
+      broadcast vai com `--include-stopped-packages`; o force-stop fica (zera processo e serviço
+      sticky, sem falso positivo do C-02) e a falha passa a mostrar o `stopped=` e o resultado do
+      `am broadcast`. C-05 (reboot real) segue só no A32 (`REAL_REBOOT=true`).
+    - **C-02 (API 30, falso positivo):** `run-as … kill -9` respondeu `kill: unknown pid` e não
+      matou nada (pid 8923 -> 8923), mas o C-02 passou. Agora o `adb root` (quando há) vale para
+      C-02 e C-04, o kill vai como root, e o C-02 espera o pid antigo sumir e exige pid novo. Sem
+      root (A32), se o `run-as` não matar o processo, o C-02 sai **SKIP** com o motivo, não PASS
+      nem FAIL: não há outro jeito sem root de matar só o processo mantendo o serviço sticky (`am
+      kill` não mata FGS; `am force-stop` para o serviço e o sticky não volta). No CI o C-02 roda
+      com root. `USE_ROOT=false` simula o aparelho no emulador. Se o `run-as kill` funciona no
+      A32 (Android 13): `verificar` no próximo `mise run e2e-device`.
+    - **`VoicePipelineDeviceTest` (API 30):** não era latência: o `AppsFilter` bloqueava o app de
+      ver `com.google.android.tts` (visibilidade de pacotes do Android 11 com targetSdk 35), o
+      `TextToSpeech` não iniciava (`TTS_PROBE … init=false engine=null`), o controlador ia de
+      `Thinking` direto a `Listening` e o teste esperava `Speaking` por 60 s. **Bug de produção
+      no Android 11** (resposta sem voz): o manifest ganhou `<queries>` com
+      `android.intent.action.TTS_SERVICE`. No API 35 o bind passou pelo `system_server` e
+      funcionou sem isso; no 26 não há filtro. O teste agora falha na hora se voltar a ouvir sem
+      falar (com o aviso do controlador), e o T-01 falha se o sistema tem motor TTS que o app não
+      enxerga (antes o T-02 só pulava e escondia o problema). No API 26 o
+      `pm query-services --brief` não lista o motor (run 51404979413: `motores(sistema)=[]`,
+      `init=true`), então essa checagem fica inerte lá, sem falso positivo; o API 26 não tem
+      visibilidade de pacotes.
+    - **S-08 no API 35 (run [51411422798](https://github.com/tiheat/lume-android-assistant/actions/runs/51411422798)):**
+      depois da falha do microfone, o teste chamava `controller.start()` direto; o `onSessionEnd`
+      da sessão que falhou (assíncrono: lê o DataStore e só depois encerra) parou o serviço ~230
+      ms depois do erro, e o `onDestroy` (`controller.stop()`) derrubou a sessão nova
+      (`Error → Preparing → "Carga cancelada" → Stopped`; o teste esperou `Listening` 60 s). A
+      mesma janela existe em produção: "Tentar de novo" (UI → `AssistantService.start`) logo
+      depois do erro. Correção no app: a sessão que termina sai de `session` antes do
+      `onSessionEnd` e o serviço só encerra se `controller.hasActiveSession()` for falso. O S-08
+      agora tenta de novo pelo serviço, como a UI, e exige a escuta e o serviço de pé 2 s depois;
+      teste JVM novo no `AssistantControllerTest`. Sem aumentar timeout.
+    - **Evidência local** (emulador API 30 `google_apis` arm64, 23/12/2026): ciclo de vida C-01..C-04
+      PASS; A/B do boot: sem a flag `stopped=true` e o receiver não recebe, com a flag recebe e o
+      pacote sai de *stopped*; `run-as kill -9` responde `unknown pid` e o processo segue vivo. A/B
+      do TTS: sem `<queries>`, T-01 e `VoicePipelineDeviceTest` falham na hora ("Sem voz: Falha
+      ao inicializar o TTS (status=-1)"); com `<queries>`, `TTS_PROBE api=30 init=true` e os 3
+      testes passam. CI x86_64 nas 3 APIs: `verificar`.
+
+20. **E2e é só teste automatizado** (pedido do usuário, 23/12/2026: "ou é teste automatizado ou não
+    é"): o catálogo de `docs/e2e-roteiro-device.md` só tem cenários Smoke/Full/DeviceOnly/Host/JVM
+    com teste ou script citado; `E2eCatalogTest` cobra isso. Saíram do catálogo os antigos D-03
+    (roteiro com LiteLLM real) e M-03 (bateria), que não tinham teste; C-05 (reboot real) virou
+    Host, porque o script verifica sozinho (a pessoa só desbloqueia). O que é conferido por uma
+    pessoa ficou em [docs/validacao-manual-aparelho.md](../validacao-manual-aparelho.md) (preparação
+    do A32, checklist `MA-xx` com o LiteLLM real, memória/bateria, registro das evidências), com a
+    skill de usuário `validar-aparelho` (fora do repo, `~/.config/opencode/skills/`) para um agente
+    conduzir o processo.
+
 ## Alternativas consideradas
 
 - **Gradle Managed Devices / ATD:** API ≥ 27 (não cobre o minSdk 26) e a imagem ATD não tem
@@ -126,12 +183,15 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
   API 35 x86_64) falhou em 4 de 12 testes (V-01, V-05, L-01, L-04) por foco de áudio recusado no
   Android 15 (decisão 15); passaram U-04 (permissão negada), S-01/S-03, U-01, L-09,
   `VoiceInteractionManifestDeviceTest` e o release R-01..R-04. Corrigido no mesmo PR: o run [51392956692](https://github.com/tiheat/android-assistant/actions/runs/51392956692) (`a91f59e`) ficou **verde** (smoke + permissão negada + release).
-- **Completo em matriz 26/30/35:** depois do merge, `gh workflow run android-instrumented.yml -f suite=full`
-  (o lead dispara); até lá só o API 37 local e o smoke do 35 no CI têm evidência.
+- **Completo em matriz 26/30/35:** o 1º run pós-merge ([51397572481](https://github.com/tiheat/android-assistant/actions/runs/51397572481))
+  falhou em C-04 (3 APIs) e no `VoicePipelineDeviceTest` (API 30); causas e correções na decisão
+  19. Novo run `gh workflow run android-instrumented.yml -f suite=full` depois do merge do
+  `fix/e2e-matrix` (`verificar`).
 - **Política de retry ampla** (LLM, STT, TTS, modelos; onde não deve haver retry): [ADR 0020](0020-politica-de-retry.md)
   (PR #36). O reenvio do OkHttp em queda de conexão já foi decidido (mantido, decisão 6).
 - Calibração dos tetos de métrica com dados reais do CI e do A32 (`verificar`).
-- Roteiro no A32: D-01/D-02 (áudio real), D-03 (LiteLLM real, inclusive L-05 com orçamento
-  baixo), C-05 (reboot real), M-03 (bateria).
+- Suíte no A32: D-01/D-02 (áudio real) e C-05 (reboot real). Validação manual (LiteLLM real,
+  inclusive orçamento baixo; memória e bateria) pelo
+  [passo a passo](../validacao-manual-aparelho.md), com registro no PR/issue.
 - Opcional (etapa 7): Gradle Managed Devices, Firebase Test Lab ou runner self-hosted só por
   `workflow_dispatch`.

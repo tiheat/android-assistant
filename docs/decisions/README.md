@@ -56,7 +56,7 @@ versionado junto do código.
 | [0014](0014-https-rede.md) | Rede: HTTPS obrigatório em release, cleartext só em debug | aprovada (PR #17 mergeado em `0ce39c6`) |
 | [0015](0015-licencas-e-atribuicoes.md) | Licenças de terceiros, atribuição e avisos (código próprio Apache-2.0) | em andamento — licença própria Apache-2.0 com `LICENSE` (PR #24 mergeado em `e00cfa9`); avisos e textos completos no APK (PR #18 mergeado em `a35f3f2`); WAVs de teste agora sintetizados por TTS da OpenAI (pendência do macOS resolvida); tela in-app pendente |
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
-| [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no emulador local; 1º run do CI `verificar`; roteiro no A32 pendente |
+| [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no CI; matriz completa pós-merge falhou (C-04, TTS no Android 11) e foi corrigida em `fix/e2e-matrix` (novo run `verificar`); roteiro no A32 pendente |
 | [0018](0018-sentry.md) | Sentry: erros, crashes, ANR, tracing e logs sem dados sensíveis (sem Session Replay) | aprovada — verificada em emulador (issue ANDROID-ASSISTANT-1); A32 e primeiro release com DSN pendentes |
 | [0019](0019-build-de-release.md) | Build de release manual no GitHub Actions (assinatura opcional, Sentry por secret) | em andamento ([PR #34](https://github.com/tiheat/android-assistant/pull/34); environment `release` protegido criado; primeiro run, keystore de produção e Sentry pendentes) |
 | [0020](0020-politica-de-retry.md) | Política de retry de rede/LLM (1 retry pré-resposta; nunca em read timeout/stream cortado/4xx/422) | em andamento ([PR #36](https://github.com/tiheat/android-assistant/pull/36); e2e no emulador/aparelho `verificar`; 0018 reservado ao Sentry) |
@@ -220,8 +220,10 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 
 ### Validações pendentes (não são decisões de produto)
 
-- Roteiro e2e no A32 (D-01/D-02/D-03, reboot real C-05, bateria M-03) —
-  [docs/e2e-roteiro-device.md](../e2e-roteiro-device.md), [ADR 0017](0017-testes-e2e-ci.md).
+- Suíte e2e no A32 (D-01/D-02 com áudio real, reboot real C-05) —
+  [docs/e2e-roteiro-device.md](../e2e-roteiro-device.md) — e validação manual (LiteLLM real,
+  memória, bateria; não é e2e) — [docs/validacao-manual-aparelho.md](../validacao-manual-aparelho.md),
+  [ADR 0017](0017-testes-e2e-ci.md).
 
 - Confirmação no A32 da tela bloqueada no wake surface e da qualidade/desempenho do Whisper e do
   openWakeWord no aparelho ([ADR 0004](0004-wake-word.md), [ADR 0005](0005-stt.md),

@@ -136,7 +136,20 @@ class VoicePipelineDeviceTest {
             withTimeout(600_000) { controller.state.first { it == AssistantState.Listening } }
             log("pronto para ouvir em ${(System.nanoTime() - t0) / 1_000_000} ms")
 
-            withTimeout(60_000) { controller.state.first { it == AssistantState.Speaking } }
+            // Thinking -> Listening sem Speaking = TTS não falou (ex.: motor invisível no Android
+            // 11, sem <queries>): falha na hora com o aviso do controlador, em vez de esperar 60 s.
+            var thought = false
+            val afterReply = withTimeout(60_000) {
+                controller.state.first { s ->
+                    if (s == AssistantState.Thinking) thought = true
+                    s == AssistantState.Speaking || (thought && s == AssistantState.Listening)
+                }
+            }
+            assertEquals(
+                "voltou a ouvir sem falar (aviso: ${controller.notice.value}; estados: $states)",
+                AssistantState.Speaking,
+                afterReply,
+            )
             withTimeout(60_000) { controller.state.first { it == AssistantState.Listening } }
 
             val messages = controller.messages.value
