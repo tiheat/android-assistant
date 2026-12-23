@@ -122,6 +122,8 @@ class VoicePipelineDeviceTest {
             synthesizer = tts,
             settings = { AppSettings(baseUrl = "http://fake.local", model = "fake", systemPrompt = "Responda curto.") },
             log = { m, e -> log("controller: $m ${e ?: ""}") },
+            // Continuidade com o aparelho desbloqueado; a regra do bloqueio tem testes JVM.
+            deviceLock = DeviceLock.Unlocked,
         )
         val states = Collections.synchronizedList(mutableListOf<AssistantState>())
         val watcher = launch(Dispatchers.Default) { controller.state.collect { states += it; log("estado: $it") } }

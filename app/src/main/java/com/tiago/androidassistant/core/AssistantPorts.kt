@@ -119,10 +119,22 @@ interface CpuWakeLock {
  * (ou a tela apagada) qualquer pessoa pode falar com o painel sobre a tela de bloqueio, então
  * a conversa anterior não vai ao LLM (ver [AssistantController]).
  */
-fun interface DeviceLock {
+interface DeviceLock {
     fun isLocked(): Boolean
 
+    /**
+     * Identifica o período de bloqueio atual: muda a cada desbloqueio real
+     * (`ACTION_USER_PRESENT`) e a cada tela apagada (`ACTION_SCREEN_OFF`). Trocas feitas num
+     * período bloqueado não passam para o próximo, mesmo sem nenhuma interação desbloqueada
+     * ou fechamento do painel no meio.
+     */
+    fun lockPeriod(): Long
+
     companion object {
-        val Unlocked = DeviceLock { false }
+        /** Só para testes (JVM/instrumentados): aparelho sempre desbloqueado. Produção usa `KeyguardDeviceLock`. */
+        val Unlocked: DeviceLock = object : DeviceLock {
+            override fun isLocked() = false
+            override fun lockPeriod() = 0L
+        }
     }
 }

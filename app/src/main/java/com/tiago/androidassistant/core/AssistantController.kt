@@ -70,9 +70,10 @@ import java.util.concurrent.atomic.AtomicLong
  * bloqueado (ou a tela apagada), o pedido ao LLM leva só as trocas feitas **desde o
  * bloqueio, na mesma invocação/painel** ([lockedHistory]), nunca a conversa de antes — quem
  * está diante do aparelho bloqueado não consegue perguntar (nem ouvir) o que foi conversado
- * antes. Esse contexto bloqueado é descartado ao desbloquear (próxima interação desbloqueada),
- * numa nova invocação do sistema, ao fechar o painel ([endInvocation]), ao parar e em
- * [clearConversation]. As trocas feitas bloqueado entram também no histórico normal (aparecem
+ * antes. Esse contexto bloqueado é descartado quando muda o período de bloqueio
+ * ([DeviceLock.lockPeriod]: desbloqueio real ou tela apagada, mesmo sem interação), numa
+ * interação desbloqueada, numa nova invocação do sistema, ao fechar o painel ([endInvocation]),
+ * ao parar e em [clearConversation]. As trocas feitas bloqueado entram também no histórico normal (aparecem
  * no app depois do desbloqueio, como já apareciam na tela), então a continuidade desbloqueada
  * segue como antes.
  *
@@ -101,8 +102,12 @@ class AssistantController(
     private val diagnostics: AudioDiagnostics = AudioDiagnostics.None,
     /** Painel para interações da wake word (app em segundo plano/tela bloqueada). */
     private val surface: AssistantSurface = AssistantSurface.None,
-    /** Aparelho bloqueado: a interação não leva a conversa anterior ao LLM. */
-    private val deviceLock: DeviceLock = DeviceLock.Unlocked,
+    /**
+     * Aparelho bloqueado: a interação não leva a conversa anterior ao LLM. Sem default de
+     * propósito (na dúvida, bloqueado): produção passa `KeyguardDeviceLock`; testes, um fake
+     * ou [DeviceLock.Unlocked].
+     */
+    private val deviceLock: DeviceLock,
 ) {
     private val _state = MutableStateFlow<AssistantState>(AssistantState.Stopped)
     val state: StateFlow<AssistantState> = _state.asStateFlow()
@@ -128,9 +133,13 @@ class AssistantController(
      */
     private var lockedEpoch = 0L
 
+    /** [DeviceLock.lockPeriod] a que [lockedHistory] pertence; `null` = nenhum. */
+    private var lockedPeriod: Long? = null
+
     private fun resetLockedContext() {
         lockedHistory.clear()
         lockedEpoch++
+        lockedPeriod = null
     }
 
     // A fala corre num escopo próprio: a falha do stream do LLM vira estado do
@@ -558,13 +567,20 @@ class AssistantController(
         )
         // Lido a cada interação: bloquear no meio de uma conversa já corta o contexto anterior.
         val locked = runCatching { deviceLock.isLocked() }.getOrDefault(true)
-        val epoch = lockedEpoch
         val context = if (locked) {
+            // Outro período de bloqueio (desbloqueou ou apagou a tela desde a última troca
+            // bloqueada, mesmo sem interagir): o contexto bloqueado antigo não passa adiante.
+            val period = runCatching { deviceLock.lockPeriod() }.getOrNull()
+            if (period == null || period != lockedPeriod) {
+                resetLockedContext()
+                lockedPeriod = period
+            }
             lockedHistory
         } else {
             resetLockedContext()
             history
         }
+        val epoch = lockedEpoch
 
         val request = context.messages() + ChatMessage(ConversationHistory.ROLE_USER, text)
         val replyId = addMessage(MessageRole.ASSISTANT, "", MessageStatus.STREAMING)

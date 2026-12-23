@@ -273,6 +273,9 @@ class AssistantControllerTest {
         val logs = mutableListOf<Pair<String, Throwable?>>()
         var locked = false
 
+        /** [DeviceLock.lockPeriod]: incrementar = desbloqueio real ou tela apagada. */
+        var lockPeriod = 0L
+
         val controller = AssistantController(
             scope = scope.backgroundScope,
             engineLoader = object : VoiceEngineLoader {
@@ -317,7 +320,10 @@ class AssistantControllerTest {
             logLlmDiagnostics = logLlmDiagnostics,
             diagnostics = diagnostics,
             surface = { surfaceShows++ },
-            deviceLock = { locked },
+            deviceLock = object : DeviceLock {
+                override fun isLocked() = locked
+                override fun lockPeriod() = lockPeriod
+            },
         )
 
         fun start() = controller.start(onSessionEnd = { sessionEnds++ })
@@ -1473,6 +1479,7 @@ class AssistantControllerTest {
         val c = AssistantController(
             scope = backgroundScope, engineLoader = failing, microphone = h.mic, chatClient = h.chat,
             synthesizer = h.synth, settings = { h.settings }, cues = h.cues, wakeLock = h.wakeLock,
+            deviceLock = DeviceLock.Unlocked,
         )
         c.start()
         runCurrent()
@@ -1554,6 +1561,7 @@ class AssistantControllerTest {
             },
             microphone = h.mic, chatClient = h.chat, synthesizer = h.synth, settings = { h.settings },
             surface = { throw IllegalStateException("sem janela") },
+            deviceLock = DeviceLock.Unlocked,
         )
         c.start()
         runCurrent()
@@ -1725,6 +1733,82 @@ class AssistantControllerTest {
     }
 
     @Test
+    fun `bloquear, desbloquear sem interagir e bloquear de novo descarta o contexto bloqueado`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        h.locked = true
+        wakeTurn(h, "b1")
+        // Desbloqueio real sem interação nem painel fechado (ex.: heads-up, "Abrir app").
+        h.locked = false
+        h.lockPeriod++ // ACTION_USER_PRESENT
+        h.locked = true
+        h.lockPeriod++ // ACTION_SCREEN_OFF
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+    }
+
+    @Test
+    fun `tela apagada e acesa ainda bloqueada tambem comeca um novo contexto`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.start()
+        runCurrent()
+        h.locked = true
+        wakeTurn(h, "b1")
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b1", "r:b1", "b2"), h.lastRequest())
+        h.lockPeriod++ // ACTION_SCREEN_OFF
+        wakeTurn(h, "b3")
+        assertEquals(listOf("b3"), h.lastRequest())
+    }
+
+    @Test
+    fun `parar a sessao zera o contexto bloqueado`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.locked = true
+        h.start()
+        runCurrent()
+        wakeTurn(h, "b1")
+        h.controller.stop()
+        runCurrent()
+        h.start()
+        runCurrent()
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+    }
+
+    @Test
+    fun `limpar conversa zera o contexto bloqueado`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.locked = true
+        h.start()
+        runCurrent()
+        wakeTurn(h, "b1")
+        h.controller.clearConversation()
+        runCurrent()
+        wakeTurn(h, "b2")
+        assertEquals(listOf("b2"), h.lastRequest())
+    }
+
+    @Test
+    fun `contexto bloqueado fica limitado as ultimas 10 trocas`() = runTest {
+        val h = Harness(this)
+        h.lockedReplies()
+        h.locked = true
+        h.start()
+        runCurrent()
+        for (i in 1..12) wakeTurn(h, "b$i")
+        val request = h.lastRequest()
+        assertEquals(AssistantConfig().maxHistoryExchanges * 2 + 1, request.size)
+        assertEquals(listOf("b2", "r:b2"), request.take(2))
+        assertEquals("b12", request.last())
+    }
+
+    @Test
     fun `falha ao ler o bloqueio trata como bloqueado`() = runTest {
         val h = Harness(this)
         h.lockedReplies()
@@ -1738,7 +1822,10 @@ class AssistantControllerTest {
                 override suspend fun loadRecognizer(): SpeechRecognizer = h.recognizer
             },
             microphone = h.mic, chatClient = h.chat, synthesizer = h.synth, settings = { h.settings },
-            deviceLock = { if (h.locked) error("keyguard indisponível") else false },
+            deviceLock = object : DeviceLock {
+                override fun isLocked() = if (h.locked) error("keyguard indisponível") else false
+                override fun lockPeriod() = 0L
+            },
         )
         c.submitText("segredo")
         runCurrent()
