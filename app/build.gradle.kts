@@ -18,7 +18,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // No CI, o workflow passa -PandroidTestInstrumentationRunner=...DeviceModelsAndroidJUnitRunner
+        // para semear os modelos do cache; localmente continua o runner padrão.
+        testInstrumentationRunner = providers.gradleProperty("androidTestInstrumentationRunner")
+            .orElse("androidx.test.runner.AndroidJUnitRunner")
+            .get()
 
         ndk {
             // sherpa-onnx: device (arm64) e emulador (x86_64); evita empacotar armv7/x86.

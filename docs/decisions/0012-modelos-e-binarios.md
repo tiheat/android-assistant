@@ -45,6 +45,10 @@ pesado, com binários de licença restritiva e builds lentos.
   `app/build/oww-models` com SHA-256 conferido; é dependência de `mise run test`/`check`; sem eles
   o `OpenWakeWordOnnxTest` é pulado. `app/build` não é versionado; o CI cacheia
   `app/build/oww-models`.
+- **Testes instrumentados com modelos em cache:** `mise run device-models` baixa os mesmos
+  modelos de voz (~108 MB: Whisper tiny INT8, Silero VAD e openWakeWord) para
+  `app/build/device-models` com tamanho + SHA-256 conferidos; o CI cacheia esse diretório e o
+  runner `DeviceModelsAndroidJUnitRunner` copia o cache para `filesDir/models` no emulador.
 - **AAR do sherpa-onnx fora do git:** `mise run deps` baixa
   `sherpa-onnx-static-link-onnxruntime-2.0.4.aar` (variante com ONNX Runtime **1.28.2 linkado
   estático**; evidência `1.28.2`/`VERS_1.28.2` no AAR) para `app/libs/`, confere o SHA-256 e as

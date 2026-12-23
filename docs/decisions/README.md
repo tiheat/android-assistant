@@ -157,6 +157,11 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   `mise run check` e `compileDebugAndroidTestKotlin` passaram no PR.
   [ADR 0003](0003-llm-litellm.md), [ADR 0005](0005-stt.md),
   [ADR 0012](0012-modelos-e-binarios.md).
+- **CI instrumentado — PR #22 aberto** (`ci/instrumented-wake-surface`, fora da `main`):
+  `android-instrumented.yml` com gatilhos em PR/push da `main` (filtro de `paths`), semanal e sob
+  demanda, `wake_surface`, cache de AVD e dos modelos de voz (~114 MB, incluindo KWS), seed via
+  `run-as`/`filesDir` e verificação dos XMLs que falha se uma classe inteira for pulada (ver
+  [ADR 0011](0011-ci-e-fluxo-pr.md)); primeiro run do workflow em validação — `verificar`.
 
 ### Aguardando decisão do usuário
 

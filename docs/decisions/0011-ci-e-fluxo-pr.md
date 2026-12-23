@@ -32,11 +32,19 @@ pull_request).
   README: ~3–6 min com cache frio, ~2–4 min com cache.
 - **`design-guardrails.yml`:** mesmos gatilhos; roda `mise run design-check` (guardrail do Design
   System, ver [ADR 0010](0010-design-system-guardrails.md)).
-- **`android-instrumented.yml`:** apenas manual (`workflow_dispatch`), separado do CI principal
-  para não deixá-lo lento/instável. Sobe emulador API 35 (`google_apis`, `x86_64`, perfil
-  `pixel_6`) com KVM e roda `./gradlew connectedDebugAndroidTest`, ou só uma classe com o input
-  `test_class`. Os testes de device baixam os modelos de voz (~110 MB) em runtime; o run depende
-  de rede e é mais demorado.
+- **`android-instrumented.yml`:** roda em **`pull_request` para `main`**, em **`push` na
+  `main`**, **semanalmente** (segunda, 06:23 UTC) e manualmente (**`workflow_dispatch`**), com
+  input `test_class` e input `wake_surface` (padrão `true`). Sobe emulador API 35
+  (`google_apis`, `x86_64`, perfil `pixel_6`) com KVM, cache do AVD (`~/.android/avd`) e cache
+  dos modelos de voz (~108 MB em `app/build/device-models`, baixados por `mise run device-models`
+  com tamanho + SHA-256; o CI passa `-PandroidTestInstrumentationRunner=...DeviceModelsAndroidJUnitRunner`,
+  que copia para `filesDir/models`). Passa
+  `-Pandroid.testInstrumentationRunnerArguments.wakeSurface=true` quando `wake_surface` está
+  ligado e, ao final, `.github/scripts/check-instrumented-results.py` lê os XMLs e falha se uma
+  classe inteira foi pulada (além de exigir as quatro classes críticas de wake surface); só
+  `AlwaysListeningControlDeviceTest` (manual, com argumentos próprios) é liberada como pulada.
+  Os testes de device ainda dependem de rede para o que não estiver em cache e o run é mais
+  demorado; o A32 segue como alvo de validação real.
 - **Fluxo de PR adotado:** trabalho em branch temática a partir da `main` atual → commits focados
   com o e-mail pessoal → PR para `main` (histórico PRs #1–#17) com descrição de resumo, validação
   e observações. PR de tela inclui prints das previews do Compose e checklist do Design System
@@ -85,8 +93,9 @@ pull_request).
 
 - **Sem secrets:** simplifica o CI e evita exposição; os modelos/openWakeWord são baixados de URLs
   públicas com SHA-256 e cacheados.
-- **Instrumentados fora do CI principal:** mantém o check rápido/estável; a validação em
-  emulador/device é manual sob demanda (e o A32 segue sendo o alvo de validação real).
+- **Instrumentados no CI:** rodam em PR/push da `main`, semanalmente e sob demanda, com cache de
+  AVD e dos modelos (~108 MB) para reduzir o custo; a suíte completa continua mais demorada e
+  dependente de rede para o que não estiver em cache, e a validação no A32 segue sendo a real.
 - **`push` na `main`:** garante validação pós-merge, com o custo de um run adicional na `main`.
 
 ## Links
