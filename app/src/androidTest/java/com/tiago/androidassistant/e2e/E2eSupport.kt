@@ -352,8 +352,19 @@ class E2eHarness(
         withTimeout(timeoutMs) { controller.state.first(predicate) }
     }
 
-    /** Liga a escuta contínua e espera [AssistantState.Listening] (KWS carregado). */
-    fun startListening(timeoutMs: Long = 180_000) {
+    private var screen: androidx.test.core.app.ActivityScenario<com.tiago.androidassistant.MainActivity>? = null
+
+    /**
+     * Liga a escuta contínua e espera [AssistantState.Listening] (KWS carregado). Com
+     * [foreground] abre antes a tela principal: no Android 15+ o foco de áudio só é concedido a
+     * app em primeiro plano ou com serviço em foreground (em produção a escuta roda sempre no
+     * FGS ou com o painel/tela visível); sem isso a resposta ficaria "só na tela" e sem tons.
+     */
+    fun startListening(timeoutMs: Long = 180_000, foreground: Boolean = true) {
+        if (foreground && screen == null) {
+            wakeAndUnlock()
+            screen = androidx.test.core.app.ActivityScenario.launch(com.tiago.androidassistant.MainActivity::class.java)
+        }
         controller.start()
         awaitState(timeoutMs) { it == AssistantState.Listening }
     }
@@ -368,6 +379,7 @@ class E2eHarness(
             runCatching { awaitState(15_000) { it == AssistantState.Stopped || it is AssistantState.Error } }
         } finally {
             watcherScope.cancel()
+            runCatching { screen?.close() }
             controller.clearConversation()
             TestHooks.reset()
             llm.close()

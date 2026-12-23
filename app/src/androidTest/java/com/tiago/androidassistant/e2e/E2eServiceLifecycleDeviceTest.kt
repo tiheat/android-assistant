@@ -54,11 +54,24 @@ class E2eServiceLifecycleDeviceTest {
     private val settings get() = AppContainer.get(targetContext).settingsRepository
     private var alwaysBefore: Boolean? = null
 
+    /**
+     * Valor do "sempre ouvindo" do usuário antes do teste, também em arquivo: se a instrumentação
+     * morrer antes do @After (crash, timeout, cabo), o próximo teste/run restaura a partir dele.
+     * O `run-instrumented.sh` ainda restaura o valor de antes do run num `trap` de saída.
+     */
+    private val alwaysBackup get() = java.io.File(targetContext.filesDir, "e2e-always-listening.backup")
+
     @Before
     fun setUp() {
         grantRuntimePermissions()
         wakeAndUnlock()
-        alwaysBefore = runBlocking { settings.isAlwaysListening() }
+        val stale = alwaysBackup.takeIf { it.isFile }?.readText()?.trim()?.toBooleanStrictOrNull()
+        alwaysBefore = stale ?: runBlocking { settings.isAlwaysListening() }
+        if (stale != null) {
+            e2eLog("restaurando sempre ouvindo=$stale de um run anterior interrompido")
+            runBlocking { settings.setAlwaysListening(stale) }
+        }
+        alwaysBackup.writeText(alwaysBefore.toString())
     }
 
     @After
@@ -71,6 +84,7 @@ class E2eServiceLifecycleDeviceTest {
         activity?.close()
         harness?.close()
         alwaysBefore?.let { runBlocking { settings.setAlwaysListening(it) } }
+        alwaysBackup.delete()
         wakeAndUnlock()
     }
 
@@ -300,7 +314,8 @@ class E2eServiceLifecycleDeviceTest {
         h.mic.fail("captura interrompida pelo sistema")
         val error = h.awaitState(15_000) { it is AssistantState.Error } as AssistantState.Error
         assertTrue(error.message.contains("Microfone"))
-        assertFalse("microfone solto depois do erro", h.mic.isOpen)
+        // O estado vira Error antes do finally da sessão fechar o microfone: espera curta.
+        waitFor(5_000, "microfone solto depois do erro") { !h.mic.isOpen }
         // Tentar de novo (UI/serviço) volta a escutar.
         h.controller.start()
         h.awaitState(60_000) { it == AssistantState.Listening }

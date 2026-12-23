@@ -40,7 +40,8 @@ import java.util.concurrent.TimeUnit
  *
  * Decisão registrada (ADR 0017): o app **não** faz retry automático — a falha vira aviso e a
  * "reconexão" é o próximo turno. Única exceção, do transporte: o OkHttp reenvia o POST uma vez
- * quando a conexão cai antes de qualquer resposta (`retryOnConnectionFailure`, padrão). Os testes
+ * quando a conexão cai antes de qualquer resposta (`retryOnConnectionFailure=true`, mantido por
+ * decisão do usuário; política de retry mais ampla fica para uma sessão separada). Os testes
  * travam isso contando os pedidos que chegam ao servidor.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -270,14 +271,32 @@ class LlmFailureMatrixTest {
         assertTrue("aviso: ${out.notice}", out.notice!!.startsWith("Erro do LLM: Falha de rede"))
     }
 
+    /**
+     * Reenvios do transporte quando a conexão cai sem resposta. Decisão aprovada (ADR 0017):
+     * manter `retryOnConnectionFailure=true` no `defaultHttpClient()` — o OkHttp reenvia o POST
+     * uma vez. Lido da configuração real para a contagem abaixo; a decisão em si é travada em
+     * `cliente padrao mantem o reenvio do OkHttp em queda de conexao`.
+     */
+    private val transportRetries: Int =
+        if (OpenAiChatClient.defaultHttpClient().retryOnConnectionFailure) 1 else 0
+
+    @Test
+    fun `cliente padrao mantem o reenvio do OkHttp em queda de conexao`() {
+        // ADR 0017, decisão 6: mudar isto é decisão de produto (pode duplicar pedidos ao LiteLLM
+        // vs. recuperar conexões velhas do pool); atualize o ADR junto.
+        assertTrue(OpenAiChatClient.defaultHttpClient().retryOnConnectionFailure)
+        assertEquals(1, transportRetries)
+    }
+
     @Test
     fun `depois de uma falha o proximo turno reconecta e responde`() {
         val c = controller()
         server.enqueue(http(503))
-        // Conexão cai depois de o servidor ler o pedido (sem resposta). Duas vezes: se o OkHttp
-        // refizer o POST sozinho (retryOnConnectionFailure), a 2ª tentativa também cai.
-        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
-        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        // Conexão cai depois de o servidor ler o pedido (sem resposta), uma vez por tentativa:
+        // com o reenvio do OkHttp ligado, a 2ª tentativa também cai e o turno falha do mesmo jeito.
+        repeat(1 + transportRetries) {
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        }
         server.enqueue(sse("Voltei."))
         val first = c.turn("um")
         assertTrue("1º: $first", first.notice.orEmpty().contains("Erro no servidor"))
@@ -286,12 +305,12 @@ class LlmFailureMatrixTest {
         val ok = c.turn("três")
         assertEquals("Voltei.", ok.reply?.text)
         assertEquals(null, ok.notice)
-        // O app não refaz nada; o OkHttp (retryOnConnectionFailure padrão) reenvia o POST UMA vez
-        // quando a conexão cai sem resposta: 503 (1) + queda (2) + reenvio do OkHttp (3) + ok (4).
-        // Comportamento atual registrado no ADR 0017 (pedido pode chegar 2x ao LiteLLM).
-        assertEquals(4, server.requestCount)
+        // O app não refaz nada sozinho: 1 pedido por turno + os reenvios do transporte na queda.
+        val expected = 3 + transportRetries
+        assertEquals("pedidos (reenvios do OkHttp: $transportRetries)", expected, server.requestCount)
         // O turno bem-sucedido não leva as falhas como contexto: só user/assistant válidos.
-        val body = server.run { repeat(3) { takeRequest() }; takeRequest() }.body.readUtf8()
+        repeat(expected - 1) { server.takeRequest() }
+        val body = server.takeRequest().body.readUtf8()
         assertFalse(body.contains("Erro no servidor"))
     }
 
