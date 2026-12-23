@@ -122,7 +122,7 @@ A32 não registrada nas notas — `verificar` ([ADR 0005](0005-stt.md)).
   para `validateBaseUrl` em `Settings` ([ADR 0014](0014-https-rede.md)). Detalhes no PR e no ADR
   (sem duplicar aqui).
 - **Correções P2-6/P2-8 da revisão geral — PR #19 aberto** (`fix/p2-tts-models`, fora da `main`,
-  rebaseado sobre o #18): watchdog por trecho no TTS com recriação do `TextToSpeech` (15–30 s por
+  rebaseado sobre o #18): watchdog por trecho no TTS com recriação do `TextToSpeech` (15–60 s por
   frase além dos 120 s totais) e download automático de modelos adiado em rede medida (aviso +
   retry), sem bloquear o uso manual na UI. Atualiza [ADR 0006](0006-tts.md),
   [ADR 0007](0007-sempre-ouvindo.md), [ADR 0012](0012-modelos-e-binarios.md) e este índice;
