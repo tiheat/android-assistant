@@ -61,6 +61,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val container = remember { AppContainer.get(context) }
+    val cleartextPolicy = remember(container) { container.cleartextPolicy }
     val scope = rememberCoroutineScope()
 
     var baseUrl by remember { mutableStateOf("") }
@@ -81,10 +82,13 @@ fun SettingsScreen(
         model = saved.model
         systemPrompt = saved.systemPrompt
         hasStoredKey = saved.hasApiKey
+        // URL http:// salva por build debug/versão anterior: sinaliza já ao abrir em release.
+        baseUrlError = SettingsValidator.validateBaseUrl(saved.baseUrl, cleartextPolicy)
+            .takeUnless { it == SettingsFieldError.REQUIRED }
     }
 
     fun validateFields(): Boolean {
-        baseUrlError = SettingsValidator.validateBaseUrl(baseUrl)
+        baseUrlError = SettingsValidator.validateBaseUrl(baseUrl, cleartextPolicy)
         modelError = SettingsValidator.validateModel(model)
         return baseUrlError == null && modelError == null
     }
@@ -219,8 +223,14 @@ fun SettingsScreen(
                 isError = baseUrlError != null,
                 supportingText = {
                     val errorText = fieldErrorText(baseUrlError)
-                    if (errorText != null) {
-                        Text(errorText, color = MaterialTheme.colorScheme.error)
+                    when {
+                        errorText != null -> Text(
+                            errorText,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        cleartextPolicy.allowCleartext && SettingsValidator.isCleartext(baseUrl) -> Text(
+                            stringResource(R.string.settings_warning_cleartext_debug),
+                        )
                     }
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -328,4 +338,5 @@ private fun fieldErrorText(error: SettingsFieldError?): String? = when (error) {
     null -> null
     SettingsFieldError.REQUIRED -> stringResource(R.string.settings_error_required)
     SettingsFieldError.INVALID_URL -> stringResource(R.string.settings_error_invalid_url)
+    SettingsFieldError.CLEARTEXT_NOT_ALLOWED -> stringResource(R.string.settings_error_https_required)
 }

@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.llm
 
+import com.tiago.androidassistant.net.CleartextPolicy
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -41,7 +42,7 @@ class OpenAiChatClientEdgeTest {
     fun setUp() {
         server = MockWebServer()
         server.start()
-        client = OpenAiChatClient()
+        client = OpenAiChatClient(cleartextPolicy = CleartextPolicy.AllowCleartext)
     }
 
     @After
@@ -68,7 +69,7 @@ class OpenAiChatClientEdgeTest {
                     .build()
             }
             .build()
-        return OpenAiChatClient(http)
+        return OpenAiChatClient(http, CleartextPolicy.AllowCleartext)
     }
 
     private fun responseBody(

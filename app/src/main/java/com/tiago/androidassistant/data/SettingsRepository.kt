@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.tiago.androidassistant.net.CleartextPolicy
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -35,17 +36,26 @@ data class AppSettings(
 enum class SettingsFieldError {
     REQUIRED,
     INVALID_URL,
+    CLEARTEXT_NOT_ALLOWED,
 }
 
 object SettingsValidator {
-    fun validateBaseUrl(raw: String): SettingsFieldError? {
+    fun validateBaseUrl(
+        raw: String,
+        policy: CleartextPolicy = CleartextPolicy.HttpsOnly,
+    ): SettingsFieldError? {
         val value = raw.trim()
         if (value.isEmpty()) return SettingsFieldError.REQUIRED
         val url = value.toHttpUrlOrNull() ?: return SettingsFieldError.INVALID_URL
         if (url.scheme != "http" && url.scheme != "https") return SettingsFieldError.INVALID_URL
         if (url.host.isBlank()) return SettingsFieldError.INVALID_URL
+        if (url.encodedQuery != null || url.encodedFragment != null) return SettingsFieldError.INVALID_URL
+        if (!policy.allows(url)) return SettingsFieldError.CLEARTEXT_NOT_ALLOWED
         return null
     }
+
+    fun isCleartext(raw: String): Boolean =
+        raw.trim().toHttpUrlOrNull()?.scheme == "http"
 
     fun validateModel(raw: String): SettingsFieldError? =
         if (raw.isBlank()) SettingsFieldError.REQUIRED else null
@@ -59,6 +69,7 @@ class SettingsRepository(
     private val dataStore: DataStore<Preferences>,
     private val secretStore: SecretStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val cleartextPolicy: CleartextPolicy = CleartextPolicy.HttpsOnly,
 ) : ListeningPreference {
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         withContext(ioDispatcher) { prefs.toSettings() }
@@ -89,6 +100,11 @@ class SettingsRepository(
         systemPrompt: String,
         apiKey: String? = null,
     ) {
+        if (SettingsValidator.validateBaseUrl(baseUrl, cleartextPolicy) ==
+            SettingsFieldError.CLEARTEXT_NOT_ALLOWED
+        ) {
+            throw IllegalArgumentException(CleartextPolicy.CLEARTEXT_NOT_ALLOWED_MESSAGE)
+        }
         val encryptedKey: String? = withContext(ioDispatcher) {
             apiKey?.trim()?.let { key ->
                 if (key.isEmpty()) "" else secretStore.encrypt(key)

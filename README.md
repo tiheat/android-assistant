@@ -43,6 +43,7 @@ Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturin
 | Reabertura | 300 ms depois do fim do TTS (cauda do alto-falante). |
 | Ciclo de vida | `start()`/`stop()` serializados por um `Mutex`: um stop no meio de um start não deixa sessão órfã com o microfone aberto. Motores criados durante um stop no "Carregando" são fechados na hora. |
 | Erros | Da interação (sem configuração, rede/HTTP, resposta vazia, TTS indisponível, transcrição vazia): aviso na tela e volta a escutar. Da sessão (download/carga dos modelos, microfone): estado **Erro** com **Tentar de novo**. |
+| Rede/privacidade | **Release só HTTPS:** manifest com `usesCleartextTraffic="false"`; validação, `SettingsRepository` e `OpenAiChatClient` rejeitam `http://` com aviso em pt-BR, e os endpoints LLM/TTS/STT passam pela mesma política (`OpenAiEndpoints`). **Debug** sobrescreve para `true` em `src/debug/AndroidManifest.xml` e aceita `http://` com aviso, só para LiteLLM local. Modelos baixam sempre por `https://`. Ver [ADR 0014](docs/decisions/0014-https-rede.md). |
 
 Parâmetros em `AssistantConfig` (`core/AssistantState.kt`).
 
@@ -303,6 +304,9 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
   `SpeechTextSanitizerTest` e `VoiceSystemPromptTest`: markdown, emojis, símbolos, URLs,
   texto normal pt-BR, chunks vazios e prompt base/composição.
   Além dos testes de cada peça (captura, VAD, KWS, chunker, streaming TTS, cliente LLM, settings).
+  Rede/HTTPS: `SettingsRepositoryTest` (http vs https em release/debug e bloqueio de save),
+  `OpenAiEndpointsTest` (LLM/TTS/STT), `OpenAiChatClientTest` (release recusa antes da rede) e
+  `ManifestCleartextTest` (manifest principal `false`, overlay debug `true`).
 - **Device** (`app/src/androidTest`, assets em `androidTest/assets`):
   - `OpenWakeWordDeviceTest`: openWakeWord real (modelos baixados dos URLs públicos) com
     "Hey Jarvis" sintetizado, frases pt-BR sem disparo, refratário e custo de CPU/memória em
@@ -319,8 +323,9 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
 ## Teste manual (Galaxy A32, Android 13)
 
 1. `ANDROID_SERIAL=RX8T802MFAH mise run install` e abra o app.
-2. **Configurações** (engrenagem): URL base do LiteLLM (`http://host:4000`, com ou sem `/v1`),
-   modelo, API key (opcional, fica cifrada) e system prompt. **Testar conexão** deve responder.
+2. **Configurações** (engrenagem): URL base do LiteLLM (`https://host`, com ou sem `/v1`, em
+   release; `http://host:4000` só em build debug, com aviso de cleartext), modelo, API key
+   (opcional, fica cifrada) e system prompt. **Testar conexão** deve responder.
 3. **Iniciar escuta** → permita microfone e notificações. Na 1ª vez aparece
    "Baixando modelos de voz N%" (Wi-Fi), depois "Carregando" e "Ouvindo “Hey Jarvis”".
    A notificação mostra o estado e tem **Parar**.
@@ -334,7 +339,9 @@ TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run devi
    serviço e solta o microfone.
 
 Sem LiteLLM à mão, um servidor OpenAI-compatible local com SSE e `adb reverse tcp:8765 tcp:8765`
-(URL base `http://127.0.0.1:8765`) serve para testar o caminho inteiro.
+(URL base `http://127.0.0.1:8765` em **build debug**) serve para testar o caminho inteiro. Em
+release a URL base precisa ser `https://` (ex.: LiteLLM atrás de proxy reverso TLS ou Tailscale
+Serve); `http://` é recusado com “HTTP sem criptografia não é permitido. Use uma URL https://.”.
 
 ## Versões
 

@@ -37,6 +37,8 @@ de infraestrutura (ex.: chaves de API) fora do repositório.
 - **Privacidade no aparelho:** `android:allowBackup="false"`; no assistente padrão o contexto da
   tela fica desligado (`setDisabledShowContext`), sem `AssistStructure`/screenshot
   ([ADR 0008](0008-assistente-painel-continuidade.md)).
+- **Privacidade em rede:** release só aceita HTTPS (`usesCleartextTraffic="false"`); cleartext
+  fica restrito ao build debug, com aviso na tela ([ADR 0014](0014-https-rede.md)).
 
 ## Alternativas e consequências
 

@@ -54,7 +54,7 @@
     <string name="settings_assistant_role_off">Este app não é o assistente digital. Escolha “Assistente” em Assistente digital (na Samsung: Aplic. auxílio aparelho) para abri-lo pelo botão ou gesto de assistente.</string>
     <string name="settings_assistant_role_button">Escolher assistente digital</string>
     <string name="settings_base_url_label">URL base</string>
-    <string name="settings_base_url_hint">http://host:port ou https://host (com ou sem /v1)</string>
+    <string name="settings_base_url_hint">https://host (com ou sem /v1); http://host:port só em debug</string>
     <string name="settings_model_label">Modelo</string>
     <string name="settings_model_hint">nome do modelo configurado no LiteLLM</string>
     <string name="settings_api_key_label">API key</string>
@@ -71,7 +71,9 @@
     <string name="settings_remove_key">Remover chave salva</string>
     <string name="settings_key_removed">Chave removida.</string>
     <string name="settings_error_required">Campo obrigatório.</string>
-    <string name="settings_error_invalid_url">URL inválida. Use http:// ou https://.</string>
+    <string name="settings_error_invalid_url">URL inválida. Use https:// (ou http:// em debug).</string>
+    <string name="settings_error_https_required">HTTP sem criptografia não é permitido. Use uma URL https://.</string>
+    <string name="settings_warning_cleartext_debug">Build de debug: http:// é aceito sem criptografia só para desenvolvimento local.</string>
     <string name="action_open_settings">Abrir configurações</string>
     <string name="action_back">Voltar</string>
 </resources>
