@@ -74,7 +74,7 @@ wake_unlock() {
 # funções guardam o valor de antes e restauram no fim (chamadas por um `trap ... EXIT`), para o
 # aparelho real (A32) voltar como estava mesmo se o script ou a instrumentação morrer no meio.
 
-E2E_PKG="${E2E_PKG:-com.tiago.androidassistant}"
+E2E_PKG="${E2E_PKG:-com.tiago.lume}"
 E2E_RUNNER_CLASS="${RUNNER_CLASS:-com.tiago.androidassistant.DeviceModelsAndroidJUnitRunner}"
 E2E_PREVIOUS_ASSISTANT="__unset__"
 E2E_PREVIOUS_ALWAYS=""

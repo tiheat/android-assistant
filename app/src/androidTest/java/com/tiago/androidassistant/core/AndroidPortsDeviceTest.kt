@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 /**
  * Portas Android do controlador no device: tons (bipe e erro), wake lock e foco de áudio.
  * Conferir o som: `adb shell dumpsys audio | grep -i "new player"` mostra o AudioTrack do
- * ToneGenerator; o wake lock aparece em `adb shell dumpsys power` como AndroidAssistant:listening.
+ * ToneGenerator; o wake lock aparece em `adb shell dumpsys power` como Lume:listening.
  */
 @Full
 @RunWith(AndroidJUnit4::class)

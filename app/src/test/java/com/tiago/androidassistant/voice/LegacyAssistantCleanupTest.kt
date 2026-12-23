@@ -62,9 +62,12 @@ class LegacyAssistantCleanupTest {
 
     @Test
     fun `detecta o stub como reconhecedor padrao nas formas curta e longa`() {
-        val stub = "com.tiago.androidassistant/com.tiago.androidassistant.voice.AssistantRecognitionService"
+        // applicationId (com.tiago.lume) ≠ package das classes (com.tiago.androidassistant): o sistema grava a forma longa.
+        val stub = "com.tiago.lume/com.tiago.androidassistant.voice.AssistantRecognitionService"
         assertTrue(LegacyAssistantCleanup.recognizerIsStub(stub, stub))
-        assertTrue(LegacyAssistantCleanup.recognizerIsStub("com.tiago.androidassistant/.voice.AssistantRecognitionService", stub))
+        // A forma curta só vale quando a classe começa pelo applicationId.
+        val sameRoot = "com.tiago.lume/com.tiago.lume.voice.AssistantRecognitionService"
+        assertTrue(LegacyAssistantCleanup.recognizerIsStub("com.tiago.lume/.voice.AssistantRecognitionService", sameRoot))
         assertFalse(LegacyAssistantCleanup.recognizerIsStub("com.google.android.tts/com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService", stub))
         assertFalse(LegacyAssistantCleanup.recognizerIsStub(null, stub))
         assertFalse(LegacyAssistantCleanup.recognizerIsStub("", stub))

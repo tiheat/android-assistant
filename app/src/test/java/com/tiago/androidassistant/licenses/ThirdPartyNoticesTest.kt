@@ -232,7 +232,7 @@ class ThirdPartyNoticesTest {
             repoRoot.resolve("docs/decisions/0014-licencas-e-atribuicoes.md").exists(),
         )
         assertTrue("ADR 0015 deve registrar a numeração dos PRs #17/#18/#20", adrText.contains("PR #17") && adrText.contains("PR #20") && adrText.contains("0016"))
-        val canonical = "https://github.com/tiheat/android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md"
+        val canonical = "https://github.com/tiheat/lume-android-assistant/blob/main/docs/decisions/0015-licencas-e-atribuicoes.md"
         val links = Regex("""\[ADR 0015\]\(([^)]+)\)""").findAll(noticesText).map { it.groupValues[1] }.toList()
         assertTrue("THIRD_PARTY_NOTICES.md sem link para o ADR 0015", links.isNotEmpty())
         links.forEach { target ->
@@ -240,7 +240,7 @@ class ThirdPartyNoticesTest {
         }
         assertFalse(
             "link de ADR 0015 não pode apontar para o PR #18",
-            noticesText.contains("[ADR 0015](https://github.com/tiheat/android-assistant/pull/18)"),
+            noticesText.contains("[ADR 0015](https://github.com/tiheat/lume-android-assistant/pull/18)"),
         )
         val decisionsIndex = repoRoot.resolve("docs/decisions/README.md").readText()
         assertTrue(

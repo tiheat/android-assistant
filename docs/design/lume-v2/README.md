@@ -1,7 +1,7 @@
 # Lume v2 — especificação aprovada e implementação
 
 Direção visual **Lume v2** e o **Design System** do app, aprovados pelo usuário em 22/12/2026 e
-implementados na camada `com.tiago.androidassistant.ui.designsystem`.
+implementados na camada `com.tiago.androidassistant.ui.designsystem` (o `applicationId` do app é `com.tiago.lume`; o package Kotlin não mudou, [ADR 0021](../../decisions/0021-rebrand-lume.md)).
 
 | Arquivo | Conteúdo |
 | --- | --- |
@@ -93,7 +93,7 @@ Gerados com o catálogo [`LumePreviewCatalog`](../../../app/src/main/java/com/ti
 num emulador (instância isolada, 360×800 dp, animações no fallback estático):
 
 ```bash
-adb shell am start -n com.tiago.androidassistant/.debug.DesignPreviewActivity \
+adb shell am start -n com.tiago.lume/com.tiago.androidassistant.debug.DesignPreviewActivity \
   --es screen listen --es theme mare --ez dark true
 adb exec-out screencap -p > listen-mare-dark.png
 ```

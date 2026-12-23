@@ -42,7 +42,7 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
-        android:theme="@style/Theme.AndroidAssistant">
+        android:theme="@style/Theme.Lume">
         <!--
           Sentry (ADR 0018): inicialização manual em AssistantApplication (DSN do build, scrubbing
           de privacidade). O ContentProvider do SDK não inicializa sozinho.
@@ -53,7 +53,8 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:theme="@style/Theme.Lume.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -70,7 +71,7 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:taskAffinity="com.tiago.androidassistant.assist"
-            android:theme="@style/Theme.AndroidAssistant.Assist" />
+            android:theme="@style/Theme.Lume.Assist" />
 
         <!--
           Assistente digital (RoleManager.ROLE_ASSISTANT): schema em

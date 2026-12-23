@@ -30,7 +30,7 @@ import org.junit.runner.RunWith
  * ```
  * adb -s emulator-5554 shell am instrument -w -e wakeSurface true \
  *   -e class com.tiago.androidassistant.voice.WakeSurfaceDeviceTest \
- *   com.tiago.androidassistant.test/androidx.test.runner.AndroidJUnitRunner
+ *   com.tiago.lume.test/androidx.test.runner.AndroidJUnitRunner
  * ```
  */
 @Full

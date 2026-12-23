@@ -31,10 +31,10 @@ import java.util.regex.Pattern
  * este teste só roda num passe próprio com a permissão já revogada antes de o processo subir:
  *
  * ```
- * adb shell pm revoke com.tiago.androidassistant android.permission.RECORD_AUDIO
+ * adb shell pm revoke com.tiago.lume android.permission.RECORD_AUDIO
  * adb shell am instrument -w -e permissionDenied true \
  *   -e class com.tiago.androidassistant.e2e.E2ePermissionDeniedDeviceTest \
- *   com.tiago.androidassistant.test/androidx.test.runner.AndroidJUnitRunner
+ *   com.tiago.lume.test/androidx.test.runner.AndroidJUnitRunner
  * ```
  * (`.github/scripts/run-instrumented.sh` faz isso no smoke). No passe normal é pulado.
  */

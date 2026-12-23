@@ -1,5 +1,4 @@
 <resources>
-    <color name="ic_launcher_background">#1B5E5A</color>
     <!-- Fundo da janela = token `background` do Lume Creme (claro); ver values-night. -->
     <color name="lume_window_background">#FBF3EA</color>
 </resources>

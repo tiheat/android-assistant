@@ -81,11 +81,11 @@ run = """
 set -euo pipefail
 out=app/build/wake-diag
 rm -rf "$out" && mkdir -p "$out"
-if ! adb exec-out run-as com.tiago.androidassistant sh -c 'test -d files/diag' >/dev/null 2>&1; then
+if ! adb exec-out run-as com.tiago.lume sh -c 'test -d files/diag' >/dev/null 2>&1; then
   echo "Nada a puxar: files/diag não existe no app (ou app/device indisponível). Ative dump=1/collect=1 no wake.conf e aguarde uma janela." >&2
   exit 0
 fi
-adb exec-out run-as com.tiago.androidassistant tar cf - files/diag | tar xf - -C "$out"
+adb exec-out run-as com.tiago.lume tar cf - files/diag | tar xf - -C "$out"
 find "$out" -name '*.wav' | sort
 """
 
@@ -191,6 +191,6 @@ run = """
 #!/usr/bin/env bash
 set -euo pipefail
 ./gradlew installDebug installDebugAndroidTest
-out=$(adb shell am instrument -w ${TEST_CLASS:+-e class "$TEST_CLASS"} com.tiago.androidassistant.test/androidx.test.runner.AndroidJUnitRunner | tee /dev/stderr)
+out=$(adb shell am instrument -w ${TEST_CLASS:+-e class "$TEST_CLASS"} com.tiago.lume.test/androidx.test.runner.AndroidJUnitRunner | tee /dev/stderr)
 grep -q '^OK (' <<<"$out"
 """

@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.tiago.androidassistant.ui.AppNavHost
 import com.tiago.androidassistant.ui.AppThemeHost
 import com.tiago.androidassistant.ui.designsystem.LumeAppEnter
@@ -12,6 +13,8 @@ import com.tiago.androidassistant.voice.LegacyAssistantCleanup
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Splash do Lume (ADR 0021): troca Theme.Lume.Splash por Theme.Lume antes do super.onCreate.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         LegacyAssistantCleanup.run(this)
         enableEdgeToEdge()

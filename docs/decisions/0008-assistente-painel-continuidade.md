@@ -10,7 +10,7 @@
   [AssistantRole.kt](../../app/src/main/java/com/tiago/androidassistant/voice/AssistantRole.kt),
   [AssistantController.kt](../../app/src/main/java/com/tiago/androidassistant/core/AssistantController.kt)
   (`DeviceLock`/`KeyguardDeviceLock` em [AssistantPorts.kt](../../app/src/main/java/com/tiago/androidassistant/core/AssistantPorts.kt)
-  e [AndroidAssistantPorts.kt](../../app/src/main/java/com/tiago/androidassistant/core/AndroidAssistantPorts.kt)),
+  e [LumePorts.kt](../../app/src/main/java/com/tiago/androidassistant/core/LumePorts.kt)),
   [README — Assistente padrão do Android](../../README.md#assistente-padrão-do-android),
   [PR #3](https://github.com/tiheat/android-assistant/pull/3),
   [PR #15](https://github.com/tiheat/android-assistant/pull/15)

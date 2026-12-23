@@ -11,7 +11,7 @@ import com.tiago.androidassistant.ui.preview.LumePreviewCatalog
  * Só no debug: renderiza uma tela/estado do [LumePreviewCatalog] em tela cheia para capturar o
  * print (substitui o renderizador de preview do Android Studio quando ele não está disponível).
  *
- * `adb shell am start -n com.tiago.androidassistant/.debug.DesignPreviewActivity \
+ * `adb shell am start -n com.tiago.lume/com.tiago.androidassistant.debug.DesignPreviewActivity \
  *    --es screen listen --es theme mare --ez dark true`
  */
 class DesignPreviewActivity : ComponentActivity() {

@@ -60,6 +60,7 @@ versionado junto do código.
 | [0018](0018-sentry.md) | Sentry: erros, crashes, ANR, tracing e logs sem dados sensíveis (sem Session Replay) | aprovada — verificada em emulador (issue ANDROID-ASSISTANT-1); A32 e primeiro release com DSN pendentes |
 | [0019](0019-build-de-release.md) | Build de release manual no GitHub Actions (assinatura opcional, Sentry por secret) | em andamento ([PR #34](https://github.com/tiheat/android-assistant/pull/34); environment `release` protegido criado; primeiro run, keystore de produção e Sentry pendentes) |
 | [0020](0020-politica-de-retry.md) | Política de retry de rede/LLM (1 retry pré-resposta; nunca em read timeout/stream cortado/4xx/422) | em andamento ([PR #36](https://github.com/tiheat/android-assistant/pull/36); e2e no emulador/aparelho `verificar`; 0018 reservado ao Sentry) |
+| [0021](0021-rebrand-lume.md) | Rebrand para Lume: nome, `applicationId` `com.tiago.lume` (package Kotlin intacto), ícone A (Creme fixo) e splash | em andamento (implementado no PR do rebrand; ações pós-merge e A32 `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -146,6 +147,8 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   11 arquivos, 34 testes executados, 3 pulados permitidos e 0 falhas.
 
 ### Em andamento
+
+- **Rebrand para Lume** (`chore/rebrand-lume`): app "Lume", projeto "Lume - Android Assistant" (repo e Sentry `lume-android-assistant`), `applicationId` `com.tiago.lume`, ícone adaptativo/monocromático/notificação com a carinha (Creme fixo) e splash com `core-splashscreen`. Reinstalação no A32 (sem migração de dados) e renomear repo/Sentry são ações manuais pós-merge (`verificar`). [ADR 0021](0021-rebrand-lume.md), [docs/design/README.md](../design/README.md#ícone-e-splash-do-lume).
 
 - **Testes e2e e CI em emulador (issue #30)** — [ADR 0017](0017-testes-e2e-ci.md): categorias
   `@Smoke`/`@Full`/`@DeviceOnly`, `TestHooks` só no debug, servidor LLM fake (SSE) no aparelho,

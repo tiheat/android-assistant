@@ -12,6 +12,6 @@
         <activity
             android:name=".debug.DesignPreviewActivity"
             android:exported="true"
-            android:theme="@style/Theme.AndroidAssistant" />
+            android:theme="@style/Theme.Lume" />
     </application>
 </manifest>

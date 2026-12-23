@@ -5,7 +5,7 @@
 #   SENTRY_DSN          embutido no app (vazio = build sem Sentry)
 #   SENTRY_AUTH_TOKEN   upload do mapping R8, só quando o minify estiver ligado
 # Actions fixadas por SHA (o workflow manipula secrets); o comentário traz a versão.
-# Exemplo: gh workflow run release.yml --repo tiheat/android-assistant -f artifact=both -f version_code=2
+# Exemplo: gh workflow run release.yml --repo tiheat/lume-android-assistant -f artifact=both -f version_code=2
 name: Release build
 
 on:
@@ -54,7 +54,7 @@ jobs:
   # quem aprova o environment `release` confere antes de liberar os secrets.
   plan:
     name: Valida inputs e fixa o commit
-    if: github.repository == 'tiheat/android-assistant'
+    if: github.repository == 'tiheat/lume-android-assistant'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -121,7 +121,7 @@ jobs:
   release:
     name: Build de release
     needs: plan
-    if: github.repository == 'tiheat/android-assistant'
+    if: github.repository == 'tiheat/lume-android-assistant'
     # Aprovação obrigatória e só a partir da main (configuração no README/ADR 0019); os secrets do
     # environment só chegam a este job depois da aprovação.
     environment: release
