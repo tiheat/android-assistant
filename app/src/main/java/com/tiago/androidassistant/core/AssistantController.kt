@@ -66,6 +66,16 @@ import java.util.concurrent.atomic.AtomicLong
  * transitório com ducking da wake word até a volta a escutar; histórico só em
  * memória ([AssistantConfig.maxHistoryExchanges] trocas).
  *
+ * Privacidade na tela bloqueada: [deviceLock] é consultado a cada interação. Com o aparelho
+ * bloqueado (ou a tela apagada), o pedido ao LLM leva só as trocas feitas **desde o
+ * bloqueio, na mesma invocação/painel** ([lockedHistory]), nunca a conversa de antes — quem
+ * está diante do aparelho bloqueado não consegue perguntar (nem ouvir) o que foi conversado
+ * antes. Esse contexto bloqueado é descartado ao desbloquear (próxima interação desbloqueada),
+ * numa nova invocação do sistema, ao fechar o painel ([endInvocation]), ao parar e em
+ * [clearConversation]. As trocas feitas bloqueado entram também no histórico normal (aparecem
+ * no app depois do desbloqueio, como já apareciam na tela), então a continuidade desbloqueada
+ * segue como antes.
+ *
  * Erros de uma interação (sem settings, rede/HTTP, TTS, texto vazio) vão para
  * [notice] e a sessão continua; erros da sessão (modelos, microfone) param em
  * [AssistantState.Error].
@@ -91,6 +101,8 @@ class AssistantController(
     private val diagnostics: AudioDiagnostics = AudioDiagnostics.None,
     /** Painel para interações da wake word (app em segundo plano/tela bloqueada). */
     private val surface: AssistantSurface = AssistantSurface.None,
+    /** Aparelho bloqueado: a interação não leva a conversa anterior ao LLM. */
+    private val deviceLock: DeviceLock = DeviceLock.Unlocked,
 ) {
     private val _state = MutableStateFlow<AssistantState>(AssistantState.Stopped)
     val state: StateFlow<AssistantState> = _state.asStateFlow()
@@ -106,6 +118,20 @@ class AssistantController(
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
     private val history = ConversationHistory(config.maxHistoryExchanges)
+
+    /** Contexto das interações com o aparelho bloqueado, só desde o bloqueio/invocação atual. */
+    private val lockedHistory = ConversationHistory(config.maxHistoryExchanges)
+
+    /**
+     * Muda a cada descarte do contexto bloqueado: uma resposta que termina depois do descarte
+     * (ex.: painel fechado com a escuta contínua seguindo) não volta para o novo contexto.
+     */
+    private var lockedEpoch = 0L
+
+    private fun resetLockedContext() {
+        lockedHistory.clear()
+        lockedEpoch++
+    }
 
     // A fala corre num escopo próprio: a falha do stream do LLM vira estado do
     // StreamingTts (e é tratada aqui), não exceção solta no escopo do app.
@@ -178,6 +204,7 @@ class AssistantController(
      */
     fun endInvocation() {
         scope.launch {
+            resetLockedContext() // o painel fechou: um próximo painel bloqueado começa do zero
             lifecycle.withLock { if (oneShot) stopLocked() }
         }
     }
@@ -189,6 +216,8 @@ class AssistantController(
         downloadMode: ModelDownloadMode,
     ) {
         scope.launch {
+            // Nova invocação do sistema = novo painel: não herda o contexto bloqueado anterior.
+            if (invoke) resetLockedContext()
             lifecycle.withLock {
                 if (session?.isActive == true) {
                     if (continuous) oneShot = false
@@ -234,6 +263,7 @@ class AssistantController(
         session = null
         turn?.cancelAndJoin()
         oneShot = false
+        resetLockedContext()
         if (_state.value !is AssistantState.Error) _state.value = AssistantState.Stopped
     }
 
@@ -283,6 +313,7 @@ class AssistantController(
     fun clearConversation() {
         scope.launch {
             history.clear()
+            resetLockedContext()
             _messages.value = emptyList()
         }
     }
@@ -525,7 +556,17 @@ class AssistantController(
             apiKey = current.apiKey.ifBlank { null },
             systemPrompt = VoiceSystemPrompt.compose(current.systemPrompt),
         )
-        val request = history.messages() + ChatMessage(ConversationHistory.ROLE_USER, text)
+        // Lido a cada interação: bloquear no meio de uma conversa já corta o contexto anterior.
+        val locked = runCatching { deviceLock.isLocked() }.getOrDefault(true)
+        val epoch = lockedEpoch
+        val context = if (locked) {
+            lockedHistory
+        } else {
+            resetLockedContext()
+            history
+        }
+
+        val request = context.messages() + ChatMessage(ConversationHistory.ROLE_USER, text)
         val replyId = addMessage(MessageRole.ASSISTANT, "", MessageStatus.STREAMING)
         _state.value = AssistantState.Thinking
 
@@ -594,7 +635,7 @@ class AssistantController(
         } catch (e: CancellationException) {
             // Cancelado: se o texto já tinha chegado inteiro, a troca vale para o contexto.
             if (completed) {
-                finishReply(replyId, text, reply.toString())
+                finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
             } else {
                 endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
             }
@@ -603,7 +644,7 @@ class AssistantController(
 
         if (timedOut) {
             log("Resposta passou de ${config.replyTimeoutMs} ms", null)
-            if (completed) finishReply(replyId, text, reply.toString())
+            if (completed) finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
             else endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
             warn(NOTICE_REPLY_TIMEOUT, tone = speak)
             return
@@ -621,7 +662,7 @@ class AssistantController(
                 warn(NOTICE_EMPTY_REPLY, tone = speak)
             }
             else -> {
-                finishReply(replyId, text, reply.toString())
+                finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
                 ttsError?.let { warn("Sem voz: $it", tone = speak) }
             }
         }
@@ -633,9 +674,10 @@ class AssistantController(
         if (tone) cues.onError()
     }
 
-    private fun finishReply(id: Long, user: String, reply: String) {
+    private fun finishReply(id: Long, user: String, reply: String, locked: Boolean) {
         updateMessage(id, reply, MessageStatus.DONE)
         history.add(user, reply)
+        if (locked) lockedHistory.add(user, reply)
     }
 
     /** Fecha a resposta com [status]; resposta vazia some da tela. */

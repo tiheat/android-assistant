@@ -14,6 +14,7 @@ import com.tiago.androidassistant.core.AndroidAudioFocus
 import com.tiago.androidassistant.core.AndroidNetworkStatus
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AudioCaptureMicrophone
+import com.tiago.androidassistant.core.KeyguardDeviceLock
 import com.tiago.androidassistant.core.SherpaVoiceEngineLoader
 import com.tiago.androidassistant.core.WakeDiagConfig
 import com.tiago.androidassistant.core.WakeDiagRecorder
@@ -124,6 +125,7 @@ class AppContainer(context: Context) {
             logLlmDiagnostics = debuggable,
             diagnostics = audioDiagnostics,
             surface = SystemAssistantSurface(appContext),
+            deviceLock = KeyguardDeviceLock(appContext),
         )
     }
 

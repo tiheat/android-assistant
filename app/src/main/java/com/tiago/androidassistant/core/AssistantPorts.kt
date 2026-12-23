@@ -113,3 +113,16 @@ interface CpuWakeLock {
         override fun release() = Unit
     }
 }
+
+/**
+ * Estado de bloqueio do aparelho, consultado a cada interação. Com o aparelho bloqueado
+ * (ou a tela apagada) qualquer pessoa pode falar com o painel sobre a tela de bloqueio, então
+ * a conversa anterior não vai ao LLM (ver [AssistantController]).
+ */
+fun interface DeviceLock {
+    fun isLocked(): Boolean
+
+    companion object {
+        val Unlocked = DeviceLock { false }
+    }
+}

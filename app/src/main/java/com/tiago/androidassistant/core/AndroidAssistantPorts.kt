@@ -1,5 +1,6 @@
 package com.tiago.androidassistant.core
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -423,5 +424,21 @@ class AndroidCpuWakeLock(context: Context, private val maxHoldMs: Long = 10 * 60
     @Synchronized
     override fun release() {
         runCatching { if (lock?.isHeld == true) lock.release() }
+    }
+}
+
+/**
+ * Bloqueado = keyguard ativo (com ou sem senha), aparelho que exige credencial ou tela apagada
+ * (no prazo de bloqueio automático o aparelho ainda pode estar no bolso, fora das mãos do dono).
+ * Conservador de propósito: na dúvida, trata como bloqueado.
+ */
+class KeyguardDeviceLock(context: Context) : DeviceLock {
+    private val keyguard = context.applicationContext.getSystemService(KeyguardManager::class.java)
+    private val power = context.applicationContext.getSystemService(PowerManager::class.java)
+
+    override fun isLocked(): Boolean {
+        val keyguard = keyguard ?: return true
+        val interactive = power?.isInteractive ?: false
+        return keyguard.isKeyguardLocked || keyguard.isDeviceLocked || !interactive
     }
 }
