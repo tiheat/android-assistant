@@ -1,0 +1,73 @@
+# ADR 0004 — Wake word: openWakeWord `hey_jarvis`
+
+- **Status:** validada (Galaxy A32); decisão sobre manter "Hey Jarvis" ou trocar de wake word
+  pendente
+- **Registrado em:** 22/12/2026
+- **Evidências:** [OpenWakeWord.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OpenWakeWord.kt),
+  [OwwModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt),
+  [AppContainer.kt](../../app/src/main/java/com/tiago/androidassistant/AppContainer.kt),
+  [mise.toml](../../mise.toml), [README — Wake word](../../README.md#wake-word-openwakeword),
+  [PR #1](https://github.com/tiheat/android-assistant/pull/1)
+
+## Contexto
+
+A wake word precisa rodar offline, com a tela apagada, e reconhecer a voz real do usuário em
+português brasileiro sem disparar com fala comum. A evolução avaliada foi: **Porcupine** (descartado
+na pesquisa inicial por exigir AccessKey e ter free tier incerto — fonte: notas de projeto, não há
+registro no repo; `verificar`), depois **KWS open-vocabulary do sherpa-onnx** (implementado como
+primeiro motor), e por fim **openWakeWord**.
+
+## Decisão
+
+- **Motor padrão:** openWakeWord v0.5.1 com o modelo pré-treinado `hey_jarvis_v0.1`
+  (`WakeEngine.OPEN_WAKE_WORD` no `AppContainer`), rodando sobre ONNX Runtime Java oficial
+  `onnxruntime-android` 1.28.0 (nos testes JVM, `onnxruntime` desktop com a mesma API).
+- **Por que substituiu o KWS sherpa:** o KWS gigaspeech 3.3M/zh-en disparava com TTS mas não com
+  a voz real do usuário no A32 (0–1 de 3 falas claras, mesmo com limiar/boost baixos) e tinha
+  falsos positivos em frases em português. No mesmo conjunto offline (3 falas reais, 3 TTS, 11
+  negativos em pt), o openWakeWord acertou 3/3 reais (scores 0,86–0,98) e 3/3 TTS, com negativos
+  ≤ 0,21 (README). Na calibração no A32 (nota de estado de 22/12/2026): **4 detecções reais com
+  pico 0,97–0,99** e **vídeo de 10 min sem falso positivo (maior score 0,168)** — `verificar`
+  registro formal dessa medição.
+- **Limiar e ritmo:** dispara com score ≥ `OwwConfig.threshold` = **0,5** e refratário de 1,5 s;
+  `files/diag/wake.conf` permite ajustar o limiar em runtime sem recompilar (build debuggable).
+  Processa blocos de 1280 amostras (80 ms), mel-espectrograma das últimas 1280 + 480, embedding de
+  96 e classificador sobre os últimos 16 embeddings (~1,3 s), com scores idênticos à referência
+  Python no WAV real. Alimentado pelo mesmo `AudioRecord` (fan-out do `AudioCapture`).
+- **Licença e distribuição:** `hey_jarvis_v0.1.onnx` é © David Scripka, **CC BY-NC-SA 4.0** (uso
+  não comercial, atribuição, derivados sob a mesma licença); `melspectrogram.onnx` e
+  `embedding_model.onnx` derivam do speech_embedding do Google (Apache-2.0) e o código do
+  openWakeWord é Apache-2.0. Por isso **nenhum modelo vai no repositório nem no APK**: o app baixa
+  os 3 arquivos em runtime do GitHub Releases v0.5.1 para `filesDir/models/oww-0.5.1/`, com URL,
+  tamanho e SHA-256 fixados em `OwwModelCatalog` (ver [ADR 0012](0012-modelos-e-binarios.md)).
+- **ONNX Runtime único no APK:** o sherpa-onnx (VAD/Whisper) usa a variante do AAR com ORT
+  **linkado estático** (`sherpa-onnx-static-link-onnxruntime-2.0.4.aar`); `lib/x86/libonnxruntime.so`
+  do AAR é excluído em `packaging.jniLibs` para não haver dois `libonnxruntime.so`. Alternativa
+  descartada: reaproveitar o `libonnxruntime.so` 1.28.2 do AAR dinâmico do sherpa com o JNI do ORT
+  Java 1.28.0 (economizaria ~12 MB por ABI, mas mistura builds de ORT diferentes).
+- **Alternativa mantida:** `WakeEngine.SHERPA_KWS` continua no código como motor alternativo (troca
+  de uma linha no `AppContainer`); o KWS gigaspeech 3.3M (~6 MB, ModelScope) só é baixado se for
+  escolhido. **Plano B:** microWakeWord `hey_jarvis` (Apache-2.0; 2/3 reais, negativos ≤ 0,004), que
+  exigiria wrapper TFLite próprio.
+- **Diagnóstico/calibração:** build debuggable loga `KWS diag` a cada 5 s e picos ≥ 0,1, grava
+  `files/diag/kws_last.wav` (30 s) e `collect/kws_<epochMs>.wav` com `collect=1`; tasks
+  `mise run wake-diag-pull` e `wake-score` analisam os WAVs no detector real da JVM; testes
+  `OpenWakeWordTest`/`OpenWakeWordOnnxTest` (JVM) e `OpenWakeWordDeviceTest` (device). No emulador
+  arm64, 60 s de áudio processam em 1,1 s (1,8% de um núcleo do host); **memória/CPU no A32 ainda
+  não medidas** (`verificar`).
+
+## Alternativas e consequências
+
+- **Licença não comercial:** adequada a projeto pessoal; uso comercial exigiria treinar modelo
+  próprio ou migrar para microWakeWord (Apache-2.0).
+- **Tamanho/empacotamento:** o AAR estático + ORT Java aumentou o APK debug para ~131 MB (arm64
+  ~55 MB de `.so`, x86_64 ~65 MB; antes ~90 MB). Remover `x86_64` corta ~65 MB se necessário.
+- **Modelo fora do git/APK:** primeiro uso exige rede (Wi-Fi recomendado) e validação de SHA-256.
+- **Pendência de produto:** manter o nome "Hey Jarvis" ou adotar uma wake word própria (ex.: "Hey
+  Lume") — decisão do usuário aguardando aprovação.
+
+## Links
+
+- [README — Wake word: openWakeWord](../../README.md#wake-word-openwakeword)
+- [README — Escuta sempre ligada](../../README.md#escuta-sempre-ligada)
+- [PR #1 — openWakeWord com diagnóstico e calibração](https://github.com/tiheat/android-assistant/pull/1)
