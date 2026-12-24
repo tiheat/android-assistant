@@ -668,7 +668,7 @@ automatizado; a suíte e2e no aparelho é `mise run e2e-device` ([roteiro](docs/
 
 ## Política de Privacidade
 
-[`docs/legal/privacy-policy.md`](docs/legal/privacy-policy.md) (versão HTML e PDF na mesma pasta) descreve os dados que o app trata, as permissões, o Sentry e os direitos do titular (LGPD). Mantenha-a em dia ao mudar dados, permissões, rede ou telemetria. Como publicar no GitHub Pages: [`docs/legal/README.md`](docs/legal/README.md).
+[`docs/legal/privacy-policy.md`](docs/legal/privacy-policy.md) (página HTML na mesma pasta, para o GitHub Pages) descreve os dados que o app trata, as permissões, o Sentry e os direitos do titular (LGPD). Mantenha-a em dia ao mudar dados, permissões, rede ou telemetria. Como publicar no GitHub Pages: [`docs/legal/README.md`](docs/legal/README.md).
 
 ## Versões
 

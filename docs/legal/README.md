@@ -1,28 +1,27 @@
 # Documentos legais
 
 - [privacy-policy.md](privacy-policy.md): **Política de Privacidade** (fonte). Mantenha-a fiel ao que o app faz; qualquer mudança em dados, permissões, rede ou Sentry atualiza este arquivo e a data de vigência.
-- `privacy-policy.html`: versão autocontida (sem recursos externos) para publicação.
-- `privacy-policy.pdf`: impressão do HTML.
+- `privacy-policy.html`: página autocontida (sem recursos externos), gerada do `.md`. É o que se publica; a Play Console pede uma URL de página, então não é necessário PDF.
+- `build-html.py`: gerador do HTML.
 
-Antes de publicar, preencha os campos em destaque: `[NOME LEGAL DO RESPONSÁVEL]`, `[E-MAIL DE CONTATO]` e confirme `[CONFIRMAR PRAZO NO PROJETO SENTRY]` (retenção configurada no Sentry).
+Antes de publicar, preencha os campos em destaque no `.md`: `[NOME LEGAL DO RESPONSÁVEL]`, `[E-MAIL DE CONTATO]` e `[CONFIRMAR PRAZO NO PROJETO SENTRY]` (retenção configurada no Sentry).
 
-## Regenerar HTML e PDF
+## Manter o HTML em sincronia
 
-O HTML é gerado do Markdown por um conversor simples (títulos, parágrafos, listas, tabelas, negrito, código e links). Depois de editar o `.md`, atualize o `.html` e o `.pdf`; o PDF sai do Chrome/Chromium em modo headless:
+Edite só o `privacy-policy.md` e regenere (Python 3, sem dependências):
 
 ```bash
-google-chrome --headless=new --no-pdf-header-footer \
-  --print-to-pdf=docs/legal/privacy-policy.pdf file://$PWD/docs/legal/privacy-policy.html
+python3 docs/legal/build-html.py          # grava privacy-policy.html
+python3 docs/legal/build-html.py --check  # falha se o HTML estiver desatualizado
 ```
 
-No macOS o binário é `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`. Sem Chrome: abra o HTML e use **Imprimir → Salvar como PDF**.
+O conversor cobre o subconjunto de Markdown usado no documento (títulos, parágrafos, listas, tabelas, negrito, código e links). Commite o `.md` e o `.html` juntos.
 
 ## Publicar no GitHub Pages
 
 1. **Settings → Pages → Build and deployment → Source: Deploy from a branch**, branch `main`, pasta `/docs`.
-2. Aguarde o deploy. URLs resultantes:
-   - página: `https://tiheat.github.io/lume-android-assistant/legal/privacy-policy.html`
-   - PDF: `https://tiheat.github.io/lume-android-assistant/legal/privacy-policy.pdf`
-3. Use a URL da página na Play Console (**Política do app → Política de Privacidade**) e na ficha da loja.
+2. Aguarde o deploy. URL da página:
+   `https://tiheat.github.io/lume-android-assistant/legal/privacy-policy.html`
+3. Use essa URL na Play Console (**Política do app → Política de Privacidade**) e na ficha da loja.
 
 O `docs/.nojekyll` desliga o Jekyll para servir os arquivos como estão.
