@@ -205,6 +205,14 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   apksigner antes da cópia) o run ficaria vermelho, mas com o artifact baixável para envio manual ao
   Play Console. Build que falha não publica (não há binário confiável); `dry_run` nunca publica; o
   mapping continua fora do artifact. Travado por `test-release-artifacts.sh` e `test_workflow_artifact.py`.
+- **Scripts do release vêm do commit do workflow; o build, do commit da tag:** o job `release` faz
+  checkout da tag (`needs.plan.outputs.sha`, usado pelo Gradle/`mise run release`) e um segundo
+  checkout de `github.workflow_sha` em `workflow-tools/` (sparse, só `.github/scripts`), de onde saem
+  `release-artifacts.sh` (e, pelo `dirname`, `release-cert-info.sh`) e `play-publish.py`. Motivo: o
+  re-dispatch do v0.1.1 (tag `5f09452`, anterior aos PRs #49/#51) falhou com exit 127 em "Prepara o
+  artefato" e "Confere artefatos e assinatura", pois o commit da tag não tinha os scripts. Tags novas
+  já os contêm, mas re-dispatch de tag antiga não pode depender disso. Travado por
+  `test_workflow_artifact.py`.
 - **Mapping do R8 nunca no artifact:** o repositório é público e qualquer usuário logado baixa
   artifacts. Com minify ligado, o mapping vai ao Sentry (token + plugin) ou é descartado com aviso
   de que os stack traces daquele build ficam sem desofuscação; só o checksum dele vai ao resumo.
