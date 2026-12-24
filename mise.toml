@@ -151,11 +151,12 @@ depends = ["deps"]
 run = "bash .github/scripts/release-build.sh build"
 
 [tasks.release-version-test]
-description = "Testes do versionamento de release (version.properties, versionCode derivado, regras de tag) e do script de upload/promoção da Play (sem rede)"
+description = "Testes do versionamento de release (version.properties, versionCode derivado, regras de tag) do script de upload/promoção da Play e da GitHub Release por tag (sem rede)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
 bash .github/scripts/test-release-version.sh
+bash .github/scripts/test-github-release.sh
 python3 -I .github/scripts/test_play_publish.py
 """
 

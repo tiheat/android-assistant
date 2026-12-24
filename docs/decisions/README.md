@@ -168,7 +168,7 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 - **Release por tag e publicação na Play** (24/12/2026, [ADR 0019](0019-build-de-release.md)):
   `version.properties` como fonte do `versionName` (série `0.1.0`), `versionCode` derivado
   (`major*10000+minor*100+patch`), tag `vX.Y.Z` na `main` dispara o build assinado e o envio ao
-  internal pela Play Developer API (quando há `PLAY_SERVICE_ACCOUNT_JSON`), promoção para
+  internal pela Play Developer API (quando há `PLAY_SERVICE_ACCOUNT_JSON`), GitHub Release da tag sem assets (job `github-release`, `contents: write` só nele), promoção para
   closed/produção em `promote.yml` com environment `release-prod` e confirmação digitada; aprovador
   único `tiheat`. Os `.der` do Console são certificados públicos do Play App Signing (não são a
   upload key). **Pendente:** upload key e secrets, service account, primeiro AAB manual, política de

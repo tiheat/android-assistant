@@ -7,6 +7,7 @@
 - **Registrado em:** 23/12/2026 (atualizado em 24/12/2026, incl. quantum-ready hybrid signing)
 - **Evidências:** [.github/workflows/release.yml](../../.github/workflows/release.yml),
   [.github/workflows/promote.yml](../../.github/workflows/promote.yml),
+  [.github/scripts/github-release.sh](../../.github/scripts/github-release.sh),
   [.github/scripts/release-build.sh](../../.github/scripts/release-build.sh),
   [.github/scripts/release-version.sh](../../.github/scripts/release-version.sh),
   [.github/scripts/play-publish.py](../../.github/scripts/play-publish.py),
@@ -50,6 +51,20 @@ Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o 
   `dry_run`, faz as mesmas conferências e **descarta o edit**. Sem credencial: `play_upload=auto`
   gera o artifact e avisa que **não** enviou; `play_upload=yes` falha antes do build com mensagem
   clara; `no` nunca envia. Builds ad-hoc (ref que não é tag) nunca vão à Play.
+- **GitHub Release por tag, sem assets (24/12/2026):** job `github-release` (`needs: [plan,
+  release]`), só em modo tag, nunca em ad-hoc nem `dry_run`, e só quando o job `release` terminou com
+  sucesso (build assinado e, havendo envio, upload ao internal). **Se a Play recusar, não sai
+  release:** a GitHub Release sinaliza versão publicada e a tag ficaria apontando para algo que não
+  chegou aos testadores; o AAB assinado continua no artifact e o re-run depois de corrigir a Play
+  cria a release (decisão do lead: mais coerente que publicar release de versão não enviada).
+  `.github/scripts/github-release.sh` usa `gh` com `GH_TOKEN=github.token`: `gh release create
+  --verify-tag --generate-notes` com notas curtas (versionName, versionCode, commit, link do run) e,
+  se a release já existe, só garante o título (`gh release edit --title`), preservando notas e
+  assets, sem duplicar. **Nunca anexa arquivos**: nenhum APK/AAB/mapping/checksum (o artifact do
+  Actions, 14 dias, continua sendo o único lugar do binário; repositório público). **Permissão:**
+  `contents: write` só nesse job (sem secrets, sem environment); o workflow e o job `release`
+  seguem `contents: read`. Testes em `test-github-release.sh` com um `gh` falso (criação,
+  re-run idempotente, nenhum arquivo passado ao `gh`, tag/versão inválidas).
 - **Promoção é um fluxo separado** (`promote.yml`, `workflow_dispatch`, nunca automático): `plan` sem
   secrets valida tag na `main`, versão e a **confirmação digitada** (`promover <tag> para <faixa>`);
   o job `promote` usa o environment **`release-prod`** (aprovação do `tiheat`, só `main`), não compila
@@ -245,7 +260,7 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   ad-hoc com `play_upload=yes` recusado, `version_name` em tag recusado);
   `RELEASE_ARTIFACT=both RELEASE_DEBUG_SIGNING=true mise run release` gerou APK/AAB com
   `versionCode='100' versionName='0.1.0'`, e `RELEASE_VERSION_NAME=0.1.1-ci` gerou `versionCode='101'`.
-- **Não testado (depende do GitHub/Play, `verificar`):** push de tag real, política de deployment de
+- **Não testado (depende do GitHub/Play, `verificar`):** o job `github-release` e a permissão `contents: write` reais (só o script, com `gh` falso), push de tag real, política de deployment de
   tags no environment, aprovação, upload e promoção reais pela Play Developer API (o cliente HTTP só
   foi exercitado com respostas simuladas), `promote.yml` e o `release-prod`.
 

@@ -8,7 +8,8 @@
 #   SENTRY_AUTH_TOKEN   upload do mapping R8, só quando o minify estiver ligado
 # Fluxo: version.properties (versionName) -> tag vX.Y.Z na main -> build assinado (AAB+APK) -> upload
 # ao internal quando há credencial da Play. Promoção a closed/produção: promote.yml (environment
-# release-prod). Actions fixadas por SHA (o workflow manipula secrets); o comentário traz a versão.
+# release-prod). Em tag, o job `github-release` cria a GitHub Release da tag, sem assets.
+# Actions fixadas por SHA (o workflow manipula secrets); o comentário traz a versão.
 # Exemplos:
 #   git tag v0.1.0 && git push origin v0.1.0                       # release normal
 #   gh workflow run release.yml --repo tiheat/lume-android-assistant -f artifact=aab -f dry_run=true
@@ -486,3 +487,32 @@ jobs:
       - name: Remove o keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.keystore"
+
+  # GitHub Release da tag, SEM assets (binários só no artifact do Actions, 14 dias). Job separado: o
+  # `contents: write` fica só aqui, sem secrets e sem environment; o job `release`, que tem os secrets,
+  # segue com `contents: read`. Só roda se o job `release` inteiro deu certo (build assinado e, quando
+  # havia envio, upload ao internal da Play): uma release no GitHub sinaliza versão publicada, então
+  # falha da Play = sem release; o re-run depois de corrigir a Play a cria. Nunca em ad-hoc nem dry_run.
+  github-release:
+    name: GitHub Release (sem assets)
+    needs: [plan, release]
+    if: ${{ needs.plan.outputs.mode == 'tag' && !inputs.dry_run && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout do commit da tag (só o script)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Cria ou confere a GitHub Release (idempotente, sem assets)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION_NAME: ${{ needs.plan.outputs.version_name }}
+          VERSION_CODE: ${{ needs.plan.outputs.version_code }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: bash .github/scripts/github-release.sh "$TAG" "$VERSION_NAME" "$VERSION_CODE" "$SHA"
