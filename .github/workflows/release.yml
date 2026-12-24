@@ -392,7 +392,9 @@ jobs:
           if [ "$IN_ARTIFACT" != "aab" ]; then
             apk=app/build/outputs/apk/release/app-release.apk
             [ -f "$apk" ] || { echo "::error title=Release::APK assinado não encontrado em $apk"; exit 1; }
-            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk" | grep -E '^Signer #1 certificate (DN|SHA-256)'
+            # apksigner falhar derruba o passo; o formato do --print-certs muda entre build-tools
+            sig=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")
+            bash .github/scripts/release-cert-info.sh <<<"$sig"
             badging=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | grep '^package:')
             if [ -n "$WANT_CODE" ] && ! grep -q "versionCode='$WANT_CODE'" <<<"$badging"; then
               echo "::error title=Release::o APK não tem versionCode $WANT_CODE (esperado do version.properties/tag)"; exit 1
