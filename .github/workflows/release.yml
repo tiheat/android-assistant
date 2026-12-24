@@ -509,10 +509,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Checkout do commit da tag (só o script)
+      # Commit do workflow em execução, não o da tag: num dispatch de tag antiga (anterior ao script) o
+      # commit da tag não tem github-release.sh. Em push de tag, workflow_sha é o próprio commit da tag.
+      # O SHA da tag segue como argumento do script (notas). O job não tem secrets.
+      - name: Checkout do commit do workflow (só o script)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
 
       - name: Cria ou confere a GitHub Release (idempotente, sem assets)

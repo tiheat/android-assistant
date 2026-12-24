@@ -57,6 +57,10 @@ Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o 
   release:** a GitHub Release sinaliza versão publicada e a tag ficaria apontando para algo que não
   chegou aos testadores; o AAB assinado continua no artifact e o re-run depois de corrigir a Play
   cria a release (decisão do lead: mais coerente que publicar release de versão não enviada).
+  O job faz checkout de `github.workflow_sha` (commit do workflow em execução), não do commit da
+  tag: num dispatch de tag anterior ao script, o commit da tag não tem `github-release.sh` (o v0.1.0
+  falhou assim, exit 127; a release foi criada à mão); em push de tag `workflow_sha` é o próprio commit
+  da tag. O SHA da tag segue como argumento (notas); `test_workflow_checkout.py` guarda isso.
   `.github/scripts/github-release.sh` usa `gh` com `GH_TOKEN=github.token`: `gh release create
   --verify-tag --generate-notes` com notas curtas (versionName, versionCode, commit, link do run) e,
   se a release já existe, só garante o título (`gh release edit --title`), preservando notas e
