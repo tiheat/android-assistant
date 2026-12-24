@@ -29,10 +29,10 @@ jobs:
       - name: Cache do Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
+      - name: Instala componentes do Android SDK (platform 37.0, build-tools 37.0.0)
         uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools platforms;android-35 build-tools;36.0.0
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
 
       - name: Cache do AAR do sherpa-onnx e dos modelos openWakeWord
         uses: actions/cache@v6

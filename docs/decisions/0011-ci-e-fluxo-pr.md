@@ -24,8 +24,8 @@ pull_request).
   **`push` apenas na `main`** (validação pós-merge) e manualmente (**`workflow_dispatch`**). Push
   em branch de feature não dispara, só o PR (PR #8).
 - **`ci.yml`:** `ubuntu-latest`; instala JDK 17 e Gradle 8.14.3 pelo `mise.toml`
-  (`jdx/mise-action`), componentes do Android SDK (`platform-tools`, `platforms;android-35`,
-  `build-tools;36.0.0`), cache do Gradle, cache de `app/libs` + `app/build/oww-models` (chave pelo
+  (`jdx/mise-action`), componentes do Android SDK (`platform-tools`, `platforms;android-37.0`,
+  `build-tools;37.0.0`; eram 35 e 36.0.0 até o [ADR 0022](0022-target-sdk-37.md)), cache do Gradle, cache de `app/libs` + `app/build/oww-models` (chave pelo
   hash do `mise.toml`) e roda **`mise run check`** (`testDebugUnitTest` com os modelos reais do
   openWakeWord, `assembleDebug` e `lintDebug`). Publica como artefato o APK debug, relatórios de
   teste e `lint-results-debug.html` (retenção de 7 dias). **Não usa secrets.** Estimativa no

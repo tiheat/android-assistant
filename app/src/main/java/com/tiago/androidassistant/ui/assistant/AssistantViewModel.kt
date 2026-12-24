@@ -13,6 +13,7 @@ import com.tiago.androidassistant.core.ConversationMessage
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.data.ListeningPreference
+import com.tiago.androidassistant.net.LocalNetwork
 import com.tiago.androidassistant.service.AssistantService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +81,12 @@ class AssistantViewModel(
             alwaysListening = always,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState())
+
+    /** URL base na LAN: no Android 17 a tela pede ACCESS_LOCAL_NETWORK junto das outras permissões. */
+    val needsLocalNetwork: StateFlow<Boolean> = settings
+        .map { LocalNetwork.isLocalNetworkUrl(it.baseUrl) }
+        .catch { emit(false) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /**
      * Turno em curso, direto do controlador. O [uiState] começa em [AssistantUiState] padrão

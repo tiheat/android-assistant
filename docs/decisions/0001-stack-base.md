@@ -16,9 +16,9 @@ repositório público pessoal.
 
 - **Kotlin + Jetpack Compose (Material 3)**, módulo único `:app`, pacote
   `com.tiago.androidassistant`.
-- **Android:** `compileSdk 35`, `targetSdk 35`, `minSdk 26`, `buildToolsVersion 36.0.0`, JDK 17
+- **Android:** `compileSdk 37`, `targetSdk 37`, `minSdk 26`, `buildToolsVersion 37.0.0` (era 35/35/36.0.0 até 24/12/2026; ver [ADR 0022](0022-target-sdk-37.md)), JDK 17
   (`sourceCompatibility`/`targetCompatibility` e `jvmTarget` 17), Gradle 8.14.3 e JDK 17 via
-  `mise.toml`. Bibliotecas AndroidX fixadas para `compileSdk 35` (ver
+  `mise.toml`. Bibliotecas AndroidX fixadas em versões da época do `compileSdk 35` (ver
   [gradle/libs.versions.toml](../../gradle/libs.versions.toml)).
 - **ABIs:** `arm64-v8a` (aparelhos) e `x86_64` (emulador); `armv7`/`x86` ficam fora do filtro.
 - **DI manual:** `AppContainer` por processo, guardando só o `applicationContext` e montando

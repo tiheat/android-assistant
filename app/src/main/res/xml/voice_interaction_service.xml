@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Schema: declare-styleable VoiceInteractionService (platforms/android-35/data/res/values/attrs.xml).
+  Schema: declare-styleable VoiceInteractionService (platforms/android-37.0/data/res/values/attrs.xml).
   sessionService e recognitionService são obrigatórios (no Android 12+ recognitionService não faz
   nada, mas sem ele o sistema reseta o assistente). Sem hotwordDetectionService: API privilegiada.
 -->
