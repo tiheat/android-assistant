@@ -7,7 +7,7 @@ resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word (openWakeWord) e 
 aparelho; a transcrição roda no aparelho (Whisper tiny, padrão) ou, se escolhido nas
 Configurações, no LiteLLM (`/v1/audio/transcriptions`, bem mais preciso; ver
 [docs/stt.md](docs/stt.md)). Kotlin + Jetpack Compose (Material 3),
-módulo único `:app`, minSdk 26, targetSdk 35.
+módulo único `:app`, minSdk 26, compileSdk/targetSdk 37 (Android 17; [ADR 0022](docs/decisions/0022-target-sdk-37.md)).
 
 Interface **Lume v2** (Design System próprio em `ui/designsystem`): 4 temas — Creme (padrão), Maré,
 Lavanda e Floresta — em claro/escuro com modo Seguir o sistema/Claro/Escuro (Configurações →
@@ -338,7 +338,7 @@ novo: [docs/sentry.md](docs/sentry.md).
 ## Requisitos
 
 - JDK 17 e Gradle 8.14.3 via `mise install` (ver `mise.toml`)
-- Android SDK com `platforms;android-35` e `build-tools;36.0.0` (`ANDROID_HOME` apontando para o SDK)
+- Android SDK com `platforms;android-37.0` e `build-tools;37.0.0` (`ANDROID_HOME` apontando para o SDK)
 - O AAR do sherpa-onnx 2.0.4 (variante com ORT estático) não está no Maven Central: `mise run deps` baixa para `app/libs/` (SHA-256 conferido); as outras tasks já dependem dela.
 - Os testes JVM do openWakeWord usam os modelos reais: `mise run oww-models` baixa em `app/build/oww-models` (dependência de `test`/`check`; sem eles o teste é pulado).
 
@@ -351,7 +351,7 @@ Os workflows de PR/`main` não precisam de secrets; só o build de release (tag/
   (validação pós-merge) e manualmente (`workflow_dispatch`); push em branch de feature não
   dispara, só o PR. No
   `ubuntu-latest`, instala JDK 17 e Gradle pelo `mise.toml` (`jdx/mise-action`), os componentes
-  do Android SDK (`platform-tools`, `platforms;android-35`, `build-tools;36.0.0`), usa cache do
+  do Android SDK (`platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`), usa cache do
   Gradle (`gradle/actions/setup-gradle`) e cache de `app/libs` + `app/build/oww-models` (chave
   pelo hash do `mise.toml`), e roda `mise run check` (`testDebugUnitTest` com os modelos reais do
   openWakeWord, `assembleDebug` e `lintDebug`). Publica como artefato o APK debug, os relatórios
@@ -402,7 +402,7 @@ não traz o Android SDK/emulador do GitHub.
 Decisões e limitações no [ADR 0019](docs/decisions/0019-build-de-release.md). Resumo do fluxo:
 
 1. **`version.properties`** é a fonte de verdade do `versionName` (`X.Y.Z`, série pré-1.0 começando
-   em `0.1.0`). O `versionCode` é **derivado**: `major*10000 + minor*100 + patch` (`0.1.0` → `100`,
+   em `0.1.0`; hoje `0.1.1`, porque a `v0.1.0` foi recusada pela Play por target API 35). O `versionCode` é **derivado**: `major*10000 + minor*100 + patch` (`0.1.0` → `100`, `0.1.1` → `101`,
    `1.2.3` → `10203`; limites major ≤ 210, minor/patch ≤ 99). Para lançar, altere o arquivo num PR
    e, depois do merge na `main`, crie a tag: `git tag v0.1.1 && git push origin v0.1.1`.
 2. **A tag `vX.Y.Z` dispara `release.yml`.** O job `plan` (sem secrets) confere que a tag aponta
@@ -665,7 +665,7 @@ automatizado; a suíte e2e no aparelho é `mise run e2e-device` ([roteiro](docs/
 
 ## Versões
 
-As bibliotecas AndroidX estão fixadas em versões compatíveis com `compileSdk 35` (ver `gradle/libs.versions.toml`). Ao subir o `compileSdk`, atualize Compose BOM, `activity-compose`, `core-ktx` e `lifecycle` em conjunto.
+O app compila e roda com `compileSdk`/`targetSdk` 37 ([ADR 0022](docs/decisions/0022-target-sdk-37.md)). As bibliotecas AndroidX continuam nas versões fixadas em `gradle/libs.versions.toml` (escolhidas para `compileSdk 35`; funcionam com o 37, mas ficam antigas): ao atualizá-las, suba Compose BOM, `activity-compose`, `core-ktx` e `lifecycle` em conjunto. O AGP 8.13.0 foi testado só até o `compileSdk` 36.1; por isso o `gradle.properties` tem `android.suppressUnsupportedCompileSdk=37.0` (remover ao subir o AGP).
 
 ## Licenças e atribuições
 

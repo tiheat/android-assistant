@@ -27,13 +27,13 @@ val sentryEnvironmentOverride = sentryProperty("SENTRY_ENVIRONMENT", "sentry.env
 
 android {
     namespace = "com.tiago.androidassistant"
-    compileSdk = 35
-    buildToolsVersion = "36.0.0"
+    compileSdk = 37
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "com.tiago.lume"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 37
         // Fonte de verdade: version.properties (ADR 0019). O versionCode é derivado do versionName
         // (major*10000 + minor*100 + patch); -PversionName/-PversionCode só para builds de teste.
         val versionProps = Properties().apply {

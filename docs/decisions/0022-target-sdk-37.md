@@ -1,0 +1,77 @@
+# ADR 0022 — Target/compile SDK 37 (Android 17)
+
+- **Status:** em andamento (build, testes JVM, lint e smoke e2e no emulador API 37 verdes; A32 e primeiro
+  envio à Play com o novo AAB `verificar`)
+- **Registrado em:** 24/12/2026
+- **Evidências:** [app/build.gradle.kts](../../app/build.gradle.kts),
+  [gradle.properties](../../gradle.properties), [version.properties](../../version.properties),
+  [LocalNetwork.kt](../../app/src/main/java/com/tiago/androidassistant/net/LocalNetwork.kt) e
+  [LocalNetworkTest.kt](../../app/src/test/java/com/tiago/androidassistant/net/LocalNetworkTest.kt),
+  [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml), workflows de CI e release,
+  [ADR 0019](0019-build-de-release.md)
+
+## Contexto
+
+O Play Console recusou o AAB `v0.1.0` (`versionCode` 100): "o nível desejado da API do app é 35; precisa
+ser de pelo menos 36". O usuário pediu para subir o target para a API mais recente. O SDK local tem as
+plataformas 36.1 e 37.0 (Android 17) e `build-tools` 37.0.0; o AGP é o 8.13.0.
+
+## Decisão
+
+- **`compileSdk` 37, `targetSdk` 37, `buildToolsVersion` 37.0.0** (era 35/35/36.0.0). `minSdk` 26 não muda.
+  Atende a exigência da Play (≥ 36) com folga: a próxima subida obrigatória deve ficar para 2027.
+- **AGP 8.13.0 mantido:** ele só foi testado até o `compileSdk` 36.1 e avisa sobre o 37, mas compila,
+  empacota e passa nos testes. Subir o AGP (e Gradle/Kotlin/Compose junto) é uma mudança grande e
+  arriscada que não cabe numa correção de publicação; em vez disso `gradle.properties` ganhou
+  `android.suppressUnsupportedCompileSdk=37.0`, que **deve sair** quando o AGP for atualizado.
+  Alternativa descartada: ficar no 36 (menos risco, mas só adia a exigência do ano que vem e deixa de
+  testar o comportamento do 37 que a Play vai cobrar).
+- **CI:** `platforms;android-37.0` e `build-tools;37.0.0` nos workflows `ci`, `android-instrumented`,
+  `design-guardrails` e `release` (inclusive o `apksigner`/`aapt2` do passo de conferência). A matriz e2e
+  continua em emuladores API 35/30/26 (o app com target 37 roda neles; só a imagem do emulador não muda).
+- **`versionName` 0.1.1 (`versionCode` 101):** a tag `v0.1.0` já existe e a Play recusou aquele AAB;
+  o próximo release usa `v0.1.1` (ver [ADR 0019](0019-build-de-release.md)).
+
+## Mudanças de comportamento avaliadas (targetSdk 36 e 37)
+
+| Mudança | Avaliação no Lume |
+| --- | --- |
+| Edge-to-edge sem opt-out (36) | Já era obrigatório no 35 e o app usa insets; nenhum `windowOptOutEdgeToEdgeEnforcement`. Sem ação. |
+| Predictive back por padrão (36) | Nenhum `BackHandler`/`onBackPressed`/`KEYCODE_BACK` no código. Sem ação. |
+| Orientação/redimensionamento ignorados em telas ≥ 600dp (36; sem opt-out no 37) | Nenhum `screenOrientation`, `resizeableActivity` ou aspect ratio no manifest. Sem ação; a tela é de uma coluna e se adapta. |
+| `elegantTextHeight` (36) | Não usado. |
+| **Permissão de rede local `ACCESS_LOCAL_NETWORK` (37, obrigatória)** | **Muda o app.** Conectar a host da LAN (LiteLLM em `192.168.x`/`10.x`/`.local`) passa a exigir a permissão de runtime (grupo Dispositivos próximos). Tailscale/VPN e internet não precisam (a interface de VPN é isenta; o 100.64/10 também não é pedido). O manifest declara a permissão e a tela do assistente a pede, junto do microfone, **só quando a URL base é da LAN** (`LocalNetwork`, testado em JVM). A negação é opcional: a escuta funciona e só a chamada ao servidor local falha com erro de rede. Em release a URL é HTTPS ([ADR 0014](0014-https-rede.md)), mas a LAN com HTTPS continua afetada. |
+| Background audio hardening (37) | Foco de áudio/TTS em segundo plano exige FGS com while-in-use. O FGS de microfone do Lume é iniciado com o app visível (ou pela notificação, ação do usuário) e o assistente é vinculado pelo sistema (`VoiceInteractionService`), o que concede WIU; o caminho do boot não consegue FGS de microfone (já tratado, [ADR 0007](0007-sempre-ouvindo.md)) e cai na notificação. O smoke e2e no API 37 passou sem entradas `AudioHardening` do app no `logcat`. **Não coberto:** TTS com tela apagada vindo de FGS restaurado no boot real (`verificar` no aparelho/emulador API 37 com `adb shell cmd audio set-enable-hardening enable`). |
+| Certificate Transparency por padrão (37) | Vale para CAs públicas (ex.: Let's Encrypt do Tailscale/ts.net, que já registra em CT). CA privada/autoassinada instalada pelo usuário continua isenta. Sem ação; `verificar` se algum servidor usar certificado público sem CT. |
+| ECH habilitado (37) | Só ativa com OkHttp/servidor com suporte; sem suporte, sai GREASE. Sem ação. |
+| `static final` imutável, `MessageQueue` sem lock, DCL nativo só leitura (37) | Nenhuma reflexão em campos `static final`/`MessageQueue` e nenhum `System.load` de arquivo baixado (libs nativas vêm do APK; os modelos ONNX são dados). Sem ação. |
+| Widgets, SMS OTP, contatos, Bluetooth RFCOMM, content capture (37) | Não usados. |
+
+## Alternativas e consequências
+
+- **Subir só para 36:** cumpre a Play de hoje, sem a permissão de rede local nem o hardening de áudio,
+  mas repete esta correção em 2027. Descartada pelo pedido do usuário.
+- **Pedir `ACCESS_LOCAL_NETWORK` sempre:** mais simples, mas mostraria o diálogo a quem usa só Tailscale
+  ou internet. Descartado pelo pedido condicional.
+- A heurística `LocalNetwork` não resolve DNS: um nome público que resolva para a LAN só falha quando o
+  sistema recusar a conexão (o usuário concede a permissão em Ajustes → Apps → Lume).
+- Bibliotecas AndroidX ficam nas versões atuais (compatíveis com o 37 na prática); a atualização
+  conjunta (Compose BOM, activity, core, lifecycle) segue como dívida separada.
+
+## Validação
+
+- `mise run check` (testes JVM com `LocalNetworkTest`, `assembleDebug`, `lintDebug`): verde com
+  `compileSdk 37`. `actionlint` sem achados nos workflows.
+- `mise run e2e-smoke` no emulador `Pixel_10_Pro_XL` (Android 17, API 37, arm64) com o APK de
+  `targetSdk 37`/`versionName 0.1.1`/`versionCode 101`: 12 testes, 0 falhas (1 ignorado pela própria suíte).
+- **Pendente (`verificar`):** smoke/validação manual no A32 (Android 13: o target novo não muda o comportamento
+  dele), run do CI com `platforms;android-37.0` no GitHub (o id do pacote foi conferido no `sdkmanager --list`),
+  envio do AAB `v0.1.1` à Play e o cenário de áudio em segundo plano acima.
+
+## Links
+
+- [Behavior changes — Android 17 (apps com target 37)](https://developer.android.com/about/versions/17/behavior-changes-17)
+- [Behavior changes — Android 16 (apps com target 36)](https://developer.android.com/about/versions/16/behavior-changes-16)
+- [Background audio hardening](https://developer.android.com/about/versions/17/changes/bg-audio)
+- [ADR 0001 — Stack base](0001-stack-base.md), [ADR 0011 — CI](0011-ci-e-fluxo-pr.md),
+  [ADR 0019 — Release](0019-build-de-release.md)

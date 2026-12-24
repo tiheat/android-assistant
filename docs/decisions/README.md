@@ -61,6 +61,7 @@ versionado junto do código.
 | [0019](0019-build-de-release.md) | Build de release, versionamento e publicação na Play (tag `vX.Y.Z`, `version.properties`, upload ao internal e promoção manual) | em andamento ([PR #34](https://github.com/tiheat/lume-android-assistant/pull/34) + fluxo de tag/Play deste PR; upload key, service account, primeiro AAB manual, environment `release-prod` e R8 pendentes) |
 | [0020](0020-politica-de-retry.md) | Política de retry de rede/LLM (1 retry pré-resposta; nunca em read timeout/stream cortado/4xx/422) | em andamento ([PR #36](https://github.com/tiheat/lume-android-assistant/pull/36); e2e no emulador/aparelho `verificar`; 0018 reservado ao Sentry) |
 | [0021](0021-rebrand-lume.md) | Rebrand para Lume: nome, `applicationId` `com.tiago.lume` (package Kotlin intacto), ícone A (Creme fixo) e splash | em andamento (implementado no PR do rebrand; repo e projeto do Sentry renomeados; reinstalação no A32 `verificar`) |
+| [0022](0022-target-sdk-37.md) | Target/compile SDK 37 (Android 17): exigência da Play (≥36), AGP 8.13 com suppress, permissão de rede local, `versionName` 0.1.1 | em andamento (build, testes JVM e smoke e2e no emulador API 37; A32 e Play `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no

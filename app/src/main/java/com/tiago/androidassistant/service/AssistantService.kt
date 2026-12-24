@@ -357,10 +357,19 @@ class AssistantService : Service() {
 
         /**
          * Permissões de runtime que a UI deve pedir antes de [start]: RECORD_AUDIO
-         * (obrigatória) e, no Android 13+, POST_NOTIFICATIONS (para a notificação aparecer).
+         * (obrigatória), no Android 13+ POST_NOTIFICATIONS (para a notificação aparecer) e, no Android 17+
+         * com servidor na LAN ([needsLocalNetwork]), ACCESS_LOCAL_NETWORK.
          */
-        fun missingPermissions(context: Context): List<String> = buildList {
+        fun missingPermissions(context: Context, needsLocalNetwork: Boolean = false): List<String> = buildList {
             if (!AudioCapture.hasRecordPermission(context)) add(Manifest.permission.RECORD_AUDIO)
+            // Android 17 (targetSdk 37): conexão a host da LAN exige ACCESS_LOCAL_NETWORK. Opcional: a
+            // negação não bloqueia a escuta (só a chamada ao servidor local falha, com erro de rede).
+            if (needsLocalNetwork && Build.VERSION.SDK_INT >= 37 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED

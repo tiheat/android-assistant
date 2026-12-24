@@ -87,13 +87,14 @@ fun AssistantScreen(
 ) {
     val context = LocalContext.current
     val ui by viewModel.uiState.collectAsState()
+    val needsLocalNetwork by viewModel.needsLocalNetwork.collectAsState()
 
     // Pedido de permissão em curso foi para ligar o modo sempre ouvindo (não só a escuta).
     var pendingAlways by rememberSaveable { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        // POST_NOTIFICATIONS é opcional (só esconde a notificação); o microfone não.
+        // POST_NOTIFICATIONS e ACCESS_LOCAL_NETWORK são opcionais; o microfone não.
         when {
             !AudioCapture.hasRecordPermission(context) -> viewModel.onMicPermissionDenied()
             pendingAlways -> viewModel.setAlwaysListening(true)
@@ -103,7 +104,7 @@ fun AssistantScreen(
     }
 
     fun withPermissions(always: Boolean, action: () -> Unit) {
-        val missing = AssistantService.missingPermissions(context)
+        val missing = AssistantService.missingPermissions(context, needsLocalNetwork)
         if (missing.isEmpty()) {
             action()
         } else {

@@ -283,10 +283,10 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Instala componentes do Android SDK (platform 35, build-tools 36.0.0)
+      - name: Instala componentes do Android SDK (platform 37.0, build-tools 37.0.0)
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: platform-tools platforms;android-35 build-tools;36.0.0
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
 
       - name: Restaura o AAR do sherpa-onnx do cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -392,8 +392,8 @@ jobs:
           if [ "$IN_ARTIFACT" != "aab" ]; then
             apk=app/build/outputs/apk/release/app-release.apk
             [ -f "$apk" ] || { echo "::error title=Release::APK assinado não encontrado em $apk"; exit 1; }
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -E '^Signer #1 certificate (DN|SHA-256)'
-            badging=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep '^package:')
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk" | grep -E '^Signer #1 certificate (DN|SHA-256)'
+            badging=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | grep '^package:')
             if [ -n "$WANT_CODE" ] && ! grep -q "versionCode='$WANT_CODE'" <<<"$badging"; then
               echo "::error title=Release::o APK não tem versionCode $WANT_CODE (esperado do version.properties/tag)"; exit 1
             fi

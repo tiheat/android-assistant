@@ -5,6 +5,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Consulta ConnectivityManager.isActiveNetworkMetered antes de baixar modelos fora da UI. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!--
+      Android 17 (targetSdk 37): conectar a um servidor na LAN (LiteLLM em 192.168.x, .local) exige
+      esta permissão de runtime (Dispositivos próximos). Pedida só quando a URL base é da LAN;
+      Tailscale/VPN e internet não precisam (ADR 0022).
+    -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -75,7 +81,7 @@
 
         <!--
           Assistente digital (RoleManager.ROLE_ASSISTANT): schema em
-          platforms/android-35/data/res/values/attrs.xml (VoiceInteractionService).
+          platforms/android-37.0/data/res/values/attrs.xml (VoiceInteractionService).
           BIND_VOICE_INTERACTION é de assinatura: só o sistema vincula.
           Só no Android 12+ (@bool/voice_assistant_supported, values-v31): até o 11 o
           recognitionService do assistente vira o reconhecedor padrão e o stub quebraria o ditado
