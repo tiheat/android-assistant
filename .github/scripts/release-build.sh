@@ -8,7 +8,8 @@
 # RELEASE_VERSION_NAME   opcional (-PversionName)
 # RELEASE_DEBUG_SIGNING  true assina com a chave de debug quando não há ANDROID_KEYSTORE_PATH
 # ANDROID_KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD  assinatura de produção (opcional)
-# SENTRY_DSN, SENTRY_AUTH_TOKEN  lidos pelo Gradle quando o Sentry estiver integrado (opcionais)
+# SENTRY_DSN, SENTRY_AUTH_TOKEN  lidos pelo Gradle (opcionais localmente; no pipeline o release.yml os exige)
+# RELEASE_REQUIRE_SENTRY true falha o build sem SENTRY_DSN (o release.yml sempre liga; local/smoke não)
 #
 # Nunca imprime valores de segredos.
 set -euo pipefail
@@ -24,6 +25,10 @@ case "$mode" in
     if grep -Eq '^(uploadSentryProguardMappings|generateSentryProguardUuid)Release' <<<"$tasks_out"; then echo "sentry_plugin=true"; else echo "sentry_plugin=false"; fi
     ;;
   build)
+    if [ "${RELEASE_REQUIRE_SENTRY:-false}" = "true" ] && [ -z "${SENTRY_DSN:-}" ]; then
+      echo "Sentry é obrigatório neste build (RELEASE_REQUIRE_SENTRY=true), mas SENTRY_DSN está vazio (ADR 0018)" >&2
+      exit 2
+    fi
     artifact="${RELEASE_ARTIFACT:-apk}"
     case "$artifact" in
       apk) tasks=(assembleRelease) ;;

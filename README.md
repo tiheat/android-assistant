@@ -450,7 +450,7 @@ gh workflow run promote.yml --repo tiheat/lume-android-assistant --ref main \
 O workflow roda em `push` de tag e `workflow_dispatch`; nunca em PR (nem de fork). Inputs do
 `release.yml` (dispatch): `ref` (tag `vX.Y.Z` = modo release; branch/SHA = build ad-hoc),
 `artifact`, `signing` (`auto`/`release`/`debug`), `play_upload` (`auto`/`yes`/`no`),
-`version_name`/`version_code` (só ad-hoc), `require_sentry` e `dry_run` (compila e valida, inclusive
+`version_name`/`version_code` (só ad-hoc) e `dry_run` (compila e valida, inclusive
 credencial e `versionCode` na Play quando há secret, sem publicar artifact, mapping nem enviar à Play).
 Num push de tag, `artifact=both` e `signing=release` são fixos: sem a upload key o run falha.
 
@@ -500,8 +500,8 @@ job aprovado os recebe. Nunca vão para o git.
 | `ANDROID_KEYSTORE_BASE64` | `release` | keystore da **upload key** em base64 |
 | `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | `release` | senha do keystore, alias e senha da chave (os 4 juntos ou nenhum) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | `release` (upload) e `release-prod` (promoção) | JSON da service account da Play Developer API; sem ele o upload/promoção falha ou é pulado com mensagem clara |
-| `SENTRY_DSN` | `release` | DSN embutido no app; vazio = build sem Sentry |
-| `SENTRY_AUTH_TOKEN` | `release` | upload do mapping do R8; só chega ao Gradle com minify ligado e plugin do Sentry aplicado |
+| `SENTRY_DSN` | `release` | DSN embutido no app; **obrigatório** em todo run do release (falha sem ele); local/CI de PR sem DSN seguem sem SDK |
+| `SENTRY_AUTH_TOKEN` | `release` | upload do mapping do R8; **obrigatório** quando o minify estiver ligado (falha sem ele); só chega ao Gradle com minify, plugin aplicado e fora do `dry_run` |
 
 Gerar a upload key e cadastrar os secrets (o `gh secret set` lê da entrada, sem passar o valor na
 linha de comando; guarde o keystore e as senhas fora do repositório):

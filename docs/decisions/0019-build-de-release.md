@@ -159,7 +159,7 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
 - **Inputs:** `ref` (tag `vX.Y.Z` = modo release; branch/SHA = build ad-hoc, validado por regex),
   `artifact` (`apk`, `aab` ou `both`), `version_name` e `version_code` (só ad-hoc; validados e
   repassados como `-PversionName`/`-PversionCode`; vazios, valem os derivados de
-  `version.properties`), `signing` (`auto`, `release`, `debug`), `play_upload`, `require_sentry` e
+  `version.properties`), `signing` (`auto`, `release`, `debug`), `play_upload` e
   `dry_run` (compila e valida sem enviar mapping ao Sentry, sem publicar artefato e sem enviar à Play).
   Em tag, a Play é consultada no upload (e no `dry_run`, se houver credencial).
 - **Ad-hoc só na `main` (24/12/2026, revisão do PR #39):** o environment `release` avalia a ref do
@@ -185,11 +185,13 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   `ANDROID_KEYSTORE_PATH` presente) com aviso no run;
   `signing=release` falha se faltar algum secret; keystore incompleto (1–3 dos 4) sempre falha.
   Localmente, sem variável nem propriedade, o `assembleRelease` continua sem assinatura.
-- **Sentry:** `SENTRY_DSN` vai ao build quando existe (vazio = app sem Sentry; `require_sentry`
-  falha se faltar). Antes do build, `mise run release-inspect` vê se existem os tasks
+- **Sentry (obrigatório desde 24/12/2026, sem opt-out; o input `require_sentry` foi removido):**
+  todo run do `release.yml` (tag, ad-hoc e `dry_run`) falha logo no job, antes do checkout e do
+  build, se faltar `SENTRY_DSN`; o build ainda recebe `RELEASE_REQUIRE_SENTRY=true`, que o
+  `release-build.sh` confere. Local/`release-smoke` seguem sem DSN. Antes do build, `mise run release-inspect` vê se existem os tasks
   `minifyReleaseWithR8` (minify ligado) e do plugin do Sentry; `SENTRY_AUTH_TOKEN` só chega ao
   Gradle com minify ligado, plugin aplicado, token presente e sem `dry_run`. Com minify ligado e
-  sem token/plugin, o run avisa (ou falha com `require_sentry`). Hoje o minify está desligado e o
+  sem token/plugin, o run falha. `test_release_sentry.py` (em `release-version-test`) trava esse desenho. Hoje o minify está desligado e o
   plugin não está na `main`: o token nunca é usado.
 - **Artefato:** só APK e/ou AAB e `SHA256SUMS`; o job confere a assinatura (`apksigner verify`,
   `jarsigner -verify`) e publica como artifact `release-<formato>-<versão>-<sha>-<assinatura>` com
