@@ -193,7 +193,7 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   Gradle com minify ligado, plugin aplicado, token presente e sem `dry_run`. Com minify ligado e
   sem token/plugin, o run falha. `test_release_sentry.py` (em `release-version-test`) trava esse desenho. Hoje o minify está desligado e o
   plugin não está na `main`: o token nunca é usado.
-- **Artefato:** só APK e/ou AAB e `SHA256SUMS`; o job confere a assinatura (`apksigner verify`,
+- **Artefato:** só APK e/ou AAB e `SHA256SUMS`; o job confere a assinatura (`apksigner verify`, com DN/SHA-256 filtrados por `release-cert-info.sh`, que aceita o formato antigo e o das build-tools 37;
   `jarsigner -verify`) e publica como artifact `release-<formato>-<versão>-<sha>-<assinatura>` com
   **14 dias** de retenção. Resumo no job summary (assinatura, DSN presente/ausente, minify,
   mapping enviado, SHA-256).
