@@ -358,6 +358,7 @@ jobs:
           echo "ANDROID_KEYSTORE_PATH=$ks" >> "$GITHUB_ENV"
 
       - name: Build de release (mise run release)
+        id: build
         env:
           RELEASE_ARTIFACT: ${{ needs.plan.outputs.artifact }}
           RELEASE_VERSION_NAME: ${{ needs.plan.outputs.version_name }}
@@ -372,47 +373,37 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ steps.inspect.outputs.upload_mapping == 'true' && secrets.SENTRY_AUTH_TOKEN || '' }}
         run: mise run release
 
+      # Vem logo depois do build e nunca falha por arquivo ausente: o artifact precisa existir mesmo se a
+      # conferência, o resumo ou a Play falharem depois (run vermelho, binário baixável para envio manual).
+      - name: Prepara o artefato
+        id: prepare
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          IN_ARTIFACT: ${{ needs.plan.outputs.artifact }}
+        run: bash .github/scripts/release-artifacts.sh prepare
+
+      # Sem success() implícito: publica mesmo com passo anterior falho, desde que o build tenha dado certo
+      # e haja arquivos. dry_run nunca publica.
+      - name: Publica o artefato
+        if: ${{ !cancelled() && !inputs.dry_run && steps.prepare.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.plan.outputs.artifact }}-${{ needs.plan.outputs.version_name }}-${{ steps.prepare.outputs.sha }}-${{ steps.signing.outputs.signing }}
+          path: app/build/outputs/release-artifact/
+          if-no-files-found: error
+          retention-days: 14
+
+      # Falha o run se o build não gerou o que foi pedido ou se assinatura/versão estão erradas. O envio à
+      # Play abaixo só roda se este passo passar (success() implícito).
       - name: Confere artefatos e assinatura
-        id: outputs
+        id: verify
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           IN_ARTIFACT: ${{ needs.plan.outputs.artifact }}
           MINIFY: ${{ steps.inspect.outputs.minify }}
           WANT_NAME: ${{ needs.plan.outputs.version_name }}
           WANT_CODE: ${{ needs.plan.outputs.version_code }}
-        run: |
-          set -euo pipefail
-          out=app/build/outputs/release-artifact
-          rm -rf "$out" && mkdir -p "$out"
-          if [ "$IN_ARTIFACT" != "aab" ]; then
-            apk=app/build/outputs/apk/release/app-release.apk
-            [ -f "$apk" ] || { echo "::error title=Release::APK assinado não encontrado em $apk"; exit 1; }
-            # apksigner falhar derruba o passo; o formato do --print-certs muda entre build-tools
-            sig=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk")
-            bash .github/scripts/release-cert-info.sh <<<"$sig"
-            badging=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" | grep '^package:')
-            if [ -n "$WANT_CODE" ] && ! grep -q "versionCode='$WANT_CODE'" <<<"$badging"; then
-              echo "::error title=Release::o APK não tem versionCode $WANT_CODE (esperado do version.properties/tag)"; exit 1
-            fi
-            if [ -n "$WANT_NAME" ] && ! grep -q "versionName='$WANT_NAME'" <<<"$badging"; then
-              echo "::error title=Release::o APK não tem versionName $WANT_NAME (esperado do version.properties/tag)"; exit 1
-            fi
-            cp "$apk" "$out/"
-          fi
-          if [ "$IN_ARTIFACT" != "apk" ]; then
-            aab=app/build/outputs/bundle/release/app-release.aab
-            [ -f "$aab" ] || { echo "::error title=Release::AAB não encontrado em $aab"; exit 1; }
-            jarsigner -verify "$aab" >/dev/null || { echo "::error title=Release::AAB sem assinatura válida"; exit 1; }
-            cp "$aab" "$out/"
-          fi
-          (cd "$out" && sha256sum ./*) | tee "$out/SHA256SUMS"
-          # O mapping fica fora do artifact (repositório público); só o checksum vai ao resumo.
-          mapping=app/build/outputs/mapping/release/mapping.txt
-          if [ "$MINIFY" = "true" ]; then
-            [ -f "$mapping" ] || { echo "::error title=Release::minify ligado, mas $mapping não foi gerado"; exit 1; }
-            sha256sum "$mapping" | sed 's|  .*|  mapping.txt (não publicado)|' > "$RUNNER_TEMP/MAPPING_SHA256"
-          fi
-          cp "$out/SHA256SUMS" "$RUNNER_TEMP/SHA256SUMS"
-          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/release-artifacts.sh verify
 
       - name: Resumo
         if: always()
@@ -450,16 +441,8 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publica o artefato
-        if: ${{ !inputs.dry_run }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-${{ needs.plan.outputs.artifact }}-${{ needs.plan.outputs.version_name }}-${{ steps.outputs.outputs.sha }}-${{ steps.signing.outputs.signing }}
-          path: app/build/outputs/release-artifact/
-          if-no-files-found: error
-          retention-days: 14
-
-      # Depois do artifact: se a Play recusar, o AAB assinado continua disponível para envio manual.
+      # Depois do artifact e da conferência (sem if de status: só roda se tudo antes deu certo). Se a Play
+      # recusar, o AAB assinado continua no artifact para envio manual.
       - name: Envia o AAB ao internal da Play
         if: steps.signing.outputs.play == 'yes'
         env:

@@ -197,6 +197,14 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   `jarsigner -verify`) e publica como artifact `release-<formato>-<versão>-<sha>-<assinatura>` com
   **14 dias** de retenção. Resumo no job summary (assinatura, DSN presente/ausente, minify,
   mapping enviado, SHA-256).
+- **Artifact publicado mesmo se algo falhar depois:** o preparo (`release-artifacts.sh prepare`:
+  copia APK/AAB, calcula `SHA256SUMS`, nunca falha por arquivo ausente) e a publicação vêm logo após
+  o build, com `!cancelled()` (sem o `success()` implícito) e só se o build deu certo e há arquivos;
+  a conferência (`release-artifacts.sh verify`: formatos pedidos, assinatura, versionName/versionCode,
+  mapping) roda depois e falha o run, e o envio à Play só roda se ela passou. Assim, no v0.1.1 (bug do
+  apksigner antes da cópia) o run ficaria vermelho, mas com o artifact baixável para envio manual ao
+  Play Console. Build que falha não publica (não há binário confiável); `dry_run` nunca publica; o
+  mapping continua fora do artifact. Travado por `test-release-artifacts.sh` e `test_workflow_artifact.py`.
 - **Mapping do R8 nunca no artifact:** o repositório é público e qualquer usuário logado baixa
   artifacts. Com minify ligado, o mapping vai ao Sentry (token + plugin) ou é descartado com aviso
   de que os stack traces daquele build ficam sem desofuscação; só o checksum dele vai ao resumo.

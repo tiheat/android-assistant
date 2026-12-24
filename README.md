@@ -556,6 +556,9 @@ do Sentry com o escopo mínimo de upload de debug files/releases do projeto.
 
 ### Artefato, mapping e limitações
 
+- O artifact é publicado logo após o build, **mesmo que a conferência de assinatura/versão ou o envio à
+  Play falhem depois** (o run fica vermelho, mas o AAB/APK assinado pode ser baixado e enviado
+  manualmente); build que falha e `dry_run` não publicam.
 - O artifact traz só o APK/AAB e o `SHA256SUMS`. **O `mapping.txt` do R8 nunca vai para o
   artifact** (em repositório público qualquer usuário logado baixa artifacts): com minify ligado,
   ele é enviado ao Sentry ou, sem token/plugin, descartado com aviso. O APK leva o DSN do Sentry,
