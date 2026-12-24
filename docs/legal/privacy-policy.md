@@ -15,10 +15,10 @@ Esta política explica quais dados o aplicativo **Lume - Android Assistant** ("L
 
 ## 2. Quem é o responsável (controlador)
 
-O Lume é um projeto pessoal, de código aberto, mantido por **Tiago** ([github.com/tiheat](https://github.com/tiheat/lume-android-assistant)).
+O Lume é um projeto pessoal, de código aberto, mantido por **Tiago Almeida Santos** ([github.com/tiheat](https://github.com/tiheat/lume-android-assistant)).
 
-- Responsável pelo tratamento: **[NOME LEGAL DO RESPONSÁVEL]**
-- Contato para privacidade e exercício de direitos: **[E-MAIL DE CONTATO]**
+- Responsável pelo tratamento: **Tiago Almeida Santos**
+- Contato para privacidade e exercício de direitos: **[home.assistant@tieuil.com.br](mailto:home.assistant@tieuil.com.br)**
 
 Os dados que ficam só no seu aparelho ou vão ao servidor que você configurou não são recebidos pelo desenvolvedor; nesses casos, quem opera o servidor é o responsável pelo tratamento naquele ponto (seção 5).
 
@@ -94,7 +94,7 @@ Os dados não são usados para perfilamento, publicidade nem decisões automatiz
 
 - **No aparelho:** as configurações e os modelos ficam até você limpar os dados do app ou desinstalá-lo (a chave de cifra do Keystore também deixa de existir). O histórico da conversa não é gravado e some ao fechar o app ou ao tocar em **Limpar**.
 - **No seu servidor LLM e no provedor do modelo:** pelo prazo definido por quem os opera. Consulte as políticas deles. O desenvolvedor não tem acesso nem controle sobre isso.
-- **No Sentry:** os relatórios de erro ficam pelo período de retenção do plano do projeto no Sentry (por padrão, em torno de 90 dias) e são excluídos depois disso. [CONFIRMAR PRAZO NO PROJETO SENTRY]
+- **No Sentry:** os relatórios de erro são mantidos por 30 dias no Sentry e depois excluídos.
 
 ## 9. Segurança
 
@@ -110,7 +110,7 @@ Nenhum sistema é totalmente seguro. Se houver um incidente de segurança que po
 
 Você pode solicitar, a qualquer momento: confirmação de que existe tratamento; acesso aos dados; correção de dados incompletos, inexatos ou desatualizados; anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desacordo com a lei; portabilidade; eliminação dos dados tratados com consentimento; informação sobre com quem os dados são compartilhados; informação sobre a possibilidade de não consentir e suas consequências; e revogação do consentimento.
 
-Como o app não tem conta e o desenvolvedor não recebe o seu conteúdo, a maior parte do controle está nas suas mãos: desligue a transcrição pelo servidor ou a voz do LiteLLM nas Configurações, toque em **Limpar**, apague os dados do app ou desinstale-o. Para o que está no **Sentry** (por exemplo, pedir exclusão dos relatórios ligados ao identificador da sua instalação), escreva para **[E-MAIL DE CONTATO]** informando a versão do app e, se possível, o identificador da instalação. Para o que está no **seu servidor LLM** ou no provedor do modelo, fale com quem o opera.
+Como o app não tem conta e o desenvolvedor não recebe o seu conteúdo, a maior parte do controle está nas suas mãos: desligue a transcrição pelo servidor ou a voz do LiteLLM nas Configurações, toque em **Limpar**, apague os dados do app ou desinstale-o. Para o que está no **Sentry** (por exemplo, pedir exclusão dos relatórios ligados ao identificador da sua instalação), escreva para **[home.assistant@tieuil.com.br](mailto:home.assistant@tieuil.com.br)** informando a versão do app e, se possível, o identificador da instalação. Para o que está no **seu servidor LLM** ou no provedor do modelo, fale com quem o opera.
 
 Responderemos no prazo previsto em lei. Você também pode reclamar à ANPD (<https://www.gov.br/anpd>).
 
@@ -128,6 +128,6 @@ Esta política pode ser atualizada, por exemplo, quando o app ganhar novas funç
 
 ## 14. Contato
 
-**[E-MAIL DE CONTATO]**
+**[home.assistant@tieuil.com.br](mailto:home.assistant@tieuil.com.br)**
 
 Código-fonte e páginas do projeto: <https://github.com/tiheat/lume-android-assistant>.

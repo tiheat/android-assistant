@@ -4,7 +4,7 @@
 - `privacy-policy.html`: página autocontida (sem recursos externos), gerada do `.md`. É o que se publica; a Play Console pede uma URL de página, então não é necessário PDF.
 - `build-html.py`: gerador do HTML.
 
-Antes de publicar, preencha os campos em destaque no `.md`: `[NOME LEGAL DO RESPONSÁVEL]`, `[E-MAIL DE CONTATO]` e `[CONFIRMAR PRAZO NO PROJETO SENTRY]` (retenção configurada no Sentry).
+Os dados de contato e o prazo de retenção do Sentry já estão preenchidos no `.md`; ao mudar qualquer um, regenere o HTML.
 
 ## Manter o HTML em sincronia
 
