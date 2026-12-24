@@ -45,7 +45,7 @@ on:
       play_upload:
         description: "Envio ao internal da Play (só tag vX.Y.Z): auto = envia se PLAY_SERVICE_ACCOUNT_JSON existir; yes = falha sem ele; no = nunca envia"
         type: choice
-        options: [auto, yes, no]
+        options: ["auto", "yes", "no"]
         default: auto
       require_sentry:
         description: "Falha se SENTRY_DSN faltar (e SENTRY_AUTH_TOKEN, quando houver minify)"
@@ -134,6 +134,13 @@ jobs:
             tag="$IN_REF"
           fi
           artifact="${IN_ARTIFACT:-both}" signing="${IN_SIGNING:-auto}" play_upload="${IN_PLAY_UPLOAD:-auto}"
+          # Defesa: um choice com yes/no sem aspas já foi registrado como true/false (YAML 1.1).
+          case "$play_upload" in
+            true) play_upload=yes ;;
+            false) play_upload=no ;;
+            auto|yes|no) ;;
+            *) fail "play_upload inválido: $play_upload (use auto, yes ou no)" ;;
+          esac
           version_name="$IN_VERSION_NAME" version_code="$IN_VERSION_CODE"
           if [ -n "$tag" ]; then
             mode=tag
