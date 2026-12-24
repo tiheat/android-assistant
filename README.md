@@ -519,19 +519,23 @@ do Sentry com o escopo mínimo de upload de debug files/releases do projeto.
 ### Passos manuais na Play Console (uma vez)
 
 1. **Primeiro AAB, à mão:** a Play só aceita envio pela API depois que o app existe e tem a primeira
-   release criada pelo Console. Gere o AAB assinado pelo workflow (tag `v0.1.0` ou
+   release criada pelo Console. O app `com.tiago.lume` já está com o Play App Signing configurado
+   (chaves geradas pela Play, quantum-ready; *Assinatura de apps* não tem campo de upload key antes do
+   primeiro envio). Gere o AAB assinado com a nossa upload key pelo workflow (tag `v0.1.0` ou
    `gh workflow run release.yml -f ref=v0.1.0 -f play_upload=no`), baixe o artifact e envie
-   `app-release.aab` em *Testar e lançar → Testes → Teste interno → Criar release*, aceitando o
-   **Play App Signing** (a Play passa a assinar o que os usuários instalam). O `versionCode` desse
-   primeiro AAB conta: os próximos precisam ser maiores (use tags novas).
-2. **Upload key x chaves de assinatura do app:** o keystore de `ANDROID_KEYSTORE_BASE64` é só a
-   *upload key* (RSA ≥ 2048, separada das chaves do app; no Console registra-se o certificado
-   público dela). O Google reassina com as chaves do **Play App Signing**, e apps novos entram no
-   **quantum-ready hybrid signing** (beta) com **três** certificados públicos, sem chave privada:
-   `deployment_cert` (RSA 4096, Android 16−), `hybrid_classical_cert` (RSA 4096) e
+   `app-release.aab` em *Testar e lançar → Testes → Teste interno → Criar release*. **Essa primeira
+   release define a nossa chave como upload key**; não há passo separado de registrar o certificado de
+   upload antes. O `versionCode` desse primeiro AAB conta: os próximos precisam ser maiores (use tags novas).
+2. **Upload key x chaves de assinatura do app:** a *upload key* (keystore de
+   `ANDROID_KEYSTORE_BASE64`, RSA 4096) é nossa e separada das chaves do app; vira upload key no
+   primeiro envio, e o certificado público dela (PEM, fora do repositório) só serve para pedir reset ou
+   num fluxo de app existente. O Google reassina com as chaves do **Play App Signing**, e apps novos
+   entram no **quantum-ready hybrid signing** (beta) com **três** certificados públicos, sem chave
+   privada: `deployment_cert` (RSA 4096, Android 16−), `hybrid_classical_cert` (RSA 4096) e
    `hybrid_pqc_cert` (ML-DSA-65), os dois últimos para Android 17+ (v3.2; a assinatura v4 da Play não
    é compatível). Em serviços de terceiros (Firebase, Google Sign-In, App Links) **registre os fingerprints
-   dos três**; nenhum deles serve para assinar o upload. Fingerprints, fontes e detalhes no
+   dos três** (o snippet de Digital Asset Links do Console traz só o do `deployment_cert`; ver o ADR);
+   nenhum deles serve para assinar o upload. Fingerprints, fontes e detalhes no
    [ADR 0019](docs/decisions/0019-build-de-release.md#play-app-signing-x-upload-key).
 3. **Service account:** em *Google Cloud → IAM → Contas de serviço* crie uma conta com a Google Play
    Android Developer API habilitada, gere uma chave JSON e convide o e-mail dela em *Play Console →
