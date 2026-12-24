@@ -33,6 +33,16 @@
 - [ ] Atualizei o ADR correspondente e o índice/estado atual em `docs/decisions/` (status e links)
 - [ ] Não se aplica (o PR não muda decisão, plano ou estado)
 
+## Página de detalhes na Play Store
+
+<!-- Revise se o PR (design e/ou funcionalidade) exige mudar a página do app na Play Console:
+     textos (título, descrição curta/completa, novidades da versão), ícone 512, gráfico de destaque,
+     screenshots, categoria, contatos/política de privacidade e Data safety (se o tratamento de dados mudou).
+     O texto deve refletir só o que o app faz hoje. Registre aqui o que atualizou, a pendência (link) ou o motivo de não se aplicar. -->
+
+- [ ] Analisei se o PR exige mudança na página de detalhes do app na Play Console
+- [ ] Atualizei a página/registrei a análise (ou não se aplica: motivo)
+
 ## Checks
 
 - [ ] `mise run check` (testes JVM + guardrail do Design System + `assembleDebug` + `lintDebug`)
