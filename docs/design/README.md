@@ -106,6 +106,7 @@ seção abaixo); splash e notificação ficam sempre no Creme. A tabela descreve
 | Notificação | `res/drawable/ic_stat_assistant.xml` | branco com alpha (carinha vazada) |
 | Splash | claro: o próprio `res/drawable/ic_launcher_foreground.xml` (sem cópia); escuro: `res/drawable/ic_splash_lume_night.xml` (`#FFE5D8` → `#FFD0B8` → `#D97855`, traços `#26160E` a 70%). O ícone da splash não leva anel de máscara nem fundo próprio (sem `windowSplashScreenIconBackgroundColor`): a carinha e o anel desenhados ficam direto sobre o fundo da janela | fundo `#FBF3EA` / `#1B1411` (`lume_window_background`) |
 | Play Store 512 | [`brand/lume-playstore-512.png`](brand/lume-playstore-512.png) | fora do APK |
+| Mídias da página na Play Store | [`../play-store/`](../play-store/README.md) (ícone 512, gráfico de destaque, screenshots) | fora do APK |
 
 - Splash: `androidx.core:core-splashscreen`; `Theme.Lume.Splash` só na `MainActivity`
   (`installSplashScreen()` antes do `super.onCreate`), com `postSplashScreenTheme` = `Theme.Lume`.

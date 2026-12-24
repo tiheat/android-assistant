@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8">
+<style>
+@font-face{font-family:Nunito;src:url(../../../app/src/main/res/font/nunito.ttf);font-weight:200 1000}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;font-family:Nunito,sans-serif;color:#3A2A22}
+.bg{position:absolute;inset:0;background:
+ radial-gradient(900px 800px at 100% 0%,rgba(255,190,158,.8),rgba(255,190,158,0) 70%),
+ radial-gradient(900px 800px at 0% 100%,rgba(176,206,180,.7),rgba(176,206,180,0) 70%),#FBF3EA}
+h1{white-space:nowrap;position:absolute;left:0;right:0;top:78px;margin:0;text-align:center;font-size:78px;font-weight:900;letter-spacing:-1.5px;line-height:1.05}
+p{white-space:nowrap;position:absolute;left:0;right:0;top:182px;margin:0;text-align:center;font-size:40px;font-weight:600;color:#7A6053}
+.phone{position:absolute;left:215px;top:290px;width:650px;height:1440px;border-radius:70px;background:#2b1e18;padding:14px;box-sizing:border-box;box-shadow:0 50px 90px rgba(124,48,20,.28),0 10px 24px rgba(58,42,34,.25)}
+.phone img{width:100%;height:100%;display:block;border-radius:58px;object-fit:cover}
+.cam{position:absolute;left:50%;top:34px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:#2b1e18}
+</style>
+<div class="bg"></div><h1 id="t"></h1><p id="s"></p>
+<div class="phone"><img id="i"><div class="cam"></div></div>
+<script>
+const q=new URLSearchParams(location.search);
+t.innerHTML='<span></span>';s.innerHTML='<span></span>';t.firstChild.textContent=q.get('t');s.firstChild.textContent=q.get('s');i.src='../../design/lume-v2/previews/'+q.get('i')+'.webp';
+for(const e of [t,s]){let f=parseFloat(getComputedStyle(e).fontSize);while(e.firstChild.getBoundingClientRect().width>980&&f>20){f-=2;e.style.fontSize=f+'px'}}
+</script>
