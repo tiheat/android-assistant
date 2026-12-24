@@ -51,8 +51,8 @@ nome, identificador e ícone, porque o `applicationId` é **imutável depois de 
    dados** (`allowBackup=false`): permissões, configuração, API key (Keystore), modelos de voz
    (~110 MB, baixam de novo) e assistente padrão precisam ser refeitos. O app antigo
    (`com.tiago.androidassistant`) é desinstalado à mão.
-4. **Ícone: conceito A, a carinha do Lume, sempre no tema Creme.** O ícone não muda com o tema
-   escolhido no app (o launcher não conhece o tema do app). Adaptativo (`background` Creme com
+4. **Ícone: conceito A, a carinha do Lume, no tema Creme** (superado em parte pelo
+   [ADR 0023](0023-icone-por-tema.md): o ícone do launcher agora acompanha o tema do app). Adaptativo (`background` Creme com
    brilhos pêssego/sálvia, `foreground` com a carinha, `monochrome` para ícone temático do
    Android 13+), ícone de notificação com a carinha vazada (branco com alpha) e arte da Play
    Store 512 px em `docs/design/brand/lume-playstore-512.png` (fora do APK). A cor

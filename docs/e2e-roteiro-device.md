@@ -85,6 +85,7 @@ linha do catálogo tiver outra categoria ou não citar teste/script.
 | V-11 | Full | modelos semeados | WAVs "Hey Jarvis" (3 vozes) e negativos no motor real | detecta os positivos, ignora os negativos | `WakeWordDeviceTest`, `OpenWakeWordDeviceTest`; JVM: `OpenWakeWordOnnxTest` |
 | V-12 | Full | modelos semeados | Whisper/Silero com as frases de teste | transcrição com recall ≥ 0,5; VAD separa frases | `SttInferenceDeviceTest` |
 | V-13 | Full | app em 2º plano, papel de assistente | 2º "Hey Jarvis" com o painel aberto | novo turno no mesmo painel, com o contexto anterior | `WakeFollowUpDeviceTest#segundoHeyJarvisComOPainelAbertoAbreNovoTurno` |
+| V-14 | Full | emulador/aparelho | trocar o tema salvo (Creme, Maré, Lavanda, Floresta) | só o alias do launcher do tema fica habilitado e é o único MAIN/LAUNCHER resolvido; app não é morto; tema original restaurado | `LauncherIconDeviceTest#v14_trocarOTemaTrocaOAliasDoLauncher`; JVM: `LauncherIconTest` |
 
 ### Rede e LLM
 
