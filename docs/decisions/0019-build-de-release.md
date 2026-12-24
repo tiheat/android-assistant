@@ -1,14 +1,19 @@
-# ADR 0019 — Build de release manual no GitHub Actions
+# ADR 0019 — Build de release, versionamento e publicação na Play
 
-- **Status:** em andamento (workflow, assinatura opcional e environment `release` protegido
-  implementados no [PR #34](https://github.com/tiheat/lume-android-assistant/pull/34); primeiro run no
-  GitHub, keystore de produção e Sentry pendentes)
-- **Registrado em:** 23/12/2026
+- **Status:** em andamento (workflow, assinatura opcional e environment `release` do
+  [PR #34](https://github.com/tiheat/lume-android-assistant/pull/34); versionamento por
+  `version.properties`, release por tag, upload ao internal e promoção manual neste PR; primeiro run
+  no GitHub, upload key, service account, primeiro AAB manual e R8 pendentes)
+- **Registrado em:** 23/12/2026 (atualizado em 24/12/2026)
 - **Evidências:** [.github/workflows/release.yml](../../.github/workflows/release.yml),
+  [.github/workflows/promote.yml](../../.github/workflows/promote.yml),
   [.github/scripts/release-build.sh](../../.github/scripts/release-build.sh),
-  [app/build.gradle.kts](../../app/build.gradle.kts) (versão por propriedade e `signingConfigs`),
-  [mise.toml](../../mise.toml) (`release`, `release-inspect`),
-  [README — Build de release](../../README.md#build-de-release-manual),
+  [.github/scripts/release-version.sh](../../.github/scripts/release-version.sh),
+  [.github/scripts/play-publish.py](../../.github/scripts/play-publish.py),
+  [version.properties](../../version.properties),
+  [app/build.gradle.kts](../../app/build.gradle.kts) (versão derivada e `signingConfigs`),
+  [mise.toml](../../mise.toml) (`release`, `release-inspect`, `release-version-test`),
+  [README — Build de release e publicação](../../README.md#build-de-release-e-publicação-na-play),
   [issue #29 — publicação na Play Store](https://github.com/tiheat/lume-android-assistant/issues/29)
 
 ## Contexto
@@ -23,8 +28,64 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
 
 ## Decisão
 
-- **Workflow `release.yml` só por `workflow_dispatch`:** nunca em `pull_request` (nem de fork) nem
-  em push; só quem tem escrita no repositório dispara, e o job tem
+### Versionamento e fluxo de publicação (24/12/2026)
+
+Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o job de build que o fluxo reutiliza.
+
+- **`version.properties` é a fonte de verdade do `versionName`** (`X.Y.Z`, série pré-1.0 iniciando em
+  `0.1.0`). O `versionCode` é derivado: `major*10000 + minor*100 + patch` (`0.1.0` → 100;
+  limites major ≤ 210, minor/patch ≤ 99, que cabem no teto de 2,1 bi da Play). O `build.gradle.kts` e
+  o `release-version.sh` implementam a mesma fórmula (testados em `mise run release-version-test`);
+  `-PversionName`/`-PversionCode` continuam existindo só para builds ad-hoc.
+- **Tag `vX.Y.Z` na `main` dispara o release** (`push` de tag + `workflow_dispatch` com `ref` = tag).
+  O job `plan`, sem secrets, exige: tag no formato exato; commit da tag ancestral de `origin/main`;
+  `versionName` da tag = `version.properties` no commit tagueado; `versionCode` maior que o de toda
+  outra tag `vX.Y.Z` existente (monotonia local). Em tag, `version_name`/`version_code` por input são
+  recusados, e num push de tag `artifact=both` e `signing=release` são fixos (sem a upload key o run
+  falha com mensagem). O `release` confere ainda `versionName`/`versionCode` do APK com `aapt2`.
+- **Envio inicial ao internal testing** pelo último passo do job (`play-publish.py upload`), depois
+  do artifact (o AAB assinado sobrevive a uma recusa da Play). Antes de enviar, o script abre um
+  *edit*, lê todos os `versionCode` das faixas e dos bundles e exige que o novo seja maior; só então
+  sobe o AAB, confere o `versionCode` do bundle, atribui à faixa `internal` e faz commit. Com
+  `dry_run`, faz as mesmas conferências e **descarta o edit**. Sem credencial: `play_upload=auto`
+  gera o artifact e avisa que **não** enviou; `play_upload=yes` falha antes do build com mensagem
+  clara; `no` nunca envia. Builds ad-hoc (ref que não é tag) nunca vão à Play.
+- **Promoção é um fluxo separado** (`promote.yml`, `workflow_dispatch`, nunca automático): `plan` sem
+  secrets valida tag na `main`, versão e a **confirmação digitada** (`promover <tag> para <faixa>`);
+  o job `promote` usa o environment **`release-prod`** (aprovação do `tiheat`, só `main`), não compila
+  nada e promove o mesmo `versionCode` já presente na faixa de origem (padrão `internal`) para
+  `alpha`/closed ou `production`. Produção exige `user_fraction` (rollout gradual; 1 = 100%).
+- **Aprovador único:** `tiheat`, nos dois environments. O environment `release` ganha a política de
+  deployment para **tags `v*`** (push de tag usa `refs/tags/...`, que a política "só `main`" recusaria);
+  a defesa contra tag fora da `main` é o `plan`, que roda antes do job com secrets. A criação do
+  `release-prod` e da política de tags é manual (comandos no README).
+- **App privado** (internal/closed) por enquanto; produção só depois do R8 (ver pendências).
+
+### Play App Signing x upload key
+
+- A **upload key** é o keystore de `ANDROID_KEYSTORE_BASE64`: só prova à Play que o AAB vem de nós.
+  Com Play App Signing, o Google guarda a **chave de assinatura do app** e reassina o que chega aos
+  usuários; se a upload key vazar, o Google permite redefini-la, e a chave do app não muda.
+- Os três arquivos `.der` baixados do Console em 24/12/2026 (`deployment_cert.der`,
+  `hybrid_classical_cert.der`, `hybrid_pqc_cert.der`) são **certificados públicos** da chave de
+  distribuição do Play App Signing: não têm chave privada, **não servem para assinar upload** e não
+  foram copiados para o repositório. Serve para registrar fingerprints em terceiros (Firebase,
+  Google Sign-In, App Links). Identidade comum: `C=US, ST=California, L=Mountain View,
+  O=Google Inc., OU=Android, CN=Android` (autoassinados), validade 24/12/2026 a 24/12/2056.
+
+  | Arquivo | SHA-256 |
+  | --- | --- |
+  | `deployment_cert.der` | `25:6C:9A:AB:8A:F5:9A:14:5D:D5:21:23:89:C1:9C:11:22:13:CD:D1:53:73:35:8D:B5:15:A1:C4:AC:47:47:32` |
+  | `hybrid_classical_cert.der` | `41:86:BF:CE:F1:2E:4E:45:E6:DB:49:A1:5C:28:61:D4:4E:38:CC:9F:EF:6A:82:CC:66:67:20:31:0D:55:57:F4` |
+  | `hybrid_pqc_cert.der` | `97:F6:20:87:E2:22:C8:66:DD:1E:9D:C6:CC:24:EC:1A:32:6F:25:3A:84:99:1D:79:2E:70:EE:BE:84:FE:B8:31` |
+
+  Fingerprints obtidos com `openssl x509 -inform der -fingerprint -sha256` (`verificar` contra a
+  tela *App integrity* do Console antes de usar em terceiros).
+
+### Build manual (PR #34)
+
+- **Workflow `release.yml` por tag `vX.Y.Z` ou `workflow_dispatch`:** nunca em `pull_request` (nem de
+  fork) nem em push de branch; só quem tem escrita no repositório dispara, e o job tem
   `if: github.repository == 'tiheat/lume-android-assistant'` para não rodar em forks.
   `permissions: contents: read`, checkout com `persist-credentials: false`. Todas as actions são
   fixadas por SHA (com a versão em comentário) e o `jdx/mise-action` roda com `cache: false`.
@@ -36,12 +97,22 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
   branches* = só `main` e *admins bypass* desligado; os passos para recriar/conferir estão no
   [README](../../README.md#environment-release-já-configurado). Os secrets ficam no environment
   (`gh secret set … --env release`), não no repositório.
-- **Inputs:** `ref` (branch/tag/SHA, validado por regex), `artifact` (`apk`, `aab` ou `both`),
-  `version_name` e `version_code` (validados; repassados como `-PversionName`/`-PversionCode`,
-  que o Gradle também valida; com keystore de produção, `version_code` é obrigatório, porque o
-  padrão `1` do `build.gradle.kts` só serve para builds manuais e a Play exige que ele cresça a
-  cada envio — o job não consulta a Play), `signing` (`auto`, `release`, `debug`), `require_sentry` e
-  `dry_run` (compila e valida sem enviar mapping ao Sentry e sem publicar artefato).
+- **Inputs:** `ref` (tag `vX.Y.Z` = modo release; branch/SHA = build ad-hoc, validado por regex),
+  `artifact` (`apk`, `aab` ou `both`), `version_name` e `version_code` (só ad-hoc; validados e
+  repassados como `-PversionName`/`-PversionCode`; vazios, valem os derivados de
+  `version.properties`), `signing` (`auto`, `release`, `debug`), `play_upload`, `require_sentry` e
+  `dry_run` (compila e valida sem enviar mapping ao Sentry, sem publicar artefato e sem enviar à Play).
+  Em tag, a Play é consultada no upload (e no `dry_run`, se houver credencial).
+- **Ad-hoc só na `main` (24/12/2026, revisão do PR #39):** o environment `release` avalia a ref do
+  disparo (`main`), não o input `ref`; sem trava, um ad-hoc de branch arbitrária compilaria código não
+  revisado com os secrets. O `plan` (sem secrets) recusa, com a mensagem, todo ref cujo commit não
+  seja ancestral de `origin/main`. Fica coerente com o fluxo de tag, que já exigia a `main`.
+- **Promoção substitui a faixa de destino:** `put_track` troca a lista de releases da faixa. O
+  `play-publish.py promote` imprime o que será substituído e recusa trocar release `inProgress`/`halted`
+  sem `--replace-rollout` (input `replace_rollout` do `promote.yml`).
+- **Python 3.10+:** o `play-publish.py` usa `str | None`; o runner `ubuntu-latest` atende e o script
+  falha com mensagem clara em versões antigas. Não fixei Python no `mise.toml` para não instalar mais
+  uma ferramenta no CI (`verificar` se o runner mudar de versão).
 - **Secrets, todos opcionais, só em GitHub Actions secrets** (nunca no git, nem em PR de fork, que
   não recebe secrets): `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
   `KEY_PASSWORD`, `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`. Cada passo recebe por `env` só o que usa; os
@@ -62,7 +133,7 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
   sem token/plugin, o run avisa (ou falha com `require_sentry`). Hoje o minify está desligado e o
   plugin não está na `main`: o token nunca é usado.
 - **Artefato:** só APK e/ou AAB e `SHA256SUMS`; o job confere a assinatura (`apksigner verify`,
-  `jarsigner -verify`) e publica como artifact `release-<formato>-<sha>-<assinatura>` com
+  `jarsigner -verify`) e publica como artifact `release-<formato>-<versão>-<sha>-<assinatura>` com
   **14 dias** de retenção. Resumo no job summary (assinatura, DSN presente/ausente, minify,
   mapping enviado, SHA-256).
 - **Mapping do R8 nunca no artifact:** o repositório é público e qualquer usuário logado baixa
@@ -92,9 +163,15 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
   houver necessidade.
 - **Artefatos em repositório público:** o APK leva o DSN do Sentry (como qualquer APK
   distribuído). Não publique ali um build que não possa ser público.
-- **Fora do escopo, para a [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29):**
-  envio à Play (faixas, Play App Signing), checagem automática de `versionCode` contra a Play e
-  símbolos nativos (`ndk.debugSymbolLevel` para os `.so` do sherpa/ORT, no AAB e no Sentry).
+- **Pendências antes da produção** (registradas aqui, sem mudar o minify neste PR): ligar o **R8**
+  (`isMinifyEnabled = true`, regras de keep para sherpa-onnx/ONNX Runtime/JNI), integrar o **plugin do
+  Sentry** para enviar o mapping (o workflow já só repassa `SENTRY_AUTH_TOKEN` com minify + plugin) e
+  gerar/enviar **símbolos nativos** (`ndk.debugSymbolLevel` para os `.so` do sherpa/ORT, no AAB e no
+  Sentry). Os builds de internal/closed saem **sem ofuscação**; o `promote.yml` não bloqueia
+  `production` por isso, então a promoção para produção depende de esta pendência estar fechada
+  (revisar na [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29)).
+- **Mudanças de plataforma Play fora do escopo:** closed track com testadores, declarações
+  (Data safety, política de privacidade) e release notes por idioma são manuais no Console.
 - **Detecção pelo nome dos tasks:** depende dos nomes do AGP (`minifyReleaseWithR8`) e do plugin do
   Sentry (`uploadSentryProguardMappingsRelease`/`generateSentryProguardUuidRelease`, conferidos no
   jar 6.30.0); a detecção do plugin precisa ser confirmada quando o Sentry estiver na `main`
@@ -119,6 +196,19 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
   aparece com o arquivo na branch padrão), run com keystore real, run com Sentry integrado e minify
   ligado (upload do mapping), instalação do APK release no A32.
 
+- **Deste PR (24/12/2026):** `actionlint` + `shellcheck` sem achados nos workflows e scripts novos;
+  `mise run release-version-test` (19 casos de versão/tag + 11 do `play-publish.py` com a API
+  simulada: credencial ausente/inválida, `versionCode` não crescente, dry-run descarta o edit,
+  upload, promoção closed/produção gradual, JWT RS256 verificado com `openssl`);
+  o passo `plan` do `release.yml` foi extraído do YAML e executado num repositório descartável (push de
+  tag válida, tag ≠ `version.properties`, tag fora da `main`, tag menor que outra existente, build
+  ad-hoc com `play_upload=yes` recusado, `version_name` em tag recusado);
+  `RELEASE_ARTIFACT=both RELEASE_DEBUG_SIGNING=true mise run release` gerou APK/AAB com
+  `versionCode='100' versionName='0.1.0'`, e `RELEASE_VERSION_NAME=0.1.1-ci` gerou `versionCode='101'`.
+- **Não testado (depende do GitHub/Play, `verificar`):** push de tag real, política de deployment de
+  tags no environment, aprovação, upload e promoção reais pela Play Developer API (o cliente HTTP só
+  foi exercitado com respostas simuladas), `promote.yml` e o `release-prod`.
+
 ## Integração com outras frentes
 
 - **Numeração:** 0017 = testes e2e ([PR #33](https://github.com/tiheat/lume-android-assistant/pull/33)),
@@ -137,4 +227,5 @@ plugin Gradle. Não existe keystore de produção nem conta na Play ainda.
 - [ADR 0002 — Segredos](0002-segredos-identidade.md)
 - [ADR 0011 — CI e fluxo de PR](0011-ci-e-fluxo-pr.md)
 - [ADR 0014 — HTTPS em release](0014-https-rede.md)
+- [ADR 0018 — Sentry](0018-sentry.md) (mapping do R8 e `release` = `applicationId@versionName+versionCode`)
 - [Issue #29 — Publicação na Play Store](https://github.com/tiheat/lume-android-assistant/issues/29)

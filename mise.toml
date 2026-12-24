@@ -150,6 +150,15 @@ description = "Build de release (ADR 0019). RELEASE_ARTIFACT=apk|aab|both, RELEA
 depends = ["deps"]
 run = "bash .github/scripts/release-build.sh build"
 
+[tasks.release-version-test]
+description = "Testes do versionamento de release (version.properties, versionCode derivado, regras de tag) e do script de upload/promoção da Play (sem rede)"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+bash .github/scripts/test-release-version.sh
+python3 -I .github/scripts/test_play_publish.py
+"""
+
 [tasks.release-inspect]
 description = "Mostra se o release tem R8/minify ligado e se o plugin do Sentry (upload do mapping) está aplicado, sem compilar"
 depends = ["deps"]
@@ -175,8 +184,8 @@ depends = ["deps"]
 run = "./gradlew testDebugUnitTest --tests '*DesignSystemGuardrailTest*'"
 
 [tasks.check]
-description = "Testes JVM (inclui guardrail do Design System), APK de debug e lint (validação antes de commitar)"
-depends = ["deps", "oww-models"]
+description = "Testes JVM (inclui guardrail do Design System), APK de debug, lint e testes dos scripts de release (validação antes de commitar)"
+depends = ["deps", "oww-models", "release-version-test"]
 run = "./gradlew testDebugUnitTest assembleDebug lintDebug"
 
 [tasks.install]

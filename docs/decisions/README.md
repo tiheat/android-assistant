@@ -58,7 +58,7 @@ versionado junto do código.
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 | [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no CI; matriz completa pós-merge falhou (C-04, TTS no Android 11) e foi corrigida em `fix/e2e-matrix` (novo run `verificar`); roteiro no A32 pendente |
 | [0018](0018-sentry.md) | Sentry: erros, crashes, ANR, tracing e logs sem dados sensíveis (sem Session Replay) | aprovada — verificada em emulador (issue ANDROID-ASSISTANT-1); A32 e primeiro release com DSN pendentes |
-| [0019](0019-build-de-release.md) | Build de release manual no GitHub Actions (assinatura opcional, Sentry por secret) | em andamento ([PR #34](https://github.com/tiheat/lume-android-assistant/pull/34); environment `release` protegido criado; primeiro run, keystore de produção e Sentry pendentes) |
+| [0019](0019-build-de-release.md) | Build de release, versionamento e publicação na Play (tag `vX.Y.Z`, `version.properties`, upload ao internal e promoção manual) | em andamento ([PR #34](https://github.com/tiheat/lume-android-assistant/pull/34) + fluxo de tag/Play deste PR; upload key, service account, primeiro AAB manual, environment `release-prod` e R8 pendentes) |
 | [0020](0020-politica-de-retry.md) | Política de retry de rede/LLM (1 retry pré-resposta; nunca em read timeout/stream cortado/4xx/422) | em andamento ([PR #36](https://github.com/tiheat/lume-android-assistant/pull/36); e2e no emulador/aparelho `verificar`; 0018 reservado ao Sentry) |
 | [0021](0021-rebrand-lume.md) | Rebrand para Lume: nome, `applicationId` `com.tiago.lume` (package Kotlin intacto), ícone A (Creme fixo) e splash | em andamento (implementado no PR do rebrand; repo e projeto do Sentry renomeados; reinstalação no A32 `verificar`) |
 
@@ -164,6 +164,16 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   chave de debug do runner, avisado), `SENTRY_DSN`/`SENTRY_AUTH_TOKEN` só por secret, o token
   apenas com minify ligado, e mapping do R8 nunca no artifact. Primeiro run no GitHub, keystore
   real e upload de mapping pendentes — [ADR 0019](0019-build-de-release.md); base para a [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29).
+
+- **Release por tag e publicação na Play** (24/12/2026, [ADR 0019](0019-build-de-release.md)):
+  `version.properties` como fonte do `versionName` (série `0.1.0`), `versionCode` derivado
+  (`major*10000+minor*100+patch`), tag `vX.Y.Z` na `main` dispara o build assinado e o envio ao
+  internal pela Play Developer API (quando há `PLAY_SERVICE_ACCOUNT_JSON`), promoção para
+  closed/produção em `promote.yml` com environment `release-prod` e confirmação digitada; aprovador
+  único `tiheat`. Os `.der` do Console são certificados públicos do Play App Signing (não são a
+  upload key). **Pendente:** upload key e secrets, service account, primeiro AAB manual, política de
+  tags `v*` e environment `release-prod`, primeiro run no GitHub e **R8 + mapping Sentry + símbolos
+  nativos antes da produção** (minify segue desligado).
 
 - **Sentry — `feat/sentry`:** SDK 8.69.1 com init manual, DSN fora do git, Data Collection
   desligada, `SentryScrubber` em todo envio e sem Session Replay (decisão do usuário); o build de

@@ -34,12 +34,25 @@ android {
         applicationId = "com.tiago.lume"
         minSdk = 26
         targetSdk = 35
-        // Job de release (ADR 0019) sobrescreve com -PversionCode=/-PversionName=; local fica o padrão.
+        // Fonte de verdade: version.properties (ADR 0019). O versionCode é derivado do versionName
+        // (major*10000 + minor*100 + patch); -PversionName/-PversionCode só para builds de teste.
+        val versionProps = Properties().apply {
+            val raw = providers.fileContents(rootProject.layout.projectDirectory.file("version.properties")).asText.get()
+            load(raw.reader())
+        }
+        val effectiveVersionName = providers.gradleProperty("versionName").orNull?.trim()?.takeIf { it.isNotEmpty() }
+            ?: versionProps.getProperty("versionName")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw GradleException("version.properties sem versionName")
+        versionName = effectiveVersionName
         versionCode = providers.gradleProperty("versionCode").orNull?.let { raw ->
             raw.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
                 ?: throw GradleException("versionCode inválido: '$raw' (inteiro entre 1 e 2100000000)")
+        } ?: Regex("""^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$""").find(effectiveVersionName)?.destructured?.let { (major, minor, patch) ->
+            check(major.toInt() <= 210 && minor.toInt() <= 99 && patch.toInt() <= 99) {
+                "versionName '$effectiveVersionName' fora do limite do versionCode derivado (major<=210, minor<=99, patch<=99)"
+            }
+            major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()
         } ?: 1
-        versionName = providers.gradleProperty("versionName").orNull?.trim()?.takeIf { it.isNotEmpty() } ?: "0.1.0"
         // No CI, o workflow passa -PandroidTestInstrumentationRunner=...DeviceModelsAndroidJUnitRunner
         // para semear os modelos do cache; localmente continua o runner padrão.
         testInstrumentationRunner = providers.gradleProperty("androidTestInstrumentationRunner")

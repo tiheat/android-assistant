@@ -344,8 +344,8 @@ novo: [docs/sentry.md](docs/sentry.md).
 
 ## CI (GitHub Actions)
 
-Os workflows de PR/`main` não precisam de secrets; só o build de release manual usa secrets opcionais
-([abaixo](#build-de-release-manual)). Os workflows ficam em `.github/workflows/`:
+Os workflows de PR/`main` não precisam de secrets; só o build de release (tag/manual) e a promoção usam secrets opcionais
+([abaixo](#build-de-release-e-publicação-na-play)). Os workflows ficam em `.github/workflows/`:
 
 - **`ci.yml`** — roda em **pull_request** para `main`, em **push** apenas na `main`
   (validação pós-merge) e manualmente (`workflow_dispatch`); push em branch de feature não
@@ -397,76 +397,104 @@ Para reproduzir o job principal localmente: `mise run check` (com Android SDK e
 `ANDROID_HOME` configurados). `act` só é útil para checagem parcial, pois o runner em Docker
 não traz o Android SDK/emulador do GitHub.
 
-## Build de release (manual)
+## Build de release e publicação na Play
 
-`.github/workflows/release.yml` gera APK e/ou AAB de release **só por `workflow_dispatch`** (não
-roda em PR, nem de fork, nem em push); decisões e limitações no
-[ADR 0019](docs/decisions/0019-build-de-release.md). O workflow precisa estar na `main` para
-aparecer no GitHub e só pode ser disparado **a partir da `main`** (política do environment).
+Decisões e limitações no [ADR 0019](docs/decisions/0019-build-de-release.md). Resumo do fluxo:
+
+1. **`version.properties`** é a fonte de verdade do `versionName` (`X.Y.Z`, série pré-1.0 começando
+   em `0.1.0`). O `versionCode` é **derivado**: `major*10000 + minor*100 + patch` (`0.1.0` → `100`,
+   `1.2.3` → `10203`; limites major ≤ 210, minor/patch ≤ 99). Para lançar, altere o arquivo num PR
+   e, depois do merge na `main`, crie a tag: `git tag v0.1.1 && git push origin v0.1.1`.
+2. **A tag `vX.Y.Z` dispara `release.yml`.** O job `plan` (sem secrets) confere que a tag aponta
+   para um commit da `main`, que o `versionName` da tag é o de `version.properties` e que o
+   `versionCode` é maior que o das outras tags; depois o job `release` espera a aprovação do
+   environment **`release`**, compila e assina APK + AAB com a *upload key*, confere
+   versionName/versionCode no APK e publica o artifact (14 dias).
+3. **Envio ao internal testing:** com `PLAY_SERVICE_ACCOUNT_JSON` no environment, o último passo envia o AAB
+   à faixa `internal` pela Play Developer API (e antes confere que o `versionCode` é maior que o
+   maior já conhecido pela Play). Sem o secret, o run avisa e deixa só o artifact (`play_upload=yes`
+   falha em vez de avisar).
+4. **Promoção para closed/produção é um passo manual separado:** `promote.yml`
+   (environment **`release-prod`**, aprovação do `tiheat`, confirmação digitada). Não compila nada;
+   promove o mesmo `versionCode` que já está no internal.
+
+O app é **privado por enquanto** (internal/closed testing); produção só depois do R8
+([abaixo](#limitações)).
 
 ```sh
-gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main \
-  -f artifact=both -f version_name=0.2.0 -f version_code=2 -f signing=auto
+# Release normal
+git tag v0.1.0 && git push origin v0.1.0
 gh run watch --repo tiheat/lume-android-assistant
-gh run download --repo tiheat/lume-android-assistant <run-id>   # artifact release-<formato>-<sha>-<assinatura>, 14 dias
+
+# Build ad-hoc (só commit já na main; nunca vai à Play) ou refazer uma tag sem enviar
+gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main -f artifact=both -f dry_run=true
+gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main -f ref=v0.1.0 -f play_upload=no
+gh run download --repo tiheat/lume-android-assistant <run-id>   # artifact release-<formato>-<versão>-<sha>-<assinatura>
+
+# Promoção (closed testing padrão = alpha; production exige user_fraction)
+gh workflow run promote.yml --repo tiheat/lume-android-assistant --ref main \
+  -f tag=v0.1.0 -f to_track=alpha -f confirm="promover v0.1.0 para alpha"
+gh workflow run promote.yml --repo tiheat/lume-android-assistant --ref main \
+  -f tag=v0.1.0 -f to_track=production -f user_fraction=0.1 -f confirm="promover v0.1.0 para production"
 ```
 
-O run tem dois jobs: **`plan`** (sem secrets) valida os inputs, fixa o commit e escreve no resumo
-o que vai ser compilado; **`release`** roda no environment **`release`** e fica *Waiting* até
-alguém aprovar em *Review deployments* na página do run. Confira no resumo do `plan` o ref, o
-commit e os inputs antes de aprovar: o `ref` pode apontar para qualquer branch, tag ou SHA.
+O workflow roda em `push` de tag e `workflow_dispatch`; nunca em PR (nem de fork). Inputs do
+`release.yml` (dispatch): `ref` (tag `vX.Y.Z` = modo release; branch/SHA = build ad-hoc),
+`artifact`, `signing` (`auto`/`release`/`debug`), `play_upload` (`auto`/`yes`/`no`),
+`version_name`/`version_code` (só ad-hoc), `require_sentry` e `dry_run` (compila e valida, inclusive
+credencial e `versionCode` na Play quando há secret, sem publicar artifact, mapping nem enviar à Play).
+Num push de tag, `artifact=both` e `signing=release` são fixos: sem a upload key o run falha.
 
-Inputs: `ref` (branch/tag/SHA; vazio = a branch do disparo), `artifact` (`apk`, `aab`, `both`),
-`version_name`, `version_code`, `signing` (`auto` usa o keystore se os 4 secrets existirem, senão
-a chave de debug; `release` exige o keystore; `debug` força a chave de debug), `require_sentry`
-(falha sem `SENTRY_DSN`, e sem `SENTRY_AUTH_TOKEN` quando houver minify) e `dry_run` (compila e
-valida sem enviar mapping ao Sentry nem publicar artefato).
+### Environments (configuração no GitHub)
 
-**Versão:** sem input, o build usa `versionCode = 1` e `versionName = 0.1.0` do
-`build.gradle.kts`, o que só serve para builds manuais de teste. Com keystore de produção o job
-exige `version_code` explícito, e ele precisa ser **maior que o do último build enviado à Play**
-(o job não consulta a Play; controle manual até a [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29)).
+| Environment | Usado por | Aprovação | Refs permitidas | Secrets |
+| --- | --- | --- | --- | --- |
+| `release` (já criado em 23/12/2026) | `release.yml` | `tiheat` (*prevent self-review* desligado; admins sem bypass) | `main` (branch) e **tags `v*`** | keystore (4), `SENTRY_*`, `PLAY_SERVICE_ACCOUNT_JSON` |
+| `release-prod` (criado, aprovador `tiheat`, só `main`) | `promote.yml` | `tiheat` | `main` | `PLAY_SERVICE_ACCOUNT_JSON` |
 
-### Environment `release` (já configurado)
-
-Configurado via API em 23/12/2026; confira em *Settings → Environments → release* antes de
-cadastrar o keystore real:
-
-- **Required reviewers:** `tiheat` (o próprio autor pode aprovar; *prevent self-review* desligado,
-  porque o repositório tem um mantenedor só).
-- **Deployment branches:** só `main` (*Selected branches*). **Allow administrators to bypass:**
-  desligado.
-
-Para recriar ou conferir pela linha de comando:
+O push de tag roda com a ref `refs/tags/vX.Y.Z`, que a política "só `main`" do `release` recusaria.
+A política de tags `v*` do `release` e o `release-prod` são configurados uma vez por quem é dono do
+repositório (o `release-prod` já foi criado; os comandos servem para recriar/conferir):
 
 ```sh
-gh api -X PUT repos/tiheat/lume-android-assistant/environments/release --input - <<'EOF'
+gh api -X POST repos/tiheat/lume-android-assistant/environments/release/deployment-branch-policies \
+  -f name='v*' -f type=tag
+gh api -X PUT repos/tiheat/lume-android-assistant/environments/release-prod --input - <<'EOF'
 {"wait_timer":0,"prevent_self_review":false,"reviewers":[{"type":"User","id":48189090}],
  "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true},
  "can_admins_bypass":false}
 EOF
-gh api -X POST repos/tiheat/lume-android-assistant/environments/release/deployment-branch-policies \
+gh api -X POST repos/tiheat/lume-android-assistant/environments/release-prod/deployment-branch-policies \
   -f name=main -f type=branch
 gh api repos/tiheat/lume-android-assistant/environments/release --jq '.protection_rules'
 ```
 
-A aprovação protege contra disparo acidental e contra código não revisado de outra branch, mas
-qualquer pessoa ou agente com o token do dono consegue aprovar pela API: não deixe sessões de
-agente aprovarem deployments do `release`.
+A política de tags `v*` sozinha deixaria qualquer pessoa com escrita criar uma tag em commit fora da
+`main`; por isso o `plan` recusa tags fora da `main` **antes** do job com secrets. A aprovação
+protege contra disparo acidental, mas quem tem o token do dono aprova pela API: não deixe sessões de
+agente aprovarem deployments do `release` nem do `release-prod`.
+
+A promoção **substitui** as releases existentes da faixa de destino (a Play guarda uma lista por
+faixa): o run imprime o que será substituído e recusa trocar uma release `inProgress`/`halted`
+(por exemplo, um rollout em produção) a menos que `replace_rollout=true`.
+
+Um build ad-hoc (`ref` que não é tag) só é aceito se o commit estiver na `main`: o job de release
+recebe secrets, e o environment valida a ref do disparo, não o input `ref`.
 
 ### Secrets
 
-Cadastre **no environment `release`** (`--env release`), não no nível do repositório: assim só o
-job aprovado os recebe. Todos são opcionais e nunca vão para o git.
+Cadastre **no environment** (`--env release` / `--env release-prod`), não no repositório: assim só o
+job aprovado os recebe. Nunca vão para o git.
 
-| Secret | Uso |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | keystore de upload/produção em base64 |
-| `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | senha do keystore, alias e senha da chave (os 4 juntos ou nenhum) |
-| `SENTRY_DSN` | DSN embutido no app; vazio = build sem Sentry |
-| `SENTRY_AUTH_TOKEN` | upload do mapping do R8; só é passado ao Gradle com minify ligado e plugin do Sentry aplicado |
+| Secret | Environment | Uso |
+| --- | --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | `release` | keystore da **upload key** em base64 |
+| `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | `release` | senha do keystore, alias e senha da chave (os 4 juntos ou nenhum) |
+| `PLAY_SERVICE_ACCOUNT_JSON` | `release` (upload) e `release-prod` (promoção) | JSON da service account da Play Developer API; sem ele o upload/promoção falha ou é pulado com mensagem clara |
+| `SENTRY_DSN` | `release` | DSN embutido no app; vazio = build sem Sentry |
+| `SENTRY_AUTH_TOKEN` | `release` | upload do mapping do R8; só chega ao Gradle com minify ligado e plugin do Sentry aplicado |
 
-Gerar o keystore e cadastrar os secrets (o `gh secret set` lê da entrada, sem passar o valor na
+Gerar a upload key e cadastrar os secrets (o `gh secret set` lê da entrada, sem passar o valor na
 linha de comando; guarde o keystore e as senhas fora do repositório):
 
 ```sh
@@ -477,34 +505,60 @@ base64 -i ~/keys/lume-upload.keystore | tr -d '\n' \
 gh secret set KEYSTORE_PASSWORD --env release --repo tiheat/lume-android-assistant   # pede o valor
 gh secret set KEY_ALIAS --env release --repo tiheat/lume-android-assistant --body upload
 gh secret set KEY_PASSWORD --env release --repo tiheat/lume-android-assistant
+gh secret set PLAY_SERVICE_ACCOUNT_JSON --env release --repo tiheat/lume-android-assistant < play-sa.json
+gh secret set PLAY_SERVICE_ACCOUNT_JSON --env release-prod --repo tiheat/lume-android-assistant < play-sa.json
 gh secret set SENTRY_DSN --env release --repo tiheat/lume-android-assistant
 gh secret set SENTRY_AUTH_TOKEN --env release --repo tiheat/lume-android-assistant
 ```
 
 O job confere o keystore antes do build: base64 válido, `KEYSTORE_PASSWORD` + `KEY_ALIAS` com
 `keytool` e `KEY_PASSWORD` assinando um JAR descartável com `jarsigner` (em PKCS12 o `keytool`
-ignora a senha da chave; o `jarsigner` não).
+ignora a senha da chave; o `jarsigner` não). O `SENTRY_AUTH_TOKEN` é um *Organization Auth Token*
+do Sentry com o escopo mínimo de upload de debug files/releases do projeto.
 
-O `SENTRY_AUTH_TOKEN` é um *Organization Auth Token* criado no Sentry (Settings → Auth Tokens),
-com o escopo mínimo de upload de debug files/releases do projeto.
+### Passos manuais na Play Console (uma vez)
+
+1. **Primeiro AAB, à mão:** a Play só aceita envio pela API depois que o app existe e tem a primeira
+   release criada pelo Console. Gere o AAB assinado pelo workflow (tag `v0.1.0` ou
+   `gh workflow run release.yml -f ref=v0.1.0 -f play_upload=no`), baixe o artifact e envie
+   `app-release.aab` em *Testar e lançar → Testes → Teste interno → Criar release*, aceitando o
+   **Play App Signing** (a Play passa a assinar o que os usuários instalam). O `versionCode` desse
+   primeiro AAB conta: os próximos precisam ser maiores (use tags novas).
+2. **Upload key x chave de assinatura do app:** o keystore de `ANDROID_KEYSTORE_BASE64` é só a
+   *upload key*; o Google reassina com a chave de **Play App Signing**, que fica nos servidores
+   deles. Os três `.der` baixados do Console (`deployment_cert`, `hybrid_classical_cert`,
+   `hybrid_pqc_cert`) são **certificados públicos** dessa chave de distribuição (sem chave privada):
+   servem para cadastrar fingerprints em serviços de terceiros (ex.: Firebase, Google Sign-In, App
+   Links) e **não** servem para assinar o upload. Fingerprints e detalhes no ADR 0019.
+3. **Service account:** em *Google Cloud → IAM → Contas de serviço* crie uma conta com a Google Play
+   Android Developer API habilitada, gere uma chave JSON e convide o e-mail dela em *Play Console →
+   Usuários e permissões* com permissão de lançar/gerenciar testes do app. A API pode levar algumas
+   horas para propagar. Cadastre o JSON nos dois environments (acima) e apague o arquivo local.
+4. **Sem release notes e com app em rascunho:** enquanto o app não foi publicado em nenhuma faixa, a
+   Play pode exigir `status=draft`; o `play-publish.py upload` aceita `--status draft` (hoje o
+   workflow usa `completed`; `verificar` no primeiro envio real).
 
 ### Artefato, mapping e limitações
 
 - O artifact traz só o APK/AAB e o `SHA256SUMS`. **O `mapping.txt` do R8 nunca vai para o
   artifact** (em repositório público qualquer usuário logado baixa artifacts): com minify ligado,
-  ele é enviado ao Sentry ou, sem token/plugin, descartado com aviso (os stack traces desse build
-  ficam sem desofuscação); o checksum dele aparece no resumo. O APK leva o DSN do Sentry, como
-  qualquer APK distribuído.
-- Sem o keystore, o artefato sai assinado com a **chave de debug gerada no runner** (aviso no
-  run): serve para instalar e testar, não para a Play, e não atualiza a instalação de outro run
-  nem de um build debug local (desinstale antes).
-- Envio à Play (faixas, Play App Signing) e upload de símbolos nativos (`ndk.debugSymbolLevel`, para
-  os `.so` do sherpa/ORT) ficam para a [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29).
+  ele é enviado ao Sentry ou, sem token/plugin, descartado com aviso. O APK leva o DSN do Sentry,
+  como qualquer APK distribuído.
+- Sem a upload key (só em build ad-hoc), o artefato sai assinado com a **chave de debug gerada no
+  runner**: serve para instalar e testar, não para a Play, e não atualiza a instalação de outro run.
+- <a id="limitações"></a>**Sem R8 por enquanto:** `isMinifyEnabled` continua `false`; os builds do
+  internal/closed saem sem ofuscação. **Antes da produção** é preciso ligar o R8 (regras para o
+  sherpa-onnx/ONNX Runtime/JNI), integrar o plugin do Sentry para enviar o mapping e gerar os
+  símbolos nativos (`ndk.debugSymbolLevel`); está registrado como pendência no ADR 0019.
+- `mise run release-version-test` cobre o cálculo de versão/regras de tag e o script da Play (sem
+  rede); roda também dentro de `mise run check`. O fluxo completo no GitHub (tag, aprovação, upload
+  real) só pode ser exercitado depois do merge.
 
 Localmente: `mise run release` (variáveis `RELEASE_ARTIFACT`, `RELEASE_VERSION_CODE`,
 `RELEASE_VERSION_NAME`, `RELEASE_DEBUG_SIGNING=true` ou `ANDROID_KEYSTORE_PATH` +
 `KEYSTORE_PASSWORD` + `KEY_ALIAS` + `KEY_PASSWORD`); sem nenhuma, o `assembleRelease` segue sem
-assinatura. `mise run release-inspect` mostra se o minify e o plugin do Sentry estão ativos.
+assinatura, com `versionName`/`versionCode` de `version.properties`. `mise run release-inspect`
+mostra se o minify e o plugin do Sentry estão ativos.
 
 ## Tasks
 
