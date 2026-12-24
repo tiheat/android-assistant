@@ -64,8 +64,8 @@ Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o 
 ### Play App Signing x upload key
 
 Fontes: [Play Console Help — Use Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
-e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://security.googleblog.com/2026/03/security-for-quantum-era-implementing.html)
-(`verificar` a URL exata do blog; conferido pelo lead em 24/12/2026).
+e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://blog.google/security/security-for-the-quantum-era-implementing-post-quantum-cryptography-in-android/)
+(URL conferida em 24/12/2026).
 
 - **Upload key (nossa):** o keystore de `ANDROID_KEYSTORE_BASE64` (PKCS12, RSA 4096; a Play pede RSA
   ≥ 2048 bits em Java keystore) só prova à Play que o AAB vem de nós. É **separada** das chaves de
