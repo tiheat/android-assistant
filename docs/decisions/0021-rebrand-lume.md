@@ -8,6 +8,8 @@
   [themes.xml](../../app/src/main/res/values/themes.xml),
   [ic_launcher_foreground.xml](../../app/src/main/res/drawable/ic_launcher_foreground.xml),
   [ic_launcher.xml](../../app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml),
+  [VoiceSystemPrompt.kt](../../app/src/main/java/com/tiago/androidassistant/llm/VoiceSystemPrompt.kt),
+  [VoiceSystemPromptTest.kt](../../app/src/test/java/com/tiago/androidassistant/llm/VoiceSystemPromptTest.kt),
   [MainActivity.kt](../../app/src/main/java/com/tiago/androidassistant/MainActivity.kt),
   [ícone e splash no design](../design/README.md#ícone-e-splash-do-lume),
   prints em [`docs/design/lume-v2/previews/rebrand-lume/`](../design/lume-v2/previews/rebrand-lume/),
@@ -32,6 +34,9 @@ nome, identificador e ícone, porque o `applicationId` é **imutável depois de 
      Sentry: org `tiheat`, slug `lume-android-assistant`, nome "Lume - Android Assistant" (já
      renomeados).
    - A wake word **"Hey Jarvis" não muda** ([ADR 0004](0004-wake-word.md)).
+   - **Identidade no prompt:** o `VoiceSystemPrompt.BASE` abre com "Você se chama Lume e é o
+     assistente de voz pessoal deste celular" e manda se apresentar como Lume quando perguntarem o
+     nome; o prompt do usuário segue acrescentado ao final, sem remover a identidade.
 2. **`applicationId` = `com.tiago.lume` (opção B).** O `namespace` e o package Kotlin continuam
    `com.tiago.androidassistant`: nenhum `.kt` ou diretório foi movido.
    - **A (manter `com.tiago.androidassistant`)** — rejeitada: o id ficaria para sempre com o nome

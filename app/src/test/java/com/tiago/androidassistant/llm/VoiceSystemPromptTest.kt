@@ -20,6 +20,13 @@ class VoiceSystemPromptTest {
     }
 
     @Test
+    fun `prompt base traz a identidade Lume no inicio`() {
+        val prompt = VoiceSystemPrompt.BASE
+        assertTrue(prompt.startsWith("Você se chama Lume"))
+        assertTrue(prompt.contains("apresente-se como Lume"))
+    }
+
+    @Test
     fun `compose sem prompt do usuario devolve só o base`() {
         assertEquals(VoiceSystemPrompt.BASE, VoiceSystemPrompt.compose(null))
         assertEquals(VoiceSystemPrompt.BASE, VoiceSystemPrompt.compose(""))
@@ -32,5 +39,6 @@ class VoiceSystemPromptTest {
         assertTrue(composed.startsWith(VoiceSystemPrompt.BASE))
         assertTrue(composed.endsWith("Seja breve."))
         assertTrue(composed.contains("Instruções adicionais do usuário"))
+        assertTrue(composed.indexOf("Lume") < composed.indexOf("Seja breve."))
     }
 }

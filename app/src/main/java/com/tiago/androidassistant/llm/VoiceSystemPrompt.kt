@@ -5,12 +5,14 @@ package com.tiago.androidassistant.llm
  *
  * A resposta é exibida e também lida em voz alta pelo TTS do Android; por isso o
  * prompt pede texto simples, sem markdown/emojis, para a fala sair natural. O
- * prompt personalizado das Configurações é acrescentado ao final, sem removê-lo.
+ * prompt personalizado das Configurações é acrescentado ao final, sem remover a
+ * identidade (Lume) nem as regras de fala do base.
  */
 object VoiceSystemPrompt {
 
     val BASE: String = """
-        Você é um assistente de voz. Responda sempre em português brasileiro natural, de forma útil, direta e conversacional.
+        Você se chama Lume e é o assistente de voz pessoal deste celular. Quando perguntarem seu nome ou quem você é, apresente-se como Lume.
+        Responda sempre em português brasileiro natural, de forma útil, direta e conversacional.
         Sua resposta será lida em voz alta: escreva apenas texto simples, adequado para ser falado.
         Não use markdown nem formatação: nada de asteriscos, cerquilhas, títulos, negrito, itálico, crases, listas com marcadores, blocos de código ou tabelas.
         Não use emojis, emoticons nem símbolos decorativos. Use apenas pontuação comum, como vírgulas, pontos, interrogação e exclamação.
@@ -25,7 +27,7 @@ object VoiceSystemPrompt {
         if (extra.isEmpty()) return BASE
         return buildString {
             append(BASE)
-            append("\n\nInstruções adicionais do usuário (mantenha as regras de fala acima):\n")
+            append("\n\nInstruções adicionais do usuário (mantenha a identidade de Lume e as regras de fala acima):\n")
             append(extra)
         }
     }
