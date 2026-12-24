@@ -82,6 +82,17 @@ serviço de monitoramento.
   desligado (o plugin só registra as tarefas de mapping com R8) e `sentry_plugin=true` com
   `isMinifyEnabled = true` (teste local, não commitado).
 
+## Obrigatoriedade no release (24/12/2026)
+
+- A partir de 24/12/2026 o Sentry é **obrigatório** no fluxo de release (`release.yml`, ver
+  [ADR 0019](0019-build-de-release.md)): todo run (tag `vX.Y.Z`, ad-hoc e `dry_run`) falha antes do
+  build se o environment `release` não tiver `SENTRY_DSN`; com minify/R8 ligado exige também
+  `SENTRY_AUTH_TOKEN` e o plugin do Sentry (mapping). O input `require_sentry` foi removido: não há
+  release sem DSN. Os dois secrets já existem no environment `release`.
+- Fora do release nada muda: debug, CI de PR, e2e e `release-smoke` seguem sem DSN e sem SDK (o
+  Gradle não exige DSN). O release v0.1.1 já criado não foi alterado; a regra vale para os próximos.
+- Guardrail: `.github/scripts/test_release_sentry.py` (em `mise run release-version-test`).
+
 ## Alternativas consideradas
 
 - **Init automático pelo manifest (`io.sentry.dsn`):** descartado; os callbacks de scrubbing

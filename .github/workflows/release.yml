@@ -4,8 +4,8 @@
 # os secrets ficam nele:
 #   ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD  upload key (assinatura)
 #   PLAY_SERVICE_ACCOUNT_JSON  service account da Play Developer API (upload à faixa internal)
-#   SENTRY_DSN          embutido no app (vazio = build sem Sentry)
-#   SENTRY_AUTH_TOKEN   upload do mapping R8, só quando o minify estiver ligado
+#   SENTRY_DSN          embutido no app; OBRIGATÓRIO em todo run (tag, ad-hoc e dry_run), ADR 0018
+#   SENTRY_AUTH_TOKEN   upload do mapping R8; OBRIGATÓRIO quando o minify estiver ligado
 # Fluxo: version.properties (versionName) -> tag vX.Y.Z na main -> build assinado (AAB+APK) -> upload
 # ao internal quando há credencial da Play. Promoção a closed/produção: promote.yml (environment
 # release-prod). Em tag, o job `github-release` cria a GitHub Release da tag, sem assets.
@@ -47,10 +47,6 @@ on:
         type: choice
         options: ["auto", "yes", "no"]
         default: auto
-      require_sentry:
-        description: "Falha se SENTRY_DSN faltar (e SENTRY_AUTH_TOKEN, quando houver minify)"
-        type: boolean
-        default: false
       dry_run:
         description: "Compila e valida (inclusive credencial e versionCode na Play, se houver), sem enviar mapping, sem publicar artifact e sem enviar à Play"
         type: boolean
@@ -119,7 +115,6 @@ jobs:
           IN_VERSION_CODE: ${{ inputs.version_code }}
           IN_SIGNING: ${{ inputs.signing }}
           IN_PLAY_UPLOAD: ${{ inputs.play_upload }}
-          IN_REQUIRE_SENTRY: ${{ inputs.require_sentry }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
@@ -194,7 +189,8 @@ jobs:
             echo "| versionName / versionCode | ${version_name:-?} / ${version_code:-padrão} |"
             echo "| signing | $signing |"
             echo "| Envio à Play (internal) | $play_upload |"
-            echo "| require_sentry / dry_run | ${IN_REQUIRE_SENTRY:-false} / ${IN_DRY_RUN:-false} |"
+            echo "| Sentry | obrigatório (SENTRY_DSN; SENTRY_AUTH_TOKEN com minify) |"
+            echo "| dry_run | ${IN_DRY_RUN:-false} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
@@ -213,7 +209,6 @@ jobs:
           IN_SIGNING: ${{ needs.plan.outputs.signing }}
           IN_MODE: ${{ needs.plan.outputs.mode }}
           IN_PLAY_UPLOAD: ${{ needs.plan.outputs.play_upload }}
-          IN_REQUIRE_SENTRY: ${{ inputs.require_sentry }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
           HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
           HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
@@ -224,6 +219,10 @@ jobs:
         run: |
           set -euo pipefail
           fail() { echo "::error title=Release::$1"; exit 1; }
+          # Sentry é obrigatório em todo run do release (ADR 0018): falha antes de qualquer build.
+          if [ "$HAS_SENTRY_DSN" != "true" ]; then
+            fail "Sentry é obrigatório no release, mas o secret SENTRY_DSN não existe no environment release (ADR 0018)"
+          fi
           ks_count=0
           for v in "$HAS_KEYSTORE" "$HAS_KEYSTORE_PASSWORD" "$HAS_KEY_ALIAS" "$HAS_KEY_PASSWORD"; do
             [ "$v" = "true" ] && ks_count=$((ks_count + 1))
@@ -260,9 +259,6 @@ jobs:
           if [ "$signing" = "debug" ]; then
             echo "::warning title=Assinatura::Artefato assinado com a chave de debug gerada neste runner: serve só para instalar/testar, não para a Play nem para atualizar uma instalação de outro run."
           fi
-          if [ "$IN_REQUIRE_SENTRY" = "true" ] && [ "$HAS_SENTRY_DSN" != "true" ]; then
-            fail "require_sentry=true, mas o secret SENTRY_DSN não existe"
-          fi
           echo "signing=$signing" >> "$GITHUB_OUTPUT"
 
       - name: Checkout do commit aprovado
@@ -298,7 +294,6 @@ jobs:
       - name: Detecta minify (R8) e plugin do Sentry
         id: inspect
         env:
-          IN_REQUIRE_SENTRY: ${{ inputs.require_sentry }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
           HAS_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
         run: |
@@ -313,12 +308,10 @@ jobs:
             lost="o mapping do R8 não será enviado nem publicado, e os stack traces deste build não poderão ser desofuscados"
             if [ "$plugin" != "true" ]; then
               msg="Minify ligado, mas o plugin do Sentry não está aplicado: $lost"
-              if [ "$IN_REQUIRE_SENTRY" = "true" ]; then echo "::error title=Sentry::$msg"; exit 1; fi
-              echo "::warning title=Sentry::$msg"
+              echo "::error title=Sentry::$msg"; exit 1
             elif [ "$HAS_SENTRY_AUTH_TOKEN" != "true" ]; then
               msg="Minify ligado, mas o secret SENTRY_AUTH_TOKEN não existe: $lost"
-              if [ "$IN_REQUIRE_SENTRY" = "true" ]; then echo "::error title=Sentry::$msg"; exit 1; fi
-              echo "::warning title=Sentry::$msg"
+              echo "::error title=Sentry::$msg"; exit 1
             elif [ "$IN_DRY_RUN" = "true" ]; then
               echo "::notice title=Sentry::dry_run: o mapping não será enviado"
             else
@@ -370,6 +363,7 @@ jobs:
           RELEASE_VERSION_NAME: ${{ needs.plan.outputs.version_name }}
           RELEASE_VERSION_CODE: ${{ needs.plan.outputs.version_code }}
           RELEASE_DEBUG_SIGNING: ${{ steps.signing.outputs.signing == 'debug' }}
+          RELEASE_REQUIRE_SENTRY: "true"
           KEYSTORE_PASSWORD: ${{ steps.signing.outputs.signing == 'release' && secrets.KEYSTORE_PASSWORD || '' }}
           KEY_ALIAS: ${{ steps.signing.outputs.signing == 'release' && secrets.KEY_ALIAS || '' }}
           KEY_PASSWORD: ${{ steps.signing.outputs.signing == 'release' && secrets.KEY_PASSWORD || '' }}
@@ -440,7 +434,7 @@ jobs:
             echo "| Artefato | ${IN_ARTIFACT} |"
             echo "| versionName / versionCode | ${IN_VERSION_NAME:-?} / ${IN_VERSION_CODE:-?} |"
             echo "| Assinatura | ${SIGNING:-?} |"
-            echo "| Sentry DSN | $([ "$HAS_SENTRY_DSN" = true ] && echo presente || echo 'ausente (sem Sentry)') |"
+            echo "| Sentry DSN | $([ "$HAS_SENTRY_DSN" = true ] && echo presente || echo 'AUSENTE') |"
             echo "| Minify (R8) | ${MINIFY:-?} |"
             echo "| Mapping enviado ao Sentry | ${UPLOAD_MAPPING:-false} (nunca publicado no artifact) |"
             echo "| Enviado ao internal da Play | $([ "${PLAY:-no}" = yes ] && echo 'sim (veja o último passo)' || echo 'não') |"

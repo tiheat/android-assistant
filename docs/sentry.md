@@ -49,9 +49,9 @@ Gradle:
 
 | Variável | Obrigatória | Efeito |
 | --- | --- | --- |
-| `SENTRY_DSN` | sim, para monitorar | vai para `BuildConfig.SENTRY_DSN`; vazia = SDK desligado |
+| `SENTRY_DSN` | sim; obrigatório no release (o `release.yml` falha sem ele), opcional local/CI | vai para `BuildConfig.SENTRY_DSN`; vazia = SDK desligado |
 | `SENTRY_ENVIRONMENT` | não | padrão `production` no release |
-| `SENTRY_AUTH_TOKEN` | só com minify | liga o upload automático do mapping do R8 no `assembleRelease`; sem token não há upload e o build não falha |
+| `SENTRY_AUTH_TOKEN` | obrigatório no release com minify | liga o upload automático do mapping do R8 no `assembleRelease`; localmente, sem token não há upload e o build não falha; no release.yml a falta do token falha o run |
 
 - Projeto: **Lume - Android Assistant** (slug `lume-android-assistant`, org `tiheat`; o nome de exibição ainda precisa ser ajustado no Sentry), renomeado em [ADR 0021](decisions/0021-rebrand-lume.md). O **DSN não muda** com o rename: ele usa o ID numérico do projeto, não o slug, então `SENTRY_DSN` e os secrets continuam valendo.
 - Org e projeto são fixos no `app/build.gradle.kts` (`tiheat` / `lume-android-assistant`).
