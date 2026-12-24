@@ -402,9 +402,9 @@ não traz o Android SDK/emulador do GitHub.
 Decisões e limitações no [ADR 0019](docs/decisions/0019-build-de-release.md). Resumo do fluxo:
 
 1. **`version.properties`** é a fonte de verdade do `versionName` (`X.Y.Z`, série pré-1.0 começando
-   em `0.1.0`; hoje `0.1.1`, porque a `v0.1.0` foi recusada pela Play por target API 35). O `versionCode` é **derivado**: `major*10000 + minor*100 + patch` (`0.1.0` → `100`, `0.1.1` → `101`,
+   em `0.1.0`; hoje `0.1.2`: a `v0.1.0` foi recusada pela Play por target API 35 e a `v0.1.1` foi uma tag intermediária não publicada, com target 37 mas sem os PRs #46 e #50). O `versionCode` é **derivado**: `major*10000 + minor*100 + patch` (`0.1.0` → `100`, `0.1.2` → `102`,
    `1.2.3` → `10203`; limites major ≤ 210, minor/patch ≤ 99). Para lançar, altere o arquivo num PR
-   e, depois do merge na `main`, crie a tag: `git tag v0.1.1 && git push origin v0.1.1`.
+   e, depois do merge na `main`, crie a tag: `git tag v0.1.2 && git push origin v0.1.2`.
 2. **A tag `vX.Y.Z` dispara `release.yml`.** O job `plan` (sem secrets) confere que a tag aponta
    para um commit da `main`, que o `versionName` da tag é o de `version.properties` e que o
    `versionCode` é maior que o das outras tags; depois o job `release` espera a aprovação do
