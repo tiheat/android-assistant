@@ -97,12 +97,22 @@ Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o 
   branches* = só `main` e *admins bypass* desligado; os passos para recriar/conferir estão no
   [README](../../README.md#environment-release-já-configurado). Os secrets ficam no environment
   (`gh secret set … --env release`), não no repositório.
-- **Inputs:** `ref` (branch/tag/SHA, validado por regex), `artifact` (`apk`, `aab` ou `both`),
-  `version_name` e `version_code` (validados; repassados como `-PversionName`/`-PversionCode`,
-  que o Gradle também valida; com keystore de produção, `version_code` é obrigatório, porque o
-  padrão `1` do `build.gradle.kts` só servia para builds manuais; desde 24/12/2026 o padrão é
-  derivado de `version.properties` e, em tag, a Play é consultada no upload), `signing` (`auto`, `release`, `debug`), `require_sentry` e
-  `dry_run` (compila e valida sem enviar mapping ao Sentry e sem publicar artefato).
+- **Inputs:** `ref` (tag `vX.Y.Z` = modo release; branch/SHA = build ad-hoc, validado por regex),
+  `artifact` (`apk`, `aab` ou `both`), `version_name` e `version_code` (só ad-hoc; validados e
+  repassados como `-PversionName`/`-PversionCode`; vazios, valem os derivados de
+  `version.properties`), `signing` (`auto`, `release`, `debug`), `play_upload`, `require_sentry` e
+  `dry_run` (compila e valida sem enviar mapping ao Sentry, sem publicar artefato e sem enviar à Play).
+  Em tag, a Play é consultada no upload (e no `dry_run`, se houver credencial).
+- **Ad-hoc só na `main` (24/12/2026, revisão do PR #39):** o environment `release` avalia a ref do
+  disparo (`main`), não o input `ref`; sem trava, um ad-hoc de branch arbitrária compilaria código não
+  revisado com os secrets. O `plan` (sem secrets) recusa, com a mensagem, todo ref cujo commit não
+  seja ancestral de `origin/main`. Fica coerente com o fluxo de tag, que já exigia a `main`.
+- **Promoção substitui a faixa de destino:** `put_track` troca a lista de releases da faixa. O
+  `play-publish.py promote` imprime o que será substituído e recusa trocar release `inProgress`/`halted`
+  sem `--replace-rollout` (input `replace_rollout` do `promote.yml`).
+- **Python 3.10+:** o `play-publish.py` usa `str | None`; o runner `ubuntu-latest` atende e o script
+  falha com mensagem clara em versões antigas. Não fixei Python no `mise.toml` para não instalar mais
+  uma ferramenta no CI (`verificar` se o runner mudar de versão).
 - **Secrets, todos opcionais, só em GitHub Actions secrets** (nunca no git, nem em PR de fork, que
   não recebe secrets): `ANDROID_KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`,
   `KEY_PASSWORD`, `SENTRY_DSN`, `SENTRY_AUTH_TOKEN`. Cada passo recebe por `env` só o que usa; os
@@ -123,7 +133,7 @@ Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o 
   sem token/plugin, o run avisa (ou falha com `require_sentry`). Hoje o minify está desligado e o
   plugin não está na `main`: o token nunca é usado.
 - **Artefato:** só APK e/ou AAB e `SHA256SUMS`; o job confere a assinatura (`apksigner verify`,
-  `jarsigner -verify`) e publica como artifact `release-<formato>-<sha>-<assinatura>` com
+  `jarsigner -verify`) e publica como artifact `release-<formato>-<versão>-<sha>-<assinatura>` com
   **14 dias** de retenção. Resumo no job summary (assinatura, DSN presente/ausente, minify,
   mapping enviado, SHA-256).
 - **Mapping do R8 nunca no artifact:** o repositório é público e qualquer usuário logado baixa

@@ -98,7 +98,7 @@ class PlayPublishTest(unittest.TestCase):
         self.assertFalse(edit.committed)
 
     def _promote_args(self, **kw):
-        base = dict(version_code=200, from_track="internal", to_track="alpha", user_fraction=None, dry_run=False)
+        base = dict(version_code=200, from_track="internal", to_track="alpha", user_fraction=None, dry_run=False, replace_rollout=False)
         base.update(kw)
         return ns(**base)
 
@@ -116,6 +116,17 @@ class PlayPublishTest(unittest.TestCase):
         pp.cmd_promote(self._promote_args(to_track="production", user_fraction=0.1), lambda: edit)
         track, rel = edit.puts[0]
         self.assertEqual((track, rel["status"], rel["userFraction"]), ("production", "inProgress", 0.1))
+        self.assertTrue(edit.committed)
+
+    def test_promote_recusa_substituir_rollout_em_andamento(self):
+        tracks = [{"track": "internal", "releases": [{"name": "0.2.0", "versionCodes": ["200"]}]},
+                  {"track": "production", "releases": [{"name": "0.1.0", "versionCodes": ["100"], "status": "inProgress"}]}]
+        edit = FakeEdit(tracks=tracks)
+        with self.assertRaisesRegex(pp.PlayError, "inProgress"):
+            pp.cmd_promote(self._promote_args(to_track="production", user_fraction=1.0), lambda: edit)
+        self.assertFalse(edit.committed)
+        edit = FakeEdit(tracks=tracks)
+        pp.cmd_promote(self._promote_args(to_track="production", user_fraction=1.0, replace_rollout=True), lambda: edit)
         self.assertTrue(edit.committed)
 
     def test_promote_closed_completo(self):

@@ -2,15 +2,21 @@
 """Upload e promoção de AAB pela Google Play Developer API (ADR 0019). Só biblioteca padrão + openssl.
 
   play-publish.py upload  --aab ARQ --version-code N --version-name V [--track internal] [--status completed] [--dry-run]
-  play-publish.py promote --version-code N --from-track internal --to-track alpha|production [--user-fraction F] [--dry-run]
+  play-publish.py promote --version-code N --from-track internal --to-track alpha|production [--user-fraction F] [--replace-rollout] [--dry-run]
 
 Ambiente:
   PLAY_SERVICE_ACCOUNT_JSON  JSON da service account (nunca é impresso; vai a um arquivo 0600 só para assinar o JWT)
   PLAY_PACKAGE               applicationId (padrão com.tiago.lume)
 
+A promoção SUBSTITUI as releases da faixa de destino (a Play guarda uma lista por faixa): o script
+imprime o que será substituído e recusa trocar uma release em andamento/pausada (inProgress, halted)
+sem --replace-rollout.
+
 --dry-run abre um edit, faz todas as conferências (credencial, versionCode contra a Play, release na
 faixa de origem) e descarta o edit sem publicar nada. Sem credencial, sai com erro claro.
 """
+from __future__ import annotations
+
 import argparse
 import base64
 import json
@@ -27,6 +33,8 @@ import urllib.request
 API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications"
 UPLOAD = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications"
 SCOPE = "https://www.googleapis.com/auth/androidpublisher"
+if sys.version_info < (3, 10):
+    sys.exit("play-publish.py exige Python 3.10+ (o runner ubuntu-latest e o mise atendem)")
 TRACK_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -193,6 +201,13 @@ def cmd_promote(args, edit_factory) -> None:
     edit = edit_factory()
     try:
         source = release_in_track(edit, args.from_track, args.version_code)
+        existing = next((t.get("releases", []) for t in edit.get("tracks").get("tracks", []) if t.get("track") == args.to_track), [])
+        for rel in existing:
+            print(f"::warning title=Play::a promoção substitui a release '{rel.get('name', '?')}' de {args.to_track} "
+                  f"(status {rel.get('status')}, versionCodes {rel.get('versionCodes')})")
+        live = [r for r in existing if r.get("status") in ("inProgress", "halted")]
+        if live and not args.replace_rollout:
+            raise PlayError(f"{args.to_track} tem uma release {live[0].get('status')} que seria substituída: conclua/encerre o rollout no Console ou use replace_rollout")
         print(f"release '{source.get('name', '?')}' ({args.version_code}) encontrada em {args.from_track}")
         if args.dry_run:
             print("dry-run: nada promovido; edit descartado")
@@ -228,6 +243,7 @@ def main(argv=None) -> int:
     pr.add_argument("--from-track", default="internal")
     pr.add_argument("--to-track", required=True)
     pr.add_argument("--user-fraction", type=float)
+    pr.add_argument("--replace-rollout", action="store_true")
     pr.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     try:

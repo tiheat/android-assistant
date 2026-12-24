@@ -154,6 +154,9 @@ jobs:
               play_upload=no
             fi
           else
+            # O environment `release` olha a ref do disparo (main), não o input ref: sem esta checagem,
+            # um ad-hoc de branch arbitrária compilaria código não revisado com os secrets. Recusa.
+            git merge-base --is-ancestor "$sha" origin/main || fail "build ad-hoc recusado: o commit $sha (ref '${IN_REF:-$GH_REF_NAME}') não está na main. O job de release recebe secrets, então só compila código já mergeado; para testar uma branch use o CI de PR ou mergeie antes"
             [ "$play_upload" != "yes" ] || fail "play_upload=yes só vale para tag vX.Y.Z: builds ad-hoc nunca vão à Play"
             play_upload=no
             if [ -z "$version_name" ]; then version_name=$(bash .github/scripts/release-version.sh name); fi
@@ -233,6 +236,9 @@ jobs:
           fi
           # Envio à Play: yes falha sem credencial; auto só envia quando ela existe.
           play=no
+          if [ "$IN_PLAY_UPLOAD" = "yes" ] && [ "$IN_DRY_RUN" = "true" ] && [ "$HAS_PLAY" != "true" ]; then
+            fail "play_upload=yes com dry_run, mas o secret PLAY_SERVICE_ACCOUNT_JSON não existe no environment release: não há o que validar na Play"
+          fi
           if [ "$IN_PLAY_UPLOAD" != "no" ] && [ "$IN_DRY_RUN" != "true" ]; then
             if [ "$HAS_PLAY" = "true" ]; then
               play=yes

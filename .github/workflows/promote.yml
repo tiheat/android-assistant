@@ -31,6 +31,10 @@ on:
         description: 'Confirmação exata: "promover <tag> para <to_track>"'
         type: string
         required: true
+      replace_rollout:
+        description: "Permite substituir uma release em andamento/pausada (inProgress/halted) da faixa de destino. A promoção SEMPRE substitui as releases da faixa de destino"
+        type: boolean
+        default: false
       dry_run:
         description: "Valida credencial e a release na faixa de origem, sem promover"
         type: boolean
@@ -153,9 +157,11 @@ jobs:
           TO_TRACK: ${{ inputs.to_track }}
           USER_FRACTION: ${{ inputs.user_fraction }}
           DRY_RUN: ${{ inputs.dry_run }}
+          REPLACE_ROLLOUT: ${{ inputs.replace_rollout }}
         run: |
           set -euo pipefail
           args=(promote --version-code "$VERSION_CODE" --from-track "$FROM_TRACK" --to-track "$TO_TRACK")
           if [ -n "$USER_FRACTION" ]; then args+=(--user-fraction "$USER_FRACTION"); fi
+          if [ "$REPLACE_ROLLOUT" = "true" ]; then args+=(--replace-rollout); fi
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           python3 -I .github/scripts/play-publish.py "${args[@]}"

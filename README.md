@@ -426,7 +426,7 @@ O app é **privado por enquanto** (internal/closed testing); produção só depo
 git tag v0.1.0 && git push origin v0.1.0
 gh run watch --repo tiheat/lume-android-assistant
 
-# Build ad-hoc (qualquer branch/SHA; nunca vai à Play) ou refazer uma tag sem enviar
+# Build ad-hoc (só commit já na main; nunca vai à Play) ou refazer uma tag sem enviar
 gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main -f artifact=both -f dry_run=true
 gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main -f ref=v0.1.0 -f play_upload=no
 gh run download --repo tiheat/lume-android-assistant <run-id>   # artifact release-<formato>-<versão>-<sha>-<assinatura>
@@ -450,10 +450,11 @@ Num push de tag, `artifact=both` e `signing=release` são fixos: sem a upload ke
 | Environment | Usado por | Aprovação | Refs permitidas | Secrets |
 | --- | --- | --- | --- | --- |
 | `release` (já criado em 23/12/2026) | `release.yml` | `tiheat` (*prevent self-review* desligado; admins sem bypass) | `main` (branch) e **tags `v*`** | keystore (4), `SENTRY_*`, `PLAY_SERVICE_ACCOUNT_JSON` |
-| `release-prod` (**a criar**) | `promote.yml` | `tiheat` | `main` | `PLAY_SERVICE_ACCOUNT_JSON` |
+| `release-prod` (criado, aprovador `tiheat`, só `main`) | `promote.yml` | `tiheat` | `main` | `PLAY_SERVICE_ACCOUNT_JSON` |
 
 O push de tag roda com a ref `refs/tags/vX.Y.Z`, que a política "só `main`" do `release` recusaria.
-Adicione a política de tags e crie o `release-prod` (uma vez, por quem é dono do repositório):
+A política de tags `v*` do `release` e o `release-prod` são configurados uma vez por quem é dono do
+repositório (o `release-prod` já foi criado; os comandos servem para recriar/conferir):
 
 ```sh
 gh api -X POST repos/tiheat/lume-android-assistant/environments/release/deployment-branch-policies \
@@ -472,6 +473,13 @@ A política de tags `v*` sozinha deixaria qualquer pessoa com escrita criar uma 
 `main`; por isso o `plan` recusa tags fora da `main` **antes** do job com secrets. A aprovação
 protege contra disparo acidental, mas quem tem o token do dono aprova pela API: não deixe sessões de
 agente aprovarem deployments do `release` nem do `release-prod`.
+
+A promoção **substitui** as releases existentes da faixa de destino (a Play guarda uma lista por
+faixa): o run imprime o que será substituído e recusa trocar uma release `inProgress`/`halted`
+(por exemplo, um rollout em produção) a menos que `replace_rollout=true`.
+
+Um build ad-hoc (`ref` que não é tag) só é aceito se o commit estiver na `main`: o job de release
+recebe secrets, e o environment valida a ref do disparo, não o input `ref`.
 
 ### Secrets
 
