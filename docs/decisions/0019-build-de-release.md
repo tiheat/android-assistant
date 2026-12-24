@@ -4,7 +4,7 @@
   [PR #34](https://github.com/tiheat/lume-android-assistant/pull/34); versionamento por
   `version.properties`, release por tag, upload ao internal e promoção manual neste PR; primeiro run
   no GitHub, upload key, service account, primeiro AAB manual e R8 pendentes)
-- **Registrado em:** 23/12/2026 (atualizado em 24/12/2026)
+- **Registrado em:** 23/12/2026 (atualizado em 24/12/2026, incl. quantum-ready hybrid signing)
 - **Evidências:** [.github/workflows/release.yml](../../.github/workflows/release.yml),
   [.github/workflows/promote.yml](../../.github/workflows/promote.yml),
   [.github/scripts/release-build.sh](../../.github/scripts/release-build.sh),
@@ -63,15 +63,36 @@ Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o 
 
 ### Play App Signing x upload key
 
-- A **upload key** é o keystore de `ANDROID_KEYSTORE_BASE64`: só prova à Play que o AAB vem de nós.
-  Com Play App Signing, o Google guarda a **chave de assinatura do app** e reassina o que chega aos
-  usuários; se a upload key vazar, o Google permite redefini-la, e a chave do app não muda.
-- Os três arquivos `.der` baixados do Console em 24/12/2026 (`deployment_cert.der`,
-  `hybrid_classical_cert.der`, `hybrid_pqc_cert.der`) são **certificados públicos** da chave de
-  distribuição do Play App Signing: não têm chave privada, **não servem para assinar upload** e não
-  foram copiados para o repositório. Serve para registrar fingerprints em terceiros (Firebase,
-  Google Sign-In, App Links). Identidade comum: `C=US, ST=California, L=Mountain View,
+Fontes: [Play Console Help — Use Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
+e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://blog.google/security/security-for-the-quantum-era-implementing-post-quantum-cryptography-in-android/)
+(URL conferida em 24/12/2026).
+
+- **Upload key (nossa):** o keystore de `ANDROID_KEYSTORE_BASE64` (PKCS12, RSA 4096; a Play pede RSA
+  ≥ 2048 bits em Java keystore) só prova à Play que o AAB vem de nós. É **separada** das chaves de
+  assinatura do app e continua clássica: não há upload key pós-quântica nos docs atuais. O que se
+  registra no Console para ela é o **certificado público** da upload key (PEM), nunca o keystore. Se a
+  upload key vazar, o Google permite redefini-la, e as chaves do app não mudam.
+- **Chaves de assinatura do app (do Google):** com Play App Signing, o Google gera e guarda as chaves
+  e reassina o que chega aos usuários. Apps novos entram automaticamente no **quantum-ready hybrid
+  signing** (beta), com **três** chaves/certificados, e não uma única chave clássica:
+
+  | Certificado | Chave | Usada por |
+  | --- | --- | --- |
+  | `deployment_cert.der` | RSA 4096 clássica | blocos de assinatura para aparelhos **Android 16 ou anteriores** |
+  | `hybrid_classical_cert.der` | RSA 4096 clássica (nova) | blocos **híbridos** (Android 17+, APK Signature Scheme v3.2) |
+  | `hybrid_pqc_cert.der` | **ML-DSA-65** (OID `2.16.840.1.101.3.4.3.18` em *Public Key Algorithm* e *Signature Algorithm*) | blocos **híbridos** (Android 17+) |
+
+  Android 17+ verifica pelo v3.2 (clássica + PQC juntas); Android 16− verifica só a clássica. A
+  assinatura **v4** do Play **não é compatível** com o quantum-ready hybrid signing. O blog diz que,
+  mais tarde, será possível escolher as próprias chaves clássica/ML-DSA para o upgrade híbrido
+  delegado à Play; isso seria chave de assinatura do app, não upload key.
+- **Certificados baixados do Console em 24/12/2026:** os três `.der` acima são **certificados
+  públicos** dessas chaves de distribuição: não têm chave privada, **não servem para assinar upload**
+  e não foram copiados para o repositório. Identidade comum: `C=US, ST=California, L=Mountain View,
   O=Google Inc., OU=Android, CN=Android` (autoassinados), validade 24/12/2026 a 24/12/2056.
+- **Terceiros (Firebase, Google Sign-In, App Links/`assetlinks.json`):** com quantum-ready é preciso
+  cadastrar os fingerprints dos **três** certificados, não só de um; faltando algum, a verificação
+  falha nos aparelhos que usam aquele bloco de assinatura.
 
   | Arquivo | SHA-256 |
   | --- | --- |
@@ -79,8 +100,9 @@ Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o 
   | `hybrid_classical_cert.der` | `41:86:BF:CE:F1:2E:4E:45:E6:DB:49:A1:5C:28:61:D4:4E:38:CC:9F:EF:6A:82:CC:66:67:20:31:0D:55:57:F4` |
   | `hybrid_pqc_cert.der` | `97:F6:20:87:E2:22:C8:66:DD:1E:9D:C6:CC:24:EC:1A:32:6F:25:3A:84:99:1D:79:2E:70:EE:BE:84:FE:B8:31` |
 
-  Fingerprints obtidos com `openssl x509 -inform der -fingerprint -sha256` (`verificar` contra a
-  tela *App integrity* do Console antes de usar em terceiros).
+  Fingerprints obtidos com `openssl x509 -inform der -fingerprint -sha256`, conferidos pelo lead; a
+  conferência contra a tela *App integrity* do Console segue `verificar` antes de cadastrar em
+  terceiros (e se a Play trocar para chave própria ou migrar o app, os fingerprints mudam).
 
 ### Build manual (PR #34)
 

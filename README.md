@@ -524,12 +524,15 @@ do Sentry com o escopo mínimo de upload de debug files/releases do projeto.
    `app-release.aab` em *Testar e lançar → Testes → Teste interno → Criar release*, aceitando o
    **Play App Signing** (a Play passa a assinar o que os usuários instalam). O `versionCode` desse
    primeiro AAB conta: os próximos precisam ser maiores (use tags novas).
-2. **Upload key x chave de assinatura do app:** o keystore de `ANDROID_KEYSTORE_BASE64` é só a
-   *upload key*; o Google reassina com a chave de **Play App Signing**, que fica nos servidores
-   deles. Os três `.der` baixados do Console (`deployment_cert`, `hybrid_classical_cert`,
-   `hybrid_pqc_cert`) são **certificados públicos** dessa chave de distribuição (sem chave privada):
-   servem para cadastrar fingerprints em serviços de terceiros (ex.: Firebase, Google Sign-In, App
-   Links) e **não** servem para assinar o upload. Fingerprints e detalhes no ADR 0019.
+2. **Upload key x chaves de assinatura do app:** o keystore de `ANDROID_KEYSTORE_BASE64` é só a
+   *upload key* (RSA ≥ 2048, separada das chaves do app; no Console registra-se o certificado
+   público dela). O Google reassina com as chaves do **Play App Signing**, e apps novos entram no
+   **quantum-ready hybrid signing** (beta) com **três** certificados públicos, sem chave privada:
+   `deployment_cert` (RSA 4096, Android 16−), `hybrid_classical_cert` (RSA 4096) e
+   `hybrid_pqc_cert` (ML-DSA-65), os dois últimos para Android 17+ (v3.2; a assinatura v4 da Play não
+   é compatível). Em serviços de terceiros (Firebase, Google Sign-In, App Links) **registre os fingerprints
+   dos três**; nenhum deles serve para assinar o upload. Fingerprints, fontes e detalhes no
+   [ADR 0019](docs/decisions/0019-build-de-release.md#play-app-signing-x-upload-key).
 3. **Service account:** em *Google Cloud → IAM → Contas de serviço* crie uma conta com a Google Play
    Android Developer API habilitada, gere uma chave JSON e convide o e-mail dela em *Play Console →
    Usuários e permissões* com permissão de lançar/gerenciar testes do app. A API pode levar algumas
