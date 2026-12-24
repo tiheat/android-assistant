@@ -414,6 +414,15 @@ Decisões e limitações no [ADR 0019](docs/decisions/0019-build-de-release.md).
    à faixa `internal` pela Play Developer API (e antes confere que o `versionCode` é maior que o
    maior já conhecido pela Play). Sem o secret, o run avisa e deixa só o artifact (`play_upload=yes`
    falha em vez de avisar).
+   Depois que tudo isso deu certo (inclusive o upload à Play, quando havia envio), o job
+   **`github-release`** cria a **GitHub Release** da tag (título `vX.Y.Z`, notas com versionName,
+   versionCode, commit e link do run, mais as notas geradas pelo GitHub). A release **não tem
+   assets**: nenhum APK, AAB, mapping nem checksum é anexado (o binário fica só no artifact do
+   Actions, 14 dias). Só em tag; nunca em ad-hoc, `dry_run` nem PR. É idempotente: se a release da
+   tag já existe (re-run, dispatch com `ref` = tag), só confere o título e preserva notas e assets.
+   Se o upload à Play falhar, o job `release` falha e **não** sai GitHub Release (ela sinaliza versão
+   publicada); corrigida a Play, o re-run do workflow a cria. Só esse job tem `contents: write`, sem
+   secrets e sem environment; o job `release` (com secrets) segue com `contents: read`.
 4. **Promoção para closed/produção é um passo manual separado:** `promote.yml`
    (environment **`release-prod`**, aprovação do `tiheat`, confirmação digitada). Não compila nada;
    promove o mesmo `versionCode` que já está no internal.
