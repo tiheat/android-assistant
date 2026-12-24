@@ -159,6 +159,7 @@ bash .github/scripts/test-release-version.sh
 bash .github/scripts/test-github-release.sh
 python3 -I .github/scripts/test_play_publish.py
 python3 -I .github/scripts/test_workflow_choices.py
+python3 -I .github/scripts/test_workflow_checkout.py
 """
 
 [tasks.release-inspect]
