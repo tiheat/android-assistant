@@ -7,13 +7,13 @@ interno). O MCP do Play Console só lista imagens e não faz upload: suba os arq
 
 | Arquivo | Dimensão / formato | Tamanho | Onde vai na Play Console |
 | --- | --- | --- | --- |
-| `icone-512.png` | 512×512, PNG 32 bits (RGBA, alfa 100% opaco), quadrado sem cantos arredondados | ~158 KB (máx. 1 MB) | Presença na loja → Listagem principal → **Ícone do app** |
-| `grafico-destaque-1024x500.jpg` | 1024×500, JPEG sem alfa | ~82 KB (máx. 15 MB) | Listagem principal → **Gráfico de destaque** |
-| `screenshots/01-escuta.jpg` | 1080×1920, JPEG (9:16) | ~220 KB | Listagem principal → **Capturas de tela do smartphone** |
-| `screenshots/02-conversa.jpg` | idem | ~200 KB | idem |
-| `screenshots/03-aparencia.jpg` | idem | ~250 KB | idem |
-| `screenshots/04-assistente.jpg` | idem | ~290 KB | idem |
-| `screenshots/05-voz.jpg` | idem | ~270 KB | idem |
+| `icon-512.png` | 512×512, PNG 32 bits (RGBA, alfa 100% opaco), quadrado sem cantos arredondados | ~158 KB (máx. 1 MB) | Presença na loja → Listagem principal → **Ícone do app** |
+| `feature-graphic-1024x500.jpg` | 1024×500, JPEG sem alfa | ~82 KB (máx. 15 MB) | Listagem principal → **Gráfico de destaque** |
+| `screenshots/01-listening.jpg` | 1080×1920, JPEG (9:16) | ~220 KB | Listagem principal → **Capturas de tela do smartphone** |
+| `screenshots/02-conversation.jpg` | idem | ~200 KB | idem |
+| `screenshots/03-appearance.jpg` | idem | ~250 KB | idem |
+| `screenshots/04-assistant.jpg` | idem | ~290 KB | idem |
+| `screenshots/05-voice.jpg` | idem | ~270 KB | idem |
 
 Ordem de upload dos screenshots: 01 → 05.
 
@@ -44,12 +44,12 @@ fictícios. O ícone vem de `ic_launcher_background.xml` + `ic_launcher_foregrou
 ## Como subir
 
 1. Play Console → app Lume → **Crescer usuários → Presença na loja → Listagem principal da loja**.
-2. Em *Ícone do app* envie `icone-512.png`; em *Gráfico de destaque* `grafico-destaque-1024x500.jpg`.
+2. Em *Ícone do app* envie `icon-512.png`; em *Gráfico de destaque* `feature-graphic-1024x500.jpg`.
 3. Em *Capturas de tela do smartphone* arraste `screenshots/01…05` (nesta ordem) e **Salvar**.
 4. Opcional: confira com o MCP do Play Console (listagem de imagens) depois do envio.
 
 ## Regenerar
 
-`docs/play-store/src/gerar.sh` (macOS + Google Chrome; usa `sips` e Python 3 da stdlib). Fontes em
-`src/` (`icone.html`, `destaque.html`, `shot.html`); textos dos screenshots dentro do `gerar.sh`.
+`docs/play-store/src/generate.sh` (macOS + Google Chrome; usa `sips` e Python 3 da stdlib). Fontes em
+`src/` (`icon.html`, `feature-graphic.html`, `shot.html`); textos dos screenshots dentro do `generate.sh`.
 Troque a tela editando a linha correspondente (nome do preview em `docs/design/lume-v2/previews/`).
