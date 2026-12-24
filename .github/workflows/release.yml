@@ -1,44 +1,57 @@
-# Build de release manual (ADR 0019). Só workflow_dispatch: não roda em pull_request (nem de fork),
-# e só quem tem permissão de escrita no repositório consegue disparar. O job que lê secrets usa o
-# environment `release` (aprovação obrigatória, só a partir da main); os secrets ficam nele:
-#   ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD  assinatura de produção
+# Build de release (ADR 0019). Dois gatilhos: push de tag vX.Y.Z (fluxo normal) e workflow_dispatch
+# (build manual/ad-hoc, ou refazer uma tag). Nunca em pull_request (nem de fork). O job que lê
+# secrets usa o environment `release` (aprovação obrigatória do tiheat; branch `main` e tags `v*`);
+# os secrets ficam nele:
+#   ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD  upload key (assinatura)
+#   PLAY_SERVICE_ACCOUNT_JSON  service account da Play Developer API (upload à faixa internal)
 #   SENTRY_DSN          embutido no app (vazio = build sem Sentry)
 #   SENTRY_AUTH_TOKEN   upload do mapping R8, só quando o minify estiver ligado
-# Actions fixadas por SHA (o workflow manipula secrets); o comentário traz a versão.
-# Exemplo: gh workflow run release.yml --repo tiheat/lume-android-assistant -f artifact=both -f version_code=2
+# Fluxo: version.properties (versionName) -> tag vX.Y.Z na main -> build assinado (AAB+APK) -> upload
+# ao internal quando há credencial da Play. Promoção a closed/produção: promote.yml (environment
+# release-prod). Actions fixadas por SHA (o workflow manipula secrets); o comentário traz a versão.
+# Exemplos:
+#   git tag v0.1.0 && git push origin v0.1.0                       # release normal
+#   gh workflow run release.yml --repo tiheat/lume-android-assistant -f artifact=aab -f dry_run=true
 name: Release build
 
 on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
     inputs:
       ref:
-        description: "Branch, tag ou SHA a compilar (vazio = branch escolhida no disparo)"
+        description: "Tag vX.Y.Z (modo release), ou branch/SHA (build ad-hoc, nunca vai à Play). Vazio = branch do disparo"
         type: string
         default: ""
       artifact:
-        description: "Formato do artefato"
+        description: "Formato do artefato (tag vX.Y.Z com envio à Play exige aab ou both)"
         type: choice
         options: [apk, aab, both]
-        default: apk
+        default: both
       version_name:
-        description: "versionName (vazio = o do build.gradle.kts)"
+        description: "Só build ad-hoc: sobrescreve o versionName de version.properties (vazio = o do arquivo)"
         type: string
         default: ""
       version_code:
-        description: "versionCode inteiro, maior que o último publicado (obrigatório com keystore de produção)"
+        description: "Só build ad-hoc: sobrescreve o versionCode derivado (vazio = major*10000+minor*100+patch)"
         type: string
         default: ""
       signing:
-        description: "auto = keystore de produção se os secrets existirem, senão chave de debug; release = exige o keystore; debug = sempre chave de debug"
+        description: "auto = upload key se os secrets existirem, senão chave de debug; release = exige a upload key; debug = sempre chave de debug"
         type: choice
         options: [auto, release, debug]
+        default: auto
+      play_upload:
+        description: "Envio ao internal da Play (só tag vX.Y.Z): auto = envia se PLAY_SERVICE_ACCOUNT_JSON existir; yes = falha sem ele; no = nunca envia"
+        type: choice
+        options: [auto, yes, no]
         default: auto
       require_sentry:
         description: "Falha se SENTRY_DSN faltar (e SENTRY_AUTH_TOKEN, quando houver minify)"
         type: boolean
         default: false
       dry_run:
-        description: "Compila e valida, sem enviar mapping ao Sentry e sem publicar o artefato"
+        description: "Compila e valida (inclusive credencial e versionCode na Play, se houver), sem enviar mapping, sem publicar artifact e sem enviar à Play"
         type: boolean
         default: false
 
@@ -50,22 +63,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Sem secrets e sem environment: valida os inputs e fixa o commit. O resumo deste job é o que
-  # quem aprova o environment `release` confere antes de liberar os secrets.
+  # Sem secrets e sem environment: valida os inputs, as regras de tag/versão e fixa o commit. O resumo
+  # deste job é o que quem aprova o environment `release` confere antes de liberar os secrets.
   plan:
-    name: Valida inputs e fixa o commit
+    name: Valida inputs, tag e versão
     if: github.repository == 'tiheat/lume-android-assistant'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
+      mode: ${{ steps.resolve.outputs.mode }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      artifact: ${{ steps.resolve.outputs.artifact }}
+      signing: ${{ steps.resolve.outputs.signing }}
+      play_upload: ${{ steps.resolve.outputs.play_upload }}
+      version_name: ${{ steps.resolve.outputs.version_name }}
+      version_code: ${{ steps.resolve.outputs.version_code }}
     steps:
       - name: Valida inputs
         env:
           IN_REF: ${{ inputs.ref }}
           IN_VERSION_NAME: ${{ inputs.version_name }}
           IN_VERSION_CODE: ${{ inputs.version_code }}
-          IN_SIGNING: ${{ inputs.signing }}
         run: |
           set -euo pipefail
           fail() { echo "::error title=Release::$1"; exit 1; }
@@ -78,30 +97,78 @@ jobs:
           if [ -n "$IN_VERSION_NAME" ] && ! [[ "$IN_VERSION_NAME" =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$ ]]; then
             fail "version_name inválido: até 64 caracteres entre letras, números, . + _ -"
           fi
-          if [ "$IN_SIGNING" = "release" ] && [ -z "$IN_VERSION_CODE" ]; then
-            fail "signing=release exige version_code explícito, maior que o do último build publicado"
-          fi
 
-      - name: Checkout (só para fixar o commit)
+      # Histórico completo e tags: a tag precisa apontar para um commit da main e ser maior que as outras.
+      - name: Checkout (fixa o commit e confere tag/versão)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
 
-      - name: Fixa o commit e resume o pedido
+      - name: Fixa o commit, confere a tag e resume o pedido
         id: resolve
         env:
+          EVENT: ${{ github.event_name }}
+          GH_REF_NAME: ${{ github.ref_name }}
           IN_REF: ${{ inputs.ref }}
           IN_ARTIFACT: ${{ inputs.artifact }}
           IN_VERSION_NAME: ${{ inputs.version_name }}
           IN_VERSION_CODE: ${{ inputs.version_code }}
           IN_SIGNING: ${{ inputs.signing }}
+          IN_PLAY_UPLOAD: ${{ inputs.play_upload }}
           IN_REQUIRE_SENTRY: ${{ inputs.require_sentry }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
+          fail() { echo "::error title=Release::$1"; exit 1; }
           sha=$(git rev-parse HEAD)
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          semver_tag='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          mode=adhoc tag=""
+          if [ "$EVENT" = "push" ]; then
+            tag="$GH_REF_NAME"
+            [ "$sha" = "$GITHUB_SHA" ] || fail "o checkout ($sha) não é o commit da tag ($GITHUB_SHA)"
+          elif [[ "$IN_REF" =~ $semver_tag ]]; then
+            tag="$IN_REF"
+          fi
+          artifact="${IN_ARTIFACT:-both}" signing="${IN_SIGNING:-auto}" play_upload="${IN_PLAY_UPLOAD:-auto}"
+          version_name="$IN_VERSION_NAME" version_code="$IN_VERSION_CODE"
+          if [ -n "$tag" ]; then
+            mode=tag
+            [ "$EVENT" != "push" ] || { signing=release; artifact=both; }
+            [ -z "$IN_VERSION_NAME$IN_VERSION_CODE" ] || fail "version_name/version_code só valem em build ad-hoc: em tag a versão vem de version.properties"
+            [ "$(git rev-parse "refs/tags/$tag^{commit}")" = "$sha" ] || fail "a tag $tag não aponta para o commit compilado"
+            git merge-base --is-ancestor "$sha" origin/main || fail "a tag $tag aponta para um commit que não está na main: tagueie um commit já mergeado"
+            if ! out=$(bash .github/scripts/release-version.sh check-tag "$tag" 2>"$RUNNER_TEMP/version.err"); then
+              fail "$(cat "$RUNNER_TEMP/version.err")"
+            fi
+            version_name=$(sed -n 's/^version_name=//p' <<<"$out")
+            version_code=$(sed -n 's/^version_code=//p' <<<"$out")
+            if [ "$play_upload" != "no" ] && [ "$artifact" = "apk" ]; then
+              [ "$play_upload" != "yes" ] || fail "play_upload=yes exige artifact aab ou both"
+              play_upload=no
+            fi
+            if [ "$play_upload" != "no" ] && [ "$signing" = "debug" ]; then
+              [ "$play_upload" != "yes" ] || fail "play_upload=yes exige signing=release (a Play recusa a chave de debug)"
+              play_upload=no
+            fi
+          else
+            [ "$play_upload" != "yes" ] || fail "play_upload=yes só vale para tag vX.Y.Z: builds ad-hoc nunca vão à Play"
+            play_upload=no
+            if [ -z "$version_name" ]; then version_name=$(bash .github/scripts/release-version.sh name); fi
+            if [ -z "$version_code" ]; then version_code=$(bash .github/scripts/release-version.sh code "${version_name%%[-+]*}" 2>/dev/null || echo ""); fi
+          fi
+          {
+            echo "sha=$sha"
+            echo "mode=$mode"
+            echo "tag=$tag"
+            echo "artifact=$artifact"
+            echo "signing=$signing"
+            echo "play_upload=$play_upload"
+            echo "version_name=$version_name"
+            echo "version_code=$version_code"
+          } >> "$GITHUB_OUTPUT"
           {
             echo "### Pedido de build de release"
             echo ""
@@ -109,13 +176,14 @@ jobs:
             echo ""
             echo "| Item | Valor |"
             echo "| --- | --- |"
-            echo "| Disparado em | \`$GITHUB_REF_NAME\` por @$GITHUB_ACTOR |"
-            echo "| ref pedido | \`${IN_REF:-(branch do disparo)}\` |"
+            echo "| Disparo | $EVENT em \`$GITHUB_REF_NAME\` por @$GITHUB_ACTOR |"
+            echo "| Modo | $mode ${tag:+(tag \`$tag\`, commit na main, versão conferida com version.properties)} |"
             echo "| Commit a compilar | \`$sha\` — $(git log -1 --format=%s | tr -d '|' | cut -c1-100) |"
-            echo "| Artefato | $IN_ARTIFACT |"
-            echo "| versionName / versionCode | ${IN_VERSION_NAME:-padrão} / ${IN_VERSION_CODE:-padrão (1)} |"
-            echo "| signing | $IN_SIGNING |"
-            echo "| require_sentry / dry_run | $IN_REQUIRE_SENTRY / $IN_DRY_RUN |"
+            echo "| Artefato | $artifact |"
+            echo "| versionName / versionCode | ${version_name:-?} / ${version_code:-padrão} |"
+            echo "| signing | $signing |"
+            echo "| Envio à Play (internal) | $play_upload |"
+            echo "| require_sentry / dry_run | ${IN_REQUIRE_SENTRY:-false} / ${IN_DRY_RUN:-false} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
@@ -131,9 +199,12 @@ jobs:
       - name: Decide a assinatura e confere os secrets
         id: signing
         env:
-          IN_SIGNING: ${{ inputs.signing }}
-          IN_VERSION_CODE: ${{ inputs.version_code }}
+          IN_SIGNING: ${{ needs.plan.outputs.signing }}
+          IN_MODE: ${{ needs.plan.outputs.mode }}
+          IN_PLAY_UPLOAD: ${{ needs.plan.outputs.play_upload }}
           IN_REQUIRE_SENTRY: ${{ inputs.require_sentry }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+          HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
           HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
           HAS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD != '' }}
           HAS_KEY_ALIAS: ${{ secrets.KEY_ALIAS != '' }}
@@ -157,9 +228,21 @@ jobs:
             auto) if [ "$ks_count" -eq 4 ]; then signing=release; else signing=debug; fi ;;
             *) fail "signing inválido: $IN_SIGNING" ;;
           esac
-          if [ "$signing" = "release" ] && [ -z "$IN_VERSION_CODE" ]; then
-            fail "Assinatura de produção exige version_code explícito, maior que o do último build publicado (o padrão 1 só serve para builds manuais)"
+          if [ "$IN_MODE" = "tag" ] && [ "$signing" != "release" ]; then
+            fail "Release por tag exige a upload key: cadastre ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS e KEY_PASSWORD no environment release (ou use um build ad-hoc para testar com a chave de debug)"
           fi
+          # Envio à Play: yes falha sem credencial; auto só envia quando ela existe.
+          play=no
+          if [ "$IN_PLAY_UPLOAD" != "no" ] && [ "$IN_DRY_RUN" != "true" ]; then
+            if [ "$HAS_PLAY" = "true" ]; then
+              play=yes
+            elif [ "$IN_PLAY_UPLOAD" = "yes" ]; then
+              fail "play_upload=yes, mas o secret PLAY_SERVICE_ACCOUNT_JSON não existe no environment release (service account da Play Developer API; veja docs/decisions/0019-build-de-release.md)"
+            else
+              echo "::warning title=Play::PLAY_SERVICE_ACCOUNT_JSON não existe: o artefato será gerado, mas NÃO enviado à Play (envie o AAB manualmente no Console ou cadastre o secret)"
+            fi
+          fi
+          echo "play=$play" >> "$GITHUB_OUTPUT"
           if [ "$signing" = "debug" ]; then
             echo "::warning title=Assinatura::Artefato assinado com a chave de debug gerada neste runner: serve só para instalar/testar, não para a Play nem para atualizar uma instalação de outro run."
           fi
@@ -269,9 +352,9 @@ jobs:
 
       - name: Build de release (mise run release)
         env:
-          RELEASE_ARTIFACT: ${{ inputs.artifact }}
-          RELEASE_VERSION_NAME: ${{ inputs.version_name }}
-          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_ARTIFACT: ${{ needs.plan.outputs.artifact }}
+          RELEASE_VERSION_NAME: ${{ needs.plan.outputs.version_name }}
+          RELEASE_VERSION_CODE: ${{ needs.plan.outputs.version_code }}
           RELEASE_DEBUG_SIGNING: ${{ steps.signing.outputs.signing == 'debug' }}
           KEYSTORE_PASSWORD: ${{ steps.signing.outputs.signing == 'release' && secrets.KEYSTORE_PASSWORD || '' }}
           KEY_ALIAS: ${{ steps.signing.outputs.signing == 'release' && secrets.KEY_ALIAS || '' }}
@@ -284,8 +367,10 @@ jobs:
       - name: Confere artefatos e assinatura
         id: outputs
         env:
-          IN_ARTIFACT: ${{ inputs.artifact }}
+          IN_ARTIFACT: ${{ needs.plan.outputs.artifact }}
           MINIFY: ${{ steps.inspect.outputs.minify }}
+          WANT_NAME: ${{ needs.plan.outputs.version_name }}
+          WANT_CODE: ${{ needs.plan.outputs.version_code }}
         run: |
           set -euo pipefail
           out=app/build/outputs/release-artifact
@@ -294,6 +379,13 @@ jobs:
             apk=app/build/outputs/apk/release/app-release.apk
             [ -f "$apk" ] || { echo "::error title=Release::APK assinado não encontrado em $apk"; exit 1; }
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | grep -E '^Signer #1 certificate (DN|SHA-256)'
+            badging=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | grep '^package:')
+            if [ -n "$WANT_CODE" ] && ! grep -q "versionCode='$WANT_CODE'" <<<"$badging"; then
+              echo "::error title=Release::o APK não tem versionCode $WANT_CODE (esperado do version.properties/tag)"; exit 1
+            fi
+            if [ -n "$WANT_NAME" ] && ! grep -q "versionName='$WANT_NAME'" <<<"$badging"; then
+              echo "::error title=Release::o APK não tem versionName $WANT_NAME (esperado do version.properties/tag)"; exit 1
+            fi
             cp "$apk" "$out/"
           fi
           if [ "$IN_ARTIFACT" != "apk" ]; then
@@ -319,9 +411,10 @@ jobs:
           MINIFY: ${{ steps.inspect.outputs.minify }}
           UPLOAD_MAPPING: ${{ steps.inspect.outputs.upload_mapping }}
           HAS_SENTRY_DSN: ${{ secrets.SENTRY_DSN != '' }}
-          IN_ARTIFACT: ${{ inputs.artifact }}
-          IN_VERSION_NAME: ${{ inputs.version_name }}
-          IN_VERSION_CODE: ${{ inputs.version_code }}
+          PLAY: ${{ steps.signing.outputs.play }}
+          IN_ARTIFACT: ${{ needs.plan.outputs.artifact }}
+          IN_VERSION_NAME: ${{ needs.plan.outputs.version_name }}
+          IN_VERSION_CODE: ${{ needs.plan.outputs.version_code }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           {
@@ -331,12 +424,13 @@ jobs:
             echo "| --- | --- |"
             echo "| Commit | \`$(git rev-parse --short HEAD 2>/dev/null || echo '?')\` |"
             echo "| Artefato | ${IN_ARTIFACT} |"
-            echo "| versionName / versionCode | ${IN_VERSION_NAME:-padrão} / ${IN_VERSION_CODE:-padrão (1)} |"
+            echo "| versionName / versionCode | ${IN_VERSION_NAME:-?} / ${IN_VERSION_CODE:-?} |"
             echo "| Assinatura | ${SIGNING:-?} |"
             echo "| Sentry DSN | $([ "$HAS_SENTRY_DSN" = true ] && echo presente || echo 'ausente (sem Sentry)') |"
             echo "| Minify (R8) | ${MINIFY:-?} |"
             echo "| Mapping enviado ao Sentry | ${UPLOAD_MAPPING:-false} (nunca publicado no artifact) |"
-            echo "| dry_run | ${IN_DRY_RUN} |"
+            echo "| Enviado ao internal da Play | $([ "${PLAY:-no}" = yes ] && echo 'sim (veja o último passo)' || echo 'não') |"
+            echo "| dry_run | ${IN_DRY_RUN:-false} |"
             if [ -f "$RUNNER_TEMP/SHA256SUMS" ]; then
               echo ""
               echo '```'
@@ -350,10 +444,38 @@ jobs:
         if: ${{ !inputs.dry_run }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ inputs.artifact }}-${{ steps.outputs.outputs.sha }}-${{ steps.signing.outputs.signing }}
+          name: release-${{ needs.plan.outputs.artifact }}-${{ needs.plan.outputs.version_name }}-${{ steps.outputs.outputs.sha }}-${{ steps.signing.outputs.signing }}
           path: app/build/outputs/release-artifact/
           if-no-files-found: error
           retention-days: 14
+
+      # Depois do artifact: se a Play recusar, o AAB assinado continua disponível para envio manual.
+      - name: Envia o AAB ao internal da Play
+        if: steps.signing.outputs.play == 'yes'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION_NAME: ${{ needs.plan.outputs.version_name }}
+          VERSION_CODE: ${{ needs.plan.outputs.version_code }}
+        run: |
+          python3 -I .github/scripts/play-publish.py upload \
+            --aab app/build/outputs/release-artifact/app-release.aab \
+            --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --track internal
+
+      # dry_run: valida credencial e versionCode contra a Play sem enviar nada (edit descartado).
+      - name: Valida a Play (dry_run)
+        if: inputs.dry_run && needs.plan.outputs.mode == 'tag' && needs.plan.outputs.play_upload != 'no' && needs.plan.outputs.artifact != 'apk'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION_NAME: ${{ needs.plan.outputs.version_name }}
+          VERSION_CODE: ${{ needs.plan.outputs.version_code }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice title=Play::dry_run sem PLAY_SERVICE_ACCOUNT_JSON: validação da Play pulada"
+            exit 0
+          fi
+          python3 -I .github/scripts/play-publish.py upload --dry-run \
+            --aab app/build/outputs/release-artifact/app-release.aab \
+            --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --track internal
 
       - name: Remove o keystore
         if: always()

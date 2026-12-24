@@ -1,0 +1,161 @@
+# Promoção manual de uma release já enviada ao internal para closed/produção (ADR 0019).
+# Só workflow_dispatch, nunca automática. O job com a credencial da Play usa o environment
+# `release-prod` (aprovação obrigatória do tiheat; só a main) e exige uma confirmação digitada.
+# Não compila nada: promove o mesmo versionCode que já está na faixa de origem.
+# Secret (no environment release-prod): PLAY_SERVICE_ACCOUNT_JSON.
+# Exemplo (closed testing, faixa padrão "alpha"):
+#   gh workflow run promote.yml --repo tiheat/lume-android-assistant -f tag=v0.1.0 -f to_track=alpha \
+#     -f confirm="promover v0.1.0 para alpha"
+name: Promote release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag vX.Y.Z já enviada ao internal"
+        type: string
+        required: true
+      to_track:
+        description: "Faixa de destino: alpha (closed testing padrão), nome de uma closed track, ou production"
+        type: string
+        default: alpha
+      from_track:
+        description: "Faixa de origem"
+        type: string
+        default: internal
+      user_fraction:
+        description: "Só production: fração do rollout (0 < f <= 1; 1 = 100%). Obrigatório em production"
+        type: string
+        default: ""
+      confirm:
+        description: 'Confirmação exata: "promover <tag> para <to_track>"'
+        type: string
+        required: true
+      dry_run:
+        description: "Valida credencial e a release na faixa de origem, sem promover"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  # Sem secrets e sem environment: valida inputs, confirmação, tag na main e versão.
+  plan:
+    name: Valida a promoção
+    if: github.repository == 'tiheat/lume-android-assistant'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version_name: ${{ steps.check.outputs.version_name }}
+      version_code: ${{ steps.check.outputs.version_code }}
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: Valida inputs
+        env:
+          IN_TAG: ${{ inputs.tag }}
+          IN_TO: ${{ inputs.to_track }}
+          IN_FROM: ${{ inputs.from_track }}
+          IN_FRACTION: ${{ inputs.user_fraction }}
+          IN_CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error title=Promoção::$1"; exit 1; }
+          [[ "$IN_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "tag inválida: use vX.Y.Z"
+          [[ "$IN_TO" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || fail "to_track inválida"
+          [[ "$IN_FROM" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || fail "from_track inválida"
+          [ "$IN_TO" != "$IN_FROM" ] || fail "origem e destino iguais"
+          if [ "$IN_TO" = "production" ]; then
+            awk -v f="$IN_FRACTION" 'BEGIN { exit !(f ~ /^[0-9]+(\.[0-9]+)?$/ && f + 0 > 0 && f + 0 <= 1) }' \
+              || fail "production exige user_fraction em (0, 1], por exemplo 0.1 (10%) ou 1"
+          elif [ -n "$IN_FRACTION" ]; then
+            fail "user_fraction só vale para production"
+          fi
+          want="promover $IN_TAG para $IN_TO"
+          [ "$IN_CONFIRM" = "$want" ] || fail "confirmação diferente de: $want"
+
+      - name: Checkout da tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Confere tag, main e versão
+        id: check
+        env:
+          IN_TAG: ${{ inputs.tag }}
+          IN_TO: ${{ inputs.to_track }}
+          IN_FROM: ${{ inputs.from_track }}
+          IN_FRACTION: ${{ inputs.user_fraction }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error title=Promoção::$1"; exit 1; }
+          sha=$(git rev-parse HEAD)
+          git merge-base --is-ancestor "$sha" origin/main || fail "a tag $IN_TAG não aponta para um commit da main"
+          if ! out=$(bash .github/scripts/release-version.sh tag-version "$IN_TAG" 2>"$RUNNER_TEMP/version.err"); then
+            fail "$(cat "$RUNNER_TEMP/version.err")"
+          fi
+          {
+            echo "sha=$sha"
+            echo "$out"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Pedido de promoção"
+            echo ""
+            echo "Confira antes de aprovar o environment \`release-prod\`:"
+            echo ""
+            echo "| Item | Valor |"
+            echo "| --- | --- |"
+            echo "| Tag / commit | \`$IN_TAG\` / \`$sha\` |"
+            echo "| versionName / versionCode | $(sed -n 's/^version_name=//p' <<<"$out") / $(sed -n 's/^version_code=//p' <<<"$out") |"
+            echo "| De → para | \`$IN_FROM\` → \`$IN_TO\` ${IN_FRACTION:+(rollout $IN_FRACTION)} |"
+            echo "| Disparado por | @$GITHUB_ACTOR |"
+            echo "| dry_run | ${IN_DRY_RUN:-false} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    name: Promove na Play
+    needs: plan
+    if: github.repository == 'tiheat/lume-android-assistant'
+    # Aprovação obrigatória (tiheat), só a partir da main; o secret só chega depois dela.
+    environment: release-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Confere a credencial
+        env:
+          HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        run: |
+          if [ "$HAS_PLAY" != "true" ]; then
+            echo "::error title=Promoção::PLAY_SERVICE_ACCOUNT_JSON não existe no environment release-prod (service account da Play Developer API; veja docs/decisions/0019-build-de-release.md)"
+            exit 1
+          fi
+
+      # Só o script de promoção é necessário; o commit é o da tag validada pelo plan.
+      - name: Checkout da tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Promove (ou valida, com dry_run)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION_CODE: ${{ needs.plan.outputs.version_code }}
+          FROM_TRACK: ${{ inputs.from_track }}
+          TO_TRACK: ${{ inputs.to_track }}
+          USER_FRACTION: ${{ inputs.user_fraction }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=(promote --version-code "$VERSION_CODE" --from-track "$FROM_TRACK" --to-track "$TO_TRACK")
+          if [ -n "$USER_FRACTION" ]; then args+=(--user-fraction "$USER_FRACTION"); fi
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          python3 -I .github/scripts/play-publish.py "${args[@]}"
