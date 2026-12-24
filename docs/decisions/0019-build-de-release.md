@@ -69,9 +69,23 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
 
 - **Upload key (nossa):** o keystore de `ANDROID_KEYSTORE_BASE64` (PKCS12, RSA 4096; a Play pede RSA
   ≥ 2048 bits em Java keystore) só prova à Play que o AAB vem de nós. É **separada** das chaves de
-  assinatura do app e continua clássica: não há upload key pós-quântica nos docs atuais. O que se
-  registra no Console para ela é o **certificado público** da upload key (PEM), nunca o keystore. Se a
-  upload key vazar, o Google permite redefini-la, e as chaves do app não mudam.
+  assinatura do app e continua clássica: não há upload key pós-quântica nos docs atuais.
+  **Não há cadastro prévio de upload key:** num app novo em que a Play gera as chaves de assinatura
+  (hoje quantum-ready hybrid), a página *Assinatura de apps* não tem campo para o certificado de
+  upload, e **a chave que assina a primeira release vira a upload key**
+  ([developer.android.com — Configure a new app](https://developer.android.com/studio/publish/app-signing#configure-new-app)).
+  Logo, o primeiro AAB assinado com o nosso keystore, enviado à mão, define a upload key. O
+  certificado público (`lume-upload-certificate.pem`, guardado fora do repositório) só é usado depois,
+  para **pedir reset da upload key** (seção *Upload key certificate* → *Request upload key reset*, que
+  só aparece com a upload key já existente) ou num fluxo de app existente com upload key separada;
+  o keystore nunca é enviado. Se a upload key vazar, o Google permite redefini-la, e as chaves do app
+  não mudam.
+- **Estado observado no Console (24/12/2026, print do usuário, `com.tiago.lume`):** *Chave de
+  assinatura do app* **"Em uso"** com o selo **"Pronta para criptografia pós-quântica (Beta)"**, seções
+  *Chave clássica* e *Chave de criptografia pós-quântica*, botões *Mudar chave* e *Baixar
+  certificados*, *Chaves de assinatura do app anteriores* com primeiro uso em 24/12/2026 11:34, 0% de
+  base instalada e **nenhuma seção de upload key**. Nenhuma chave foi enviada pelo usuário: a Play
+  gerou todas as chaves de assinatura do app.
 - **Chaves de assinatura do app (do Google):** com Play App Signing, o Google gera e guarda as chaves
   e reassina o que chega aos usuários. Apps novos entram automaticamente no **quantum-ready hybrid
   signing** (beta), com **três** chaves/certificados, e não uma única chave clássica:
@@ -92,7 +106,11 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   O=Google Inc., OU=Android, CN=Android` (autoassinados), validade 24/12/2026 a 24/12/2056.
 - **Terceiros (Firebase, Google Sign-In, App Links/`assetlinks.json`):** com quantum-ready é preciso
   cadastrar os fingerprints dos **três** certificados, não só de um; faltando algum, a verificação
-  falha nos aparelhos que usam aquele bloco de assinatura.
+  falha nos aparelhos que usam aquele bloco de assinatura. **Atenção:** o snippet JSON de *Digital
+  Asset Links* gerado pelo Console lista **só** o fingerprint do `deployment_cert` (`25:6C:9A:AB…47:32`),
+  enquanto a Play Console Help manda cadastrar os três para quantum-ready; o que o `assetlinks.json`
+  realmente precisa é `verificar` quando configurarmos App Links (testar com os três e conferir a
+  verificação em aparelhos Android 17+ e 16−).
 
   | Arquivo | SHA-256 |
   | --- | --- |
