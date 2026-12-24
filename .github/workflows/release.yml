@@ -267,6 +267,17 @@ jobs:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
 
+      # O build usa o commit da tag (acima), mas os scripts do workflow (preparo/conferência do artefato,
+      # envio à Play) vêm do commit do workflow em execução: um re-dispatch de tag antiga (v0.1.1) não tem
+      # os scripts novos no commit da tag (exit 127). Path separado para não sobrescrever o checkout da tag.
+      - name: Checkout dos scripts do workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow-tools
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
       - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
@@ -380,7 +391,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           IN_ARTIFACT: ${{ needs.plan.outputs.artifact }}
-        run: bash .github/scripts/release-artifacts.sh prepare
+        run: bash workflow-tools/.github/scripts/release-artifacts.sh prepare
 
       # Sem success() implícito: publica mesmo com passo anterior falho, desde que o build tenha dado certo
       # e haja arquivos. dry_run nunca publica.
@@ -403,7 +414,7 @@ jobs:
           MINIFY: ${{ steps.inspect.outputs.minify }}
           WANT_NAME: ${{ needs.plan.outputs.version_name }}
           WANT_CODE: ${{ needs.plan.outputs.version_code }}
-        run: bash .github/scripts/release-artifacts.sh verify
+        run: bash workflow-tools/.github/scripts/release-artifacts.sh verify
 
       - name: Resumo
         if: always()
@@ -450,7 +461,7 @@ jobs:
           VERSION_NAME: ${{ needs.plan.outputs.version_name }}
           VERSION_CODE: ${{ needs.plan.outputs.version_code }}
         run: |
-          python3 -I .github/scripts/play-publish.py upload \
+          python3 -I workflow-tools/.github/scripts/play-publish.py upload \
             --aab app/build/outputs/release-artifact/app-release.aab \
             --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --track internal
 
@@ -466,7 +477,7 @@ jobs:
             echo "::notice title=Play::dry_run sem PLAY_SERVICE_ACCOUNT_JSON: validação da Play pulada"
             exit 0
           fi
-          python3 -I .github/scripts/play-publish.py upload --dry-run \
+          python3 -I workflow-tools/.github/scripts/play-publish.py upload --dry-run \
             --aab app/build/outputs/release-artifact/app-release.aab \
             --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --track internal
 

@@ -43,4 +43,16 @@ need("always()" not in play_if and "!cancelled()" not in play_if and "failure()"
      f"o envio à Play usa success() implícito (só com a conferência ok): {play_if}")
 need("always()" in steps["Remove o keystore"][1], "o keystore deve ser removido sempre")
 need("always()" in steps["Resumo"][1], "o resumo deve rodar sempre")
+# Scripts do workflow vêm do commit do workflow; o build segue no commit da tag (v0.1.1: tag sem os scripts).
+need(order.index("Checkout do commit aprovado") < order.index("Checkout dos scripts do workflow"), "scripts do workflow vêm depois do checkout da tag")
+tag_blk = steps["Checkout do commit aprovado"][0]
+need("needs.plan.outputs.sha" in tag_blk and "path:" not in tag_blk, "o checkout da tag (build) deve usar needs.plan.outputs.sha e a raiz do workspace")
+tools_blk = steps["Checkout dos scripts do workflow"][0]
+need(re.search(r"ref: \$\{\{ github\.workflow_sha \}\}", tools_blk), "scripts do workflow: ref deve ser github.workflow_sha")
+need("path: workflow-tools" in tools_blk, "scripts do workflow em path separado (não sobrescreve a tag)")
+for name, (blk, _) in steps.items():
+    need(not re.search(r"(?<!workflow-tools/)\.github/scripts/(release-artifacts|release-cert-info|play-publish)", blk),
+         f"{name}: scripts do release devem ser chamados de workflow-tools/, não do checkout da tag")
+need("workflow-tools/.github/scripts/release-artifacts.sh prepare" in prep_blk and "workflow-tools/.github/scripts/release-artifacts.sh verify" in ver_blk,
+     "prepare/verify devem usar workflow-tools/")
 print("ok   artifact publicado mesmo com passo posterior falho; Play só após conferência ok")
