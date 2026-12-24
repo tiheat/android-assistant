@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lume (carinha), conceito A do ADR 0021, variante Mare (ADR 0023). Grade de 108 dp; zona segura central de 66 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Brilho suave sob a carinha -->
+    <path android:pathData="M54,60.72m-40.32,0a40.32,40.32 0 1,1 80.64,0a40.32,40.32 0 1,1 -80.64,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="60.72"
+                android:gradientRadius="40.32">
+                <item android:offset="0" android:color="#4D0F766E" />
+                <item android:offset="1" android:color="#000F766E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Anel -->
+    <path
+        android:pathData="M54,54m-33.6,0a33.6,33.6 0 1,1 67.2,0a33.6,33.6 0 1,1 -67.2,0"
+        android:strokeColor="#0F766E"
+        android:strokeAlpha="0.42"
+        android:strokeWidth="1.5" />
+    <!-- Corpo -->
+    <path android:pathData="M26,55.12A24.64,29.12 0 0 1 50.64,26A31.36,24.64 0 0 1 82,50.64A29.12,31.36 0 0 1 52.88,82A26.88,26.88 0 0 1 26,55.12Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="43.92"
+                android:centerY="40.56"
+                android:gradientRadius="53.2">
+                <item android:offset="0" android:color="#D9F4F0" />
+                <item android:offset="0.5" android:color="#9ADCD3" />
+                <item android:offset="1" android:color="#0F766E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Olhos -->
+    <path
+        android:fillColor="#0B2E2B"
+        android:fillAlpha="0.66"
+        android:pathData="M44.12,50.71m-3.99,0a3.99,3.99 0 1,1 7.98,0a3.99,3.99 0 1,1 -7.98,0M63.88,50.71m-3.99,0a3.99,3.99 0 1,1 7.98,0a3.99,3.99 0 1,1 -7.98,0" />
+    <!-- Sorriso -->
+    <path
+        android:pathData="M59.42,60.63A5.76,4.94 0 0 1 48.58,60.63"
+        android:strokeColor="#0B2E2B"
+        android:strokeAlpha="0.66"
+        android:strokeWidth="2.57"
+        android:strokeLineCap="round" />
+</vector>

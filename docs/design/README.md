@@ -92,8 +92,10 @@ As previews fazem parte do código e passam pelo mesmo guardrail: nada de cores/
 
 ## Ícone e splash do Lume
 
-Decisão no [ADR 0021](../decisions/0021-rebrand-lume.md). Conceito **A, a carinha do Lume**, sempre
-no **tema Creme** (o launcher não conhece o tema escolhido no app).
+Decisão no [ADR 0021](../decisions/0021-rebrand-lume.md). Conceito **A, a carinha do Lume**. O ícone
+do launcher acompanha o tema escolhido no app ([ADR 0023](../decisions/0023-icone-por-tema.md),
+seção abaixo); splash e notificação ficam sempre no Creme. A tabela descreve o ícone do tema Creme
+(o padrão).
 
 | Peça | Arquivo | Cores |
 | --- | --- | --- |
@@ -114,3 +116,33 @@ no **tema Creme** (o launcher não conhece o tema escolhido no app).
   splash, notificação e telas com o nome (emulador API 37, build debug), mais a folha do conceito A
   aprovada (formas círculo/squircle, ícone temático e notificação). O launcher do emulador não
   aplica ícone temático; essa variante só aparece na folha do conceito.
+
+### Ícone do launcher por tema
+
+Decisão no [ADR 0023](../decisions/0023-icone-por-tema.md). Um ícone por tema, **só na versão clara**
+(o launcher não conhece o modo claro/escuro do app; no Android 13+ o ícone temático usa o
+monocromático, que é um só e já segue o papel de parede):
+
+| Tema | `mipmap` | Fundo | Brilhos | Corpo (gradiente) | Olhos/sorriso |
+| --- | --- | --- | --- | --- | --- |
+| Creme (padrão) | `ic_launcher` | `#FBF3EA` | `#FFBE9E` / `#B0CEB4` | `#FFDECF` → `#FFC3A8` → `#CC6B49` | `#3A2014` |
+| Maré | `ic_launcher_mare` | `#F1F7F6` | `#8ED8D0` / `#F2D9A0` | `#D9F4F0` → `#9ADCD3` → `#0F766E` | `#0B2E2B` |
+| Lavanda | `ic_launcher_lavanda` | `#F8F2FA` | `#D6A8F0` / `#F5D9B0` | `#F2E3FB` → `#DDB6F3` → `#74499A` | `#2A1638` |
+| Floresta | `ic_launcher_floresta` | `#F3F6EE` | `#9CCFA6` / `#F0BE8A` | `#E6F4E8` → `#A8D6B1` → `#3F6B4B` | `#132A19` |
+
+Fundo = `background` e extremo escuro do corpo = `primary` da paleta clara do tema
+(`LumePalettes`). O desenho é o mesmo do Creme; só as cores mudam
+(`drawable/ic_launcher_{background,foreground}_<tema>.xml`). Folha dos quatro:
+[`previews/icone-por-tema/icones-por-tema.svg`](lume-v2/previews/icone-por-tema/icones-por-tema.svg)
+(desenhada a partir dos mesmos valores; o launcher real é `verificar` no aparelho).
+
+**Como o launcher é trocado.** O manifest tem um `activity-alias` LAUNCHER por tema
+(`LauncherCreme`, `LauncherMare`, `LauncherLavanda`, `LauncherFloresta`) apontando para a
+`MainActivity`, que deixou de ser LAUNCHER. Só o Creme vem habilitado. `launcher/LauncherIconSync`
+liga o alias do tema e desliga os outros (`setComponentEnabledSetting` com `DONT_KILL_APP`, ligando
+antes de desligar), e `AssistantApplication` o aplica a cada start de processo (primeiro launch,
+upgrade, boot) e a cada troca em Configurações → Aparência. O launcher pode levar alguns segundos
+para atualizar o ícone.
+
+O que **não** acompanha o tema: splash (tema estático, anterior à leitura do DataStore), ícone de
+notificação (monocromático) e arte da Play Store.
