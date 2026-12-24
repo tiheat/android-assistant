@@ -23,6 +23,14 @@
 - **Frentes de voz/LLM:** PRs que implementam STT via LiteLLM atualizam o [ADR 0005](docs/decisions/0005-stt.md); PRs de TTS via LiteLLM atualizam o [ADR 0006](docs/decisions/0006-tts.md); ambos atualizam o índice no mesmo PR.
 - O `.github/pull_request_template.md` tem o item de checklist deste registro.
 
+## Página de detalhes na Play Store
+
+- Todo PR que muda **design** (UI, telas, ícone/launcher, splash, temas, fluxos visuais) e/ou **funcionalidades/comportamento** do app deve avaliar se a página de detalhes do app na Play Console precisa de atualização: título/nome, descrição curta e completa, ícone 512, gráfico de destaque, screenshots, novidades da versão, categoria, e-mail/site/política de privacidade e declarações relacionadas (ex.: Data safety/segurança de dados quando o comportamento de dados mudar).
+- Registre a análise no corpo do PR: o que foi atualizado na Play Console (ou o link/descrição da pendência) ou por que não se aplica.
+- O texto da página deve refletir só o que o app faz hoje, sem anunciar recursos não implementados. O app é privado/teste interno.
+- A configuração é feita na Play Console (pode ser via MCP do Play Console). PRs de feature de voz/LLM que mudem capacidades ou textos visíveis devem revisar isso também.
+- O `.github/pull_request_template.md` tem o item de checklist deste registro.
+
 ## Comandos
 
 - `mise run design-check`: guardrail do Design System (rápido, roda só o teste do guardrail).
