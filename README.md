@@ -666,6 +666,10 @@ Configuração do app no aparelho, checklist com o LiteLLM real, memória/bateri
 resultados: [docs/validacao-manual-aparelho.md](docs/validacao-manual-aparelho.md). Não é teste
 automatizado; a suíte e2e no aparelho é `mise run e2e-device` ([roteiro](docs/e2e-roteiro-device.md#roteiro-no-galaxy-a32)).
 
+## Política de Privacidade
+
+[`docs/legal/privacy-policy.md`](docs/legal/privacy-policy.md) (página HTML na mesma pasta, para o GitHub Pages) descreve os dados que o app trata, as permissões, o Sentry e os direitos do titular (LGPD). Mantenha-a em dia ao mudar dados, permissões, rede ou telemetria. Como publicar no GitHub Pages: [`docs/legal/README.md`](docs/legal/README.md).
+
 ## Versões
 
 O app compila e roda com `compileSdk`/`targetSdk` 37 ([ADR 0022](docs/decisions/0022-target-sdk-37.md)). As bibliotecas AndroidX continuam nas versões fixadas em `gradle/libs.versions.toml` (escolhidas para `compileSdk 35`; funcionam com o 37, mas ficam antigas): ao atualizá-las, suba Compose BOM, `activity-compose`, `core-ktx` e `lifecycle` em conjunto. O AGP 8.13.0 foi testado só até o `compileSdk` 36.1; por isso o `gradle.properties` tem `android.suppressUnsupportedCompileSdk=37.0` (remover ao subir o AGP).
