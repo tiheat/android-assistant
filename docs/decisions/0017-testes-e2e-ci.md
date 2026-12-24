@@ -149,6 +149,17 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
       ao inicializar o TTS (status=-1)"); com `<queries>`, `TTS_PROBE api=30 init=true` e os 3
       testes passam. CI x86_64 nas 3 APIs: `verificar`.
 
+19a. **Seed de modelos por arquivo (API 26)** (24/12/2026): o run 51625057353 (job "E2E completo
+    (emulador API 26)", 159570194193) falhou antes dos testes: o `tar -x` do toybox do API 26
+    tentava `chown 1001:1001` (uid/gid do runner, gravados pelo tar do host) como app e dava
+    `Operation not permitted`, sem extrair nada. `run-instrumented.sh` agora copia só os arquivos
+    faltando/divergentes, um a um, com `run-as sh -c 'cat > files/models/<rel>'` (o app grava com
+    o próprio uid, sem chown; `cat >` trunca e substitui divergentes). A verificação por
+    `stat -c %s` continua e `die` aborta se a cópia ou o tamanho falhar. Escolhido por ser o mais
+    simples: não depende de opções do toybox tar nem de root. Evidência local: emulador API 30
+    arm64 (cópia de 1.087.958 bytes íntegra por `cmp`, substituição de arquivo divergente,
+    subdiretórios); API 26 só no CI (`verificar`).
+
 20. **E2e é só teste automatizado** (pedido do usuário, 23/12/2026: "ou é teste automatizado ou não
     é"): o catálogo de `docs/e2e-roteiro-device.md` só tem cenários Smoke/Full/DeviceOnly/Host/JVM
     com teste ou script citado; `E2eCatalogTest` cobra isso. Saíram do catálogo os antigos D-03

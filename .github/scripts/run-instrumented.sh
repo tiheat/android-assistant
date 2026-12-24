@@ -70,18 +70,27 @@ if [ "$SEED_MODELS" = "true" ]; then
   if [ ! -d "$MODELS_DIR" ] || [ -z "$(find "$MODELS_DIR" -type f -print -quit)" ]; then
     die "$MODELS_DIR vazio; rode mise run device-models antes"
   fi
+  # Um arquivo por vez via "run-as sh -c 'cat > ...'": o app grava com o próprio uid. O tar tentava
+  # chown para o uid/gid do runner (1001) e o toybox do API 26 falhava ("chown: Operation not
+  # permitted"), sem extrair nada. cat > trunca, então um arquivo divergente é substituído.
+  seed_one() {
+    local rel="$1" file="$2" dir
+    dir="$(dirname "files/models/$rel")"
+    adb_sh "run-as $PKG mkdir -p $dir" || return 1
+    "$ADB" shell "run-as $PKG sh -c 'cat > files/models/$rel'" < "$file"
+  }
   missing=0
   while IFS= read -r file; do
     rel="${file#"$MODELS_DIR"/}"
     expected="$(wc -c < "$file" | tr -d ' ')"
     actual="$(adb_sh "run-as $PKG stat -c %s files/models/$rel" 2>/dev/null | tr -d '\r')"
-    [ "$actual" = "$expected" ] || missing=$((missing + 1))
+    if [ "$actual" != "$expected" ]; then
+      [ "$missing" -gt 0 ] || echo "==> Semeando modelos em files/models via run-as"
+      missing=$((missing + 1))
+      echo "    $rel ($expected bytes)"
+      seed_one "$rel" "$file" || die "falha ao copiar $rel para files/models"
+    fi
   done < <(find "$MODELS_DIR" -type f | sort)
-  if [ "$missing" -gt 0 ]; then
-    echo "==> Semeando modelos em files/models via run-as ($missing arquivo(s) faltando/divergentes)"
-    adb_sh "run-as $PKG mkdir -p files/models"
-    tar -C "$MODELS_DIR" -cf - . | "$ADB" shell "run-as $PKG tar -C files/models -xf -"
-  fi
   seeded=0
   while IFS= read -r file; do
     rel="${file#"$MODELS_DIR"/}"
