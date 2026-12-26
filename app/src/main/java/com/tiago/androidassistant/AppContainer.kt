@@ -23,6 +23,9 @@ import com.tiago.androidassistant.audio.wake.WakeKeywords
 import com.tiago.androidassistant.core.AndroidAudioFocus
 import com.tiago.androidassistant.core.AndroidNetworkStatus
 import com.tiago.androidassistant.core.AssistantConfig
+import com.tiago.androidassistant.agent.AgentTools
+import com.tiago.androidassistant.agent.LiteLlmAgentTools
+import com.tiago.androidassistant.agent.LiteLlmToolClient
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AudioCaptureMicrophone
 import com.tiago.androidassistant.core.KeyguardDeviceLock
@@ -227,7 +230,16 @@ class AppContainer(context: Context) {
             diagnostics = audioDiagnostics,
             surface = SystemAssistantSurface(appContext),
             deviceLock = TestHooks.deviceLock ?: keyguardDeviceLock,
+            agentTools = agentTools,
         )
+
+    /** Ferramentas do agente: MCP e busca web pelo LiteLLM, com a guarda do app (ADR 0024). */
+    private val agentTools: AgentTools by lazy {
+        LiteLlmAgentTools(
+            client = LiteLlmToolClient(cleartextPolicy = cleartextPolicy),
+            log = { Log.i(TAG, it) },
+        )
+    }
 
     /** Um receptor de tela/desbloqueio por processo, mesmo que o controlador seja remontado. */
     private val keyguardDeviceLock: KeyguardDeviceLock by lazy { KeyguardDeviceLock(appContext) }

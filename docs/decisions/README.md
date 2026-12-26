@@ -63,6 +63,7 @@ versionado junto do código.
 | [0021](0021-rebrand-lume.md) | Rebrand para Lume: nome, `applicationId` `com.tiago.lume` (package Kotlin intacto), ícone A (Creme fixo) e splash | em andamento (implementado no PR do rebrand; repo e projeto do Sentry renomeados; reinstalação no A32 `verificar`) |
 | [0022](0022-target-sdk-37.md) | Target/compile SDK 37 (Android 17): exigência da Play (≥36), AGP 8.13 com suppress, permissão de rede local, `versionName` 0.1.1 (depois 0.1.2) | em andamento (teclado: `adjustNothing` na MainActivity; build, testes JVM e smoke e2e no emulador API 37; A32 e Play `verificar`) |
 | [0023](0023-icone-por-tema.md) | Ícone do launcher acompanha o tema (activity-alias por tema, `DONT_KILL_APP`; splash e notificação ficam Creme) | em andamento (JVM e emulador API 30 verdes; correção do fechamento ao trocar de tema na próxima versão, emulador API 37 verde; launcher visual e A32 `verificar`) |
+| [0024](0024-ferramentas-agente-fase-2.md) | Ferramentas do agente, fase 2: `tool_calls` no SSE, laço no app (4 voltas, 8 s/ferramenta, 120 s), modo bloqueado só leitura (guarda do app), alias por estado (`leve`/`medio`), perfis separados opt-in, `buscar_web` | em andamento (validado contra o LiteLLM real em emulador/JVM, `allowed_tools` aplicado; voz e A32/S23 `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -149,6 +150,16 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   11 arquivos, 34 testes executados, 3 pulados permitidos e 0 falhas.
 
 ### Em andamento
+
+- **Ferramentas do agente — fase 2** (`openchamber/feat-agentic-tools-phase2`): o cliente de chat monta
+  `tool_calls` do SSE, o app roda o laço de ferramentas (até 4 voltas, 8 s por ferramenta, teto de
+  120 s, frase curta de espera falada), executa MCP por `/mcp-rest/tools/call` e a busca web
+  (`buscar_web`) pelo LiteLLM, e a guarda do app (`ToolPolicy`) só deixa leitura — bloqueado ou
+  não, escrita/sensível/desconhecida é recusada com resultado de erro e aviso. Modo padrão com uma
+  chave e alias pelo estado (`leve` bloqueado, `medio` desbloqueado); perfis separados opt-in em
+  Configurações → Agente; 422 `budget_exceeded` também falado. Validado contra o LiteLLM real
+  (emulador + JVM, `allowed_tools` aplicado); voz, perfis separados e A32/S23 `verificar`. [ADR 0024](0024-ferramentas-agente-fase-2.md),
+  [docs/design/lume-v2/README.md](../design/lume-v2/README.md#agente).
 
 - **Rebrand para Lume** (`chore/rebrand-lume`): app "Lume", projeto "Lume - Android Assistant" (repo e Sentry `lume-android-assistant`), `applicationId` `com.tiago.lume`, ícone adaptativo/monocromático/notificação com a carinha (Creme fixo) e splash com `core-splashscreen`. Repo do GitHub e projeto do Sentry (slug e nome) já renomeados (23/12/2026); falta a reinstalação no A32 (sem migração de dados) (`verificar`). [ADR 0021](0021-rebrand-lume.md), [docs/design/README.md](../design/README.md#ícone-e-splash-do-lume).
 

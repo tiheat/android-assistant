@@ -50,6 +50,8 @@ import com.tiago.androidassistant.ui.designsystem.LumeTone
 import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.R
 import com.tiago.androidassistant.audio.tts.remoteTtsUserMessage
+import com.tiago.androidassistant.agent.AgentMode
+import com.tiago.androidassistant.data.AgentSettings
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.data.SettingsFieldError
 import com.tiago.androidassistant.data.TtsEngine
@@ -117,16 +119,19 @@ fun SettingsScreen(
     var sttBusy by remember { mutableStateOf(false) }
     var sttTesting by remember { mutableStateOf(false) }
     var sttFeedback by remember { mutableStateOf<Feedback?>(null) }
+    var agentForm by remember { mutableStateOf(AgentForm()) }
 
     LaunchedEffect(Unit) {
         val saved = container.settingsRepository.read()
         baseUrl = saved.baseUrl
-        model = saved.model
+        // Instalação nova: sugere o alias padrão do desbloqueado (ADR 0024); só grava ao salvar.
+        model = saved.model.ifBlank { AgentSettings.DEFAULT_UNLOCKED_MODEL }
         systemPrompt = saved.systemPrompt
         hasStoredKey = saved.hasApiKey
         voice = saved.voice
         sttMode = saved.sttMode
         sttModel = saved.sttModel
+        agentForm = AgentForm.from(saved.agent)
         // URL http:// salva por build debug/versão anterior: sinaliza já ao abrir em release.
         baseUrlError = SettingsValidator.validateBaseUrl(saved.baseUrl, cleartextPolicy)
             .takeUnless { it == SettingsFieldError.REQUIRED }
@@ -364,6 +369,46 @@ fun SettingsScreen(
         }
     }
 
+    fun saveAgent() {
+        if (agentForm.busy) return
+        val form = agentForm
+        agentForm = form.copy(busy = true, feedback = null)
+        scope.launch {
+            agentForm = try {
+                container.settingsRepository.saveAgent(
+                    form.toSettings(),
+                    lockedApiKey = form.lockedProfile.apiKey.takeIf { it.isNotBlank() },
+                    unlockedApiKey = form.unlockedProfile.apiKey.takeIf { it.isNotBlank() },
+                )
+                AgentForm.from(container.settingsRepository.read().agent)
+                    .copy(feedback = Feedback(context.getString(R.string.settings_agent_saved), isError = false))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                form.copy(busy = false, feedback = Feedback(settingsErrorMessage(e), isError = true))
+            }
+        }
+    }
+
+    fun removeAgentProfileKey(mode: AgentMode) {
+        if (agentForm.busy) return
+        scope.launch {
+            try {
+                container.settingsRepository.clearAgentProfileKey(locked = mode == AgentMode.LOCKED)
+                val saved = container.settingsRepository.read().agent
+                agentForm = agentForm.copy(
+                    lockedProfile = agentForm.lockedProfile.copy(hasStoredKey = saved.lockedProfile.hasApiKey, apiKey = ""),
+                    unlockedProfile = agentForm.unlockedProfile.copy(hasStoredKey = saved.unlockedProfile.hasApiKey, apiKey = ""),
+                    feedback = Feedback(context.getString(R.string.settings_key_removed), isError = false),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                agentForm = agentForm.copy(feedback = Feedback(settingsErrorMessage(e), isError = true))
+            }
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose { container.stopVoicePreview() }
     }
@@ -477,6 +522,15 @@ fun SettingsScreen(
                 onTest = { testConnection() },
             )
         }
+
+        LumeSettingsSection(stringResource(R.string.settings_section_agent)) {
+            AgentSettingsSection(
+                form = agentForm,
+                onChange = { agentForm = it },
+                onRemoveProfileKey = ::removeAgentProfileKey,
+                onSave = ::saveAgent,
+            )
+        }
     }
 }
 
@@ -526,7 +580,7 @@ fun ConnectionCard(
                 label = stringResource(R.string.settings_model_label),
                 placeholder = stringResource(R.string.settings_model_hint),
                 isError = form.modelError != null,
-                supporting = fieldErrorText(form.modelError),
+                supporting = fieldErrorText(form.modelError) ?: stringResource(R.string.settings_model_supporting),
             )
             Column {
                 LumeTextField(

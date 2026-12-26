@@ -11,10 +11,21 @@ import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
 import com.tiago.androidassistant.audio.wake.WakeWordDetection
 import com.tiago.androidassistant.audio.wake.WakeWordDetector
 import com.tiago.androidassistant.data.AppSettings
+import com.tiago.androidassistant.agent.AgentMode
+import com.tiago.androidassistant.agent.AgentProfiles
+import com.tiago.androidassistant.agent.AgentTools
+import com.tiago.androidassistant.agent.AgentTurn
+import com.tiago.androidassistant.agent.ToolMessages
+import com.tiago.androidassistant.agent.ToolOutcome
+import com.tiago.androidassistant.agent.ToolRegistry
 import com.tiago.androidassistant.llm.ChatClient
+import com.tiago.androidassistant.llm.ChatEvent
 import com.tiago.androidassistant.llm.ChatMessage
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
+import com.tiago.androidassistant.llm.RetryNotice
+import com.tiago.androidassistant.llm.ToolCall
+import com.tiago.androidassistant.llm.ToolDefinition
 import com.tiago.androidassistant.llm.VoiceSystemPrompt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -23,17 +34,20 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
@@ -43,6 +57,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -111,6 +126,8 @@ class AssistantController(
      * ou [DeviceLock.Unlocked].
      */
     private val deviceLock: DeviceLock,
+    /** Ferramentas do agente (ADR 0024); [AgentTools.None] = turno só texto. */
+    private val agentTools: AgentTools = AgentTools.None,
 ) {
     private val _state = MutableStateFlow<AssistantState>(AssistantState.Stopped)
     val state: StateFlow<AssistantState> = _state.asStateFlow()
@@ -139,10 +156,17 @@ class AssistantController(
     /** [DeviceLock.lockPeriod] a que [lockedHistory] pertence; `null` = nenhum. */
     private var lockedPeriod: Long? = null
 
+    /** `litellm_session_id` da conversa normal; muda ao limpar a conversa. */
+    private var conversationSessionId = newSessionId()
+
+    /** `litellm_session_id` do contexto bloqueado; muda a cada descarte desse contexto. */
+    private var lockedSessionId = newSessionId()
+
     private fun resetLockedContext() {
         lockedHistory.clear()
         lockedEpoch++
         lockedPeriod = null
+        lockedSessionId = newSessionId()
     }
 
     // A fala corre num escopo próprio: a falha do stream do LLM vira estado do
@@ -336,6 +360,7 @@ class AssistantController(
         scope.launch {
             history.clear()
             resetLockedContext()
+            conversationSessionId = newSessionId()
             _messages.value = emptyList()
         }
     }
@@ -574,13 +599,6 @@ class AssistantController(
             warn(NOTICE_NOT_CONFIGURED, tone = speak)
             return
         }
-        val llmConfig = LlmConfig(
-            baseUrl = current.baseUrl,
-            model = current.model,
-            apiKey = current.apiKey.ifBlank { null },
-            systemPrompt = VoiceSystemPrompt.compose(current.systemPrompt),
-            turnBudgetMs = config.replyTimeoutMs,
-        )
         // Lido a cada interação: bloquear no meio de uma conversa já corta o contexto anterior.
         val locked = runCatching { deviceLock.isLocked() }.getOrDefault(true)
         val context = if (locked) {
@@ -598,6 +616,35 @@ class AssistantController(
         }
         val epoch = lockedEpoch
 
+        // Ferramentas (ADR 0024): perfil e política pelo estado do aparelho, a cada turno.
+        val turn = AgentTurn(
+            mode = if (locked) AgentMode.LOCKED else AgentMode.UNLOCKED,
+            baseUrl = current.baseUrl,
+            profile = AgentProfiles.resolve(current, if (locked) AgentMode.LOCKED else AgentMode.UNLOCKED),
+        )
+        val tools = if (turn.profile.toolsEnabled) {
+            runCatching { agentTools.definitions(turn) }.onFailure { log("Ferramentas indisponíveis", it) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        val agentContext = if (turn.profile.toolsEnabled) {
+            VoiceSystemPrompt.AgentContext(
+                locked = locked,
+                homeAssistant = tools.any { it is ToolDefinition.Mcp },
+                webSearch = tools.any { it is ToolDefinition.Function && it.name == ToolRegistry.WEB_SEARCH },
+            )
+        } else {
+            null
+        }
+        val llmConfig = LlmConfig(
+            baseUrl = current.baseUrl,
+            model = turn.profile.model,
+            apiKey = turn.profile.apiKey.ifBlank { null },
+            systemPrompt = VoiceSystemPrompt.compose(current.systemPrompt, agentContext),
+            turnBudgetMs = config.replyTimeoutMs,
+            sessionId = if (locked) lockedSessionId else conversationSessionId,
+        )
+
         val request = context.messages() + ChatMessage(ConversationHistory.ROLE_USER, text)
         val replyId = addMessage(MessageRole.ASSISTANT, "", MessageStatus.STREAMING)
         _state.value = AssistantState.Thinking
@@ -605,22 +652,68 @@ class AssistantController(
         val reply = StringBuilder()
         var completed = false
         var failure: Throwable? = null
-        val spokenRetry = Channel<String>(Channel.UNLIMITED)
-        val deltas = chatClient.streamChat(llmConfig, request) { retry ->
+        var deniedTools = false
+        // Falas fora da resposta (aviso de retry, frase de espera das ferramentas): mesma fila do
+        // TTS da resposta, sem fala concorrente; não entram no texto da tela nem no histórico.
+        val spoken = Channel<String>(Channel.UNLIMITED)
+        val onRetry: (RetryNotice) -> Unit = { retry ->
             // Espera de retry (ADR 0020): avisa na tela só se for perceptível (> 2 s).
             if (retry.delayMs > RETRY_NOTICE_UI_MS) _notice.value = NOTICE_RETRYING
-            // Voz: só se a espera for longa (> 4 s) e passa pelo mesmo TTS da resposta (fila única,
-            // sem fala concorrente); o texto da resposta na tela/histórico não inclui o aviso.
-            if (speak && retry.delayMs > RETRY_NOTICE_SPOKEN_MS) spokenRetry.trySend(SPOKEN_RETRYING)
+            // Voz: só se a espera for longa (> 4 s).
+            if (speak && retry.delayMs > RETRY_NOTICE_SPOKEN_MS) spoken.trySend(SPOKEN_RETRYING)
         }
-            .map { it.delta }
+        // Laço de ferramentas: cada volta é um request em streaming; o texto segue para a tela e
+        // o TTS como antes; `tool_calls` passam pela guarda e voltam como mensagens `tool`. As
+        // mensagens de ferramenta só valem dentro do turno (o histórico guarda só o texto).
+        val deltas: Flow<String> = flow {
+            val transcript = request.toMutableList()
+            var toolRounds = 0
+            var waitSpoken = false
+            var separate = false
+            while (true) {
+                val roundText = StringBuilder()
+                var calls: List<ToolCall> = emptyList()
+                chatClient.streamEvents(llmConfig, transcript.toList(), tools, onRetry).collect { event ->
+                    when (event) {
+                        is ChatEvent.Text -> {
+                            if (separate && event.delta.isNotEmpty()) {
+                                separate = false
+                                emit("\n")
+                            }
+                            roundText.append(event.delta)
+                            emit(event.delta)
+                        }
+                        is ChatEvent.ToolCalls -> calls = event.calls
+                    }
+                }
+                if (calls.isEmpty()) break
+                if (toolRounds >= config.maxToolRounds) {
+                    log("Limite de ${config.maxToolRounds} voltas de ferramentas atingido", null)
+                    if (reply.isNotEmpty()) emit("\n")
+                    emit(REPLY_TOOL_LIMIT)
+                    break
+                }
+                toolRounds++
+                if (speak && !waitSpoken && roundText.isBlank()) {
+                    waitSpoken = true
+                    spoken.trySend(waitPhrase(calls))
+                }
+                transcript += ChatMessage(ConversationHistory.ROLE_ASSISTANT, roundText.toString(), toolCalls = calls)
+                val outcomes = coroutineScope { calls.map { call -> async { runTool(call, turn) } }.awaitAll() }
+                calls.zip(outcomes).forEach { (call, outcome) ->
+                    if (outcome.denied) deniedTools = true
+                    transcript += ChatMessage(ChatMessage.ROLE_TOOL, outcome.content, toolCallId = call.id)
+                }
+                if (roundText.isNotBlank()) separate = true
+            }
+        }
             .onEach { delta ->
                 if (_notice.value == NOTICE_RETRYING) _notice.value = null
                 reply.append(delta)
                 updateMessage(replyId, reply.toString(), MessageStatus.STREAMING)
             }
             .onCompletion { cause ->
-                spokenRetry.close()
+                spoken.close()
                 if (_notice.value == NOTICE_RETRYING) _notice.value = null
                 when (cause) {
                     null -> completed = true
@@ -647,7 +740,7 @@ class AssistantController(
                                 }
                             }
                         }
-                        val speech = streamingTts.speak(merge(spokenRetry.receiveAsFlow(), deltas))
+                        val speech = streamingTts.speak(merge(spoken.receiveAsFlow(), deltas))
                         try {
                             speech.join()
                             // Teto por frase estourou (sintetizador sem onDone): além de
@@ -697,6 +790,9 @@ class AssistantController(
                 endReply(replyId, reply.toString(), MessageStatus.FAILED)
                 logLlmFailure(error)
                 warn(llmErrorMessage(error), tone = speak)
+                // Orçamento do mês esgotado (HTTP 422 budget_exceeded): não passa com o tempo,
+                // então o aviso também é falado.
+                if (speak && error is LlmException.Http && error.isBudgetExceeded) speakNotice(SPOKEN_BUDGET_EXCEEDED)
             }
             !completed -> endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
             reply.isBlank() -> {
@@ -705,8 +801,34 @@ class AssistantController(
             }
             else -> {
                 finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
+                if (deniedTools && _notice.value == null) {
+                    _notice.value = if (locked) NOTICE_TOOL_DENIED_LOCKED else NOTICE_TOOL_DENIED
+                }
                 ttsError?.let { warn("Sem voz: $it", tone = speak) }
             }
+        }
+    }
+
+    /** Executa um pedido de ferramenta com o teto [AssistantConfig.toolTimeoutMs]; nunca lança (exceto cancelamento). */
+    private suspend fun runTool(call: ToolCall, turn: AgentTurn): ToolOutcome = try {
+        withTimeoutOrNull(config.toolTimeoutMs) { agentTools.run(call, turn) }
+            ?: ToolOutcome(ToolMessages.TIMEOUT, isError = true).also {
+                log("Ferramenta passou de ${config.toolTimeoutMs} ms: ${call.name.take(80)}", null)
+            }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("Ferramenta falhou: ${call.name.take(80)}", e)
+        ToolOutcome("Erro ao executar a ferramenta.", isError = true)
+    }
+
+    /** Fala um aviso curto fora da resposta (com teto, para não segurar o turno). */
+    private suspend fun speakNotice(text: String) {
+        val job = streamingTts.speak(flowOf(text))
+        try {
+            if (withTimeoutOrNull(SPOKEN_NOTICE_TIMEOUT_MS) { job.join() } == null) streamingTts.stop()
+        } finally {
+            if (!job.isCompleted) streamingTts.stop()
         }
     }
 
@@ -785,6 +907,21 @@ class AssistantController(
         private const val RETRY_NOTICE_SPOKEN_MS = 4_000L
         internal const val SPOKEN_RETRYING = "Tentando de novo…\n"
         const val NOTICE_REPLY_TIMEOUT = "A resposta demorou demais e foi interrompida."
+        const val NOTICE_TOOL_DENIED_LOCKED =
+            "Com o celular bloqueado o Lume só faz consultas: o pedido de ação foi recusado."
+        const val NOTICE_TOOL_DENIED = "O Lume ainda só faz consultas: o pedido de ação foi recusado."
+
+        /** Fim do turno quando o modelo insiste em ferramentas depois de [AssistantConfig.maxToolRounds] voltas. */
+        const val REPLY_TOOL_LIMIT = "Não consegui concluir o pedido com as consultas que fiz."
+        const val SPOKEN_BUDGET_EXCEEDED = "O limite de uso do mês acabou. Ajuste o orçamento no servidor."
+        private const val SPOKEN_NOTICE_TIMEOUT_MS = 10_000L
+
+        /** Frase curta falada ao receber o primeiro pedido de ferramenta do turno (sem texto antes). */
+        internal fun waitPhrase(calls: List<ToolCall>): String =
+            if (calls.all { it.name == ToolRegistry.WEB_SEARCH }) "Vou pesquisar.\n" else "Um momento, vou verificar.\n"
+
+        private fun newSessionId(): String = "lume-" + UUID.randomUUID().toString()
+
         const val NOTICE_FOCUS_DENIED =
             "Áudio ocupado por outro app (ligação?): a resposta ficou só na tela."
 

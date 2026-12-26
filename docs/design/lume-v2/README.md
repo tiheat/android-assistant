@@ -66,6 +66,7 @@ LumeSettingsScaffold(título, voltar) {
     VoiceSettingsSection(…)                       // Voz (PR #10): motor, estilos, voz/tom, salvar/amostra
     LumeSettingsSection("Transcrição da fala") { … } // motor, aviso de privacidade, modelo, Salvar/Testar
     LumeSettingsSection("Conexão") { … }          // LLM: campos, Salvar, Testar conexão
+    LumeSettingsSection("Agente") { … }           // ferramentas, busca, alias bloqueado, perfis (ADR 0024)
 }
 ```
 
@@ -86,6 +87,25 @@ dela) e o resultado do teste/salvar aparece em `LumeNotice` dentro do cartão. P
 `settings-stt-device`, `settings-stt-litellm`, `settings-stt-testing` e `settings-stt-error` do catálogo
 ([`previews/settings-stt-*.webp`](previews/)); teste de UI em `TranscriptionCardDeviceTest`.
 
+### Agente
+
+**Agente** (ADR 0024): `AgentSettingsSection`
+([`AgentSettingsSection.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/settings/AgentSettingsSection.kt)),
+depois da Conexão. Um `LumeCard` “Ferramentas do agente” com `LumeSwitchRow` **Usar ferramentas**
+(`Sparkle`, `PRIMARY`; ligado por padrão). Ligado: nota em `bodySmall` atenuado (“só consulta”),
+`LumeSwitchRow` **Busca na web** (`Send`, `SECONDARY`), `LumeTextField` **Modelo com o celular
+bloqueado** (`leve`; o desbloqueado é o Modelo da Conexão) e **Servidores MCP** (`ha`), um
+`LumeDivider` e o `LumeSwitchRow` **Perfis separados para bloqueado e desbloqueado** (`Lock`,
+`TERTIARY`; desligado por padrão) com o texto do trade-off: “Simples: uma chave; o app protege o
+modo bloqueado. Avançado: o servidor também restringe o modo bloqueado; exige duas chaves
+configuradas no LiteLLM.”. Com perfis separados, os dois campos do modo simples somem e entram dois
+`LumeCard` (**Perfil bloqueado** / **Perfil desbloqueado**) com Modelo, Chave do perfil (senha,
+`LumeBadge` “Salva” e “Remover chave salva”, como a da Conexão; vazia usa a da Conexão) e Servidores
+MCP. Desligado “Usar ferramentas”, só a linha do switch aparece. O resultado de salvar aparece em
+`LumeNotice` e **Salvar** (`PRIMARY`) fica em `LumeActionRow` no fim da seção (vale para os cartões
+de perfil também). Prints: `settings-agent-default`, `settings-agent-profiles` e
+`settings-agent-off` do catálogo ([`previews/settings-agent-*.webp`](previews/)).
+
 ## Prints
 
 Gerados com o catálogo [`LumePreviewCatalog`](../../../app/src/main/java/com/tiago/androidassistant/ui/preview/LumePreviewCatalog.kt)
@@ -102,4 +122,5 @@ Telas: `idle`, `download`, `listen`, `capture`, `transcribe`, `think`, `speak`, 
 `panel-listening`, `panel-transcribing`, `panel-thinking`, `panel-speaking`, `panel-error`,
 `settings-appearance`, `settings-system`, `settings-voice-device`, `settings-voice-litellm`,
 `settings-voice-custom` (PR #10), `settings-stt-device`, `settings-stt-litellm`, `settings-stt-testing`,
-`settings-stt-error` (PR #12), `settings-connection`, `ds-gallery`.
+`settings-stt-error` (PR #12), `settings-connection`, `settings-agent-default`, `settings-agent-profiles`,
+`settings-agent-off` (ADR 0024), `ds-gallery`.

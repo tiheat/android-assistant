@@ -102,7 +102,7 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 | L-01 | Smoke | escuta ligada | resposta SSE em pedaços | texto inteiro na tela e falado; sem tom de erro | `E2eLlmDeviceTest#l01_respostaSseCompletaEFalada`, `LlmFailureMatrixTest` |
 | L-02 | Full | escuta ligada | SSE a conta-gotas (servidor vivo e lento) | chega inteiro, sem timeout | `E2eLlmDeviceTest#l02_sseLentoChegaInteiro` |
 | L-03 | Full | escuta ligada | conexão cai no meio do stream | parcial marcado como falho, "Erro do LLM: Falha de rede…", tom; 1 pedido | `E2eLlmDeviceTest#l03_quedaNoMeioDoStream` |
-| L-04 | Smoke | escuta ligada | HTTP 401/403 | "Chave de API inválida ou sem permissão."; corpo nunca na tela | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
+| L-04 | Smoke | escuta ligada | HTTP 401/403, 422 `budget_exceeded`, 429/5xx | "Chave de API inválida ou sem permissão." (e demais avisos); corpo nunca na tela; só o 422 é também falado (ADR 0024) | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
 | L-05 | Smoke | escuta ligada | HTTP 422 `budget_exceeded` (orçamento do LiteLLM) | "Orçamento de uso do LLM esgotado. Aumente o limite (budget) da chave…" (≠ rate limit) | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel`, `LlmFailureMatrixTest` |
 | L-06 | Smoke | escuta ligada | HTTP 429 | "Limite de uso do servidor atingido. Tente novamente em instantes." (2 pedidos: 1 retry, ADR 0020) | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |
 | L-07 | Smoke | escuta ligada | HTTP 500/503 | "Erro no servidor do LLM. Tente novamente em instantes." (2 pedidos: 1 retry, ADR 0020) | `E2eLlmDeviceTest#l04_errosHttpComAvisoAmigavel` |

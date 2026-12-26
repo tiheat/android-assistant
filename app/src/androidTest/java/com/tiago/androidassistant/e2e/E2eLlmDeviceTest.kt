@@ -115,7 +115,13 @@ class E2eLlmDeviceTest {
             assertEquals("pedidos no caso ${i + 1}", requests, h.llm.requestCount - requestsBefore)
         }
         assertEquals("1 retry só em 429/5xx", cases.sumOf { it.third }, h.llm.requestCount)
-        assertTrue("nada falado em erro", h.tts.spoken.isEmpty())
+        // Só o orçamento esgotado (422, não passa com o tempo) é falado (ADR 0024); os demais erros
+        // ficam no aviso na tela + tom.
+        assertEquals(
+            "só o aviso de orçamento é falado",
+            AssistantController.SPOKEN_BUDGET_EXCEEDED,
+            h.tts.spoken.joinToString(" "),
+        )
     }
 
     /** L-09: LLM travado: teto da resposta corta, avisa e volta a escutar (sem esperar o readTimeout de 60 s). */
