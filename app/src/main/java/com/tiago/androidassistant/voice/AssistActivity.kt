@@ -311,7 +311,7 @@ internal fun AssistPanel(
                         .weight(1f)
                         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                 ) {
-                    LumeStatusChip(stringResource(header.chip), waves = header.waves)
+                    LumeStatusChip(stringResource(header.chip), waves = header.waves, wavesMoving = header.wavesMoving)
                     LumeVSpace(AppTheme.spacing.xxs)
                     LumeText(stringResource(header.hint), AppTheme.typography.bodySmall, color = AppTheme.colors.muted)
                 }

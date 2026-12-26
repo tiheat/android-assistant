@@ -252,7 +252,7 @@ private fun Hero(ui: AssistantUiState, phase: LumeOrbPhase, actions: AssistantAc
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
-            LumeStatusChip(chip, waves = copy.waves)
+            LumeStatusChip(chip, waves = copy.waves, wavesMoving = copy.wavesMoving)
             Spacer(Modifier.padding(top = spacing.sm))
             LumeText(
                 stringResource(copy.title),
@@ -320,7 +320,7 @@ private fun CompactHeader(ui: AssistantUiState, phase: LumeOrbPhase) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
-            LumeStatusChip(chip, waves = copy.waves)
+            LumeStatusChip(chip, waves = copy.waves, wavesMoving = copy.wavesMoving)
             if (phase == LumeOrbPhase.SPEAK) {
                 copy.body?.let {
                     Spacer(Modifier.padding(top = AppTheme.spacing.xs))

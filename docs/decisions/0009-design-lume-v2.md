@@ -123,6 +123,10 @@ nas cores de ação/estado, `onPrimary` ≥ 3:1 sobre `tertiary`) e não cobra 3
 - Merge do PR #10 (seção Voz já portada para o DS no branch) e rebase/porte do PR #12.
 - Wake word “Hey Jarvis” vs nova (ex.: “Hey Lume”) segue em aberto ([ADR 0004](0004-wake-word.md)).
 
+## Atualização — mini ondas do selo (25/12/2026, `feat/animate-listening-icon`)
+
+O ícone de 3 barras do selo de estado agora pulsa em onda **só ao ouvir** (aguardando “Hey Jarvis” e capturando o comando): token `motion.chipWave` (900 ms, defasagem 150 ms, escala mín. 0,45; [design-system.md](lume-v2/design-system.md)). Transcrevendo/pensando/falando e estados passivos ficam estáticos. Só com a tela RESUMED e sem “remover animações”; leitura do `State` na fase de desenho (sem recomposição). Teste: `AssistantPresentationTest` (`wavesMoving`). Validação em movimento no A32 `verificar`.
+
 ## Links
 
 - [docs/design/lume-v2/README.md](../design/lume-v2/README.md) — especificação aprovada e mapa da implementação

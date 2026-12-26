@@ -125,4 +125,19 @@ class AssistantPresentationTest {
         assertEquals(listOf(3L, 4L), AssistPanelPresentation.exchange(messages, since = 2L).map { it.id })
         assertTrue(AssistPanelPresentation.exchange(messages, since = Long.MAX_VALUE).isEmpty())
     }
+
+    @Test
+    fun `mini ondas do selo so se mexem enquanto ouve`() {
+        for (state in allStates) {
+            val moving = AssistantPresentation.hero(state).wavesMoving
+            val expected = state is AssistantState.Listening || state is AssistantState.Capturing
+            assertEquals("hero $state", expected, moving)
+            // Quem se mexe tem mini ondas; nunca o contrário (ponto não anima).
+            if (moving) assertTrue(AssistantPresentation.hero(state).waves)
+        }
+        val wake = AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Listening)
+        assertTrue(wake.wavesMoving)
+        assertFalse(AssistPanelPresentation.header(PanelPhase.THINKING, AssistantState.Thinking).wavesMoving)
+        assertFalse(AssistPanelPresentation.header(PanelPhase.SPEAKING, AssistantState.Speaking).wavesMoving)
+    }
 }
