@@ -62,7 +62,16 @@ import com.tiago.androidassistant.audio.stt.encodeWav16
 import com.tiago.androidassistant.data.SttMode
 import com.tiago.androidassistant.data.SettingsValidator
 import com.tiago.androidassistant.llm.ChatMessage
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.tiago.androidassistant.net.CleartextPolicy
+import com.tiago.androidassistant.net.LocalNetwork
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
 import kotlinx.coroutines.CancellationException
@@ -156,13 +165,41 @@ fun SettingsScreen(
         }
     }
 
-    fun testConnection() {
+    // Android 17+: LAN (inclusive nome DNS que resolve para ela) exige ACCESS_LOCAL_NETWORK.
+    var afterLocalNetworkRequest by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val localNetworkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        afterLocalNetworkRequest?.invoke()
+        afterLocalNetworkRequest = null
+    }
+
+    fun localNetworkGranted() = Build.VERSION.SDK_INT < 37 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+        PackageManager.PERMISSION_GRANTED
+
+    suspend fun connectionFailureMessage(e: Throwable): String {
+        val blocked = (e is LlmException.Timeout || e is LlmException.Network) &&
+            !localNetworkGranted() && withContext(Dispatchers.IO) { LocalNetwork.needsPermission(baseUrl) }
+        return if (blocked) context.getString(R.string.settings_test_local_network_denied) else settingsErrorMessage(e)
+    }
+
+    fun testConnection(permissionAsked: Boolean = false) {
         if (isSaving || isTesting) return
         feedback = null
         if (!validateFields()) return
         scope.launch {
             isTesting = true
             try {
+                if (!permissionAsked && !localNetworkGranted() &&
+                    withContext(Dispatchers.IO) { LocalNetwork.needsPermission(baseUrl) }
+                ) {
+                    // Pede a permissão e refaz o teste com a resposta (concedida ou não).
+                    afterLocalNetworkRequest = { testConnection(permissionAsked = true) }
+                    isTesting = false
+                    localNetworkLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                    return@launch
+                }
                 val storedKey = container.settingsRepository.read().apiKey
                 val key = apiKeyInput.trim().ifEmpty { storedKey }
                 val config = LlmConfig(
@@ -191,11 +228,11 @@ fun SettingsScreen(
                     Feedback(context.getString(R.string.settings_test_empty_response), isError = false)
                 }
             } catch (e: TimeoutCancellationException) {
-                feedback = Feedback(LlmException.Timeout().message.orEmpty(), isError = true)
+                feedback = Feedback(connectionFailureMessage(LlmException.Timeout()), isError = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                feedback = Feedback(settingsErrorMessage(e), isError = true)
+                feedback = Feedback(connectionFailureMessage(e), isError = true)
             } finally {
                 isTesting = false
             }
@@ -437,7 +474,7 @@ fun SettingsScreen(
                 onSystemPrompt = { systemPrompt = it },
                 onRemoveKey = ::removeStoredKey,
                 onSave = ::saveSettings,
-                onTest = ::testConnection,
+                onTest = { testConnection() },
             )
         }
     }

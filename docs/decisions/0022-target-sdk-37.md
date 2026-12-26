@@ -54,8 +54,13 @@ plataformas 36.1 e 37.0 (Android 17) e `build-tools` 37.0.0; o AGP é o 8.13.0.
   mas repete esta correção em 2027. Descartada pelo pedido do usuário.
 - **Pedir `ACCESS_LOCAL_NETWORK` sempre:** mais simples, mas mostraria o diálogo a quem usa só Tailscale
   ou internet. Descartado pelo pedido condicional.
-- A heurística `LocalNetwork` não resolve DNS: um nome público que resolva para a LAN só falha quando o
-  sistema recusar a conexão (o usuário concede a permissão em Ajustes → Apps → Lume).
+- **Correção (bug no S23, Android 17):** a heurística só olhava o texto do host; `litellm.home.tieuil.com.br`
+  (DNS → 192.168.31.242) não pedia a permissão e o "Testar conexão"/LLM davam timeout. Agora
+  `LocalNetwork.needsPermission` resolve nomes DNS (fora da main) e pede a permissão se algum endereço for
+  RFC1918/link-local/ULA; IP público, loopback, `localhost` e `*.ts.net` continuam sem pedir; falha de DNS =
+  não pede. A tela do assistente usa isso (`needsLocalNetwork`); o "Testar conexão" pede a permissão antes de
+  testar e, se timeout/rede falhar com a permissão negada, mostra como permitir em Ajustes → Apps → Lume →
+  Permissões. Sem botão novo (sem mudança de design). Android < 37 inalterado.
 - Bibliotecas AndroidX ficam nas versões atuais (compatíveis com o 37 na prática); a atualização
   conjunta (Compose BOM, activity, core, lifecycle) segue como dívida separada.
 
@@ -63,6 +68,7 @@ plataformas 36.1 e 37.0 (Android 17) e `build-tools` 37.0.0; o AGP é o 8.13.0.
 
 - `mise run check` (testes JVM com `LocalNetworkTest`, `assembleDebug`, `lintDebug`): verde com
   `compileSdk 37`. `actionlint` sem achados nos workflows.
+- Correção de DNS: `mise run check` verde (`LocalNetworkTest` cobre resolver injetado: LAN, ULA, link-local, público, loopback, VPN, falha de DNS). **Pendente (`verificar`):** validar no S23 (ver PR).
 - `mise run e2e-smoke` no emulador `Pixel_10_Pro_XL` (Android 17, API 37, arm64) com o APK de
   `targetSdk 37`/`versionName 0.1.1`/`versionCode 101`: 12 testes, 0 falhas (1 ignorado pela própria suíte).
 - **Pendente (`verificar`):** smoke/validação manual no A32 (Android 13: o target novo não muda o comportamento

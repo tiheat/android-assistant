@@ -15,15 +15,19 @@ import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.data.ListeningPreference
 import com.tiago.androidassistant.net.LocalNetwork
 import com.tiago.androidassistant.service.AssistantService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AssistantUiState(
     val status: AssistantState = AssistantState.Stopped,
@@ -84,7 +88,9 @@ class AssistantViewModel(
 
     /** URL base na LAN: no Android 17 a tela pede ACCESS_LOCAL_NETWORK junto das outras permissões. */
     val needsLocalNetwork: StateFlow<Boolean> = settings
-        .map { LocalNetwork.isLocalNetworkUrl(it.baseUrl) }
+        .map { it.baseUrl }
+        .distinctUntilChanged()
+        .mapLatest { url -> withContext(Dispatchers.IO) { LocalNetwork.needsPermission(url) } }
         .catch { emit(false) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
