@@ -24,8 +24,7 @@ implementados na camada `com.tiago.androidassistant.ui.designsystem` (o `applica
    em erros/permissões; CTAs “Tentar novamente”, “Abrir ajustes”, “Abrir configurações”.
 6. **Carinha em todos os estados** (desligado, baixando, ouvindo, capturando, transcrevendo,
    pensando, falando, erro, sem permissão) com movimento comedido só nas fases ativas (piscar e
-   orelhas 4,8 s; boca 0,8–0,9 s; pontinhos 1,3 s), estados passivos estáticos, sem pulsos de anéis
-   nem morph; fallback estático com “remover animações” e fora de primeiro plano.
+   orelhas 4,8 s; boca 0,8–0,9 s; pontinhos 1,3 s), estados passivos estáticos, sem morph; desde a issue #82 o corpo/halo respiram e os dois anéis variam raio/alpha de leve (ADR 0009); fallback estático com “remover animações” e fora de primeiro plano.
 7. **Painel do assistente:** só **Abrir** (primário) e **Fechar** (mute); sem “Cancelar”, “Falar de
    novo” ou retry no erro. Fechar e toque fora param a fala e fecham; arrastar para cima no
    handle/cabeçalho abre o app (folha segue o dedo, ≥ 96 dp ou ≥ 600 dp/s, saída 220 ms, entrada do

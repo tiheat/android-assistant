@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proposta de movimento do Lume (pendente de aprovação)</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,sans-serif;background:var(--page,#fff);color:var(--pfg,#222)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 12px;border-bottom:1px solid #8884;position:sticky;top:0;background:var(--page,#fff);z-index:2}
+.bar label{display:flex;gap:6px;align-items:center;font-size:13px}
+select,button,input{font:inherit}
+button{padding:4px 10px;border-radius:8px;border:1px solid #8886;background:#8881;color:inherit;cursor:pointer}
+.note{padding:6px 12px;font-size:12px;opacity:.75}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;padding:10px 12px}
+.card{border-radius:14px;overflow:hidden;border:1px solid #8883;position:relative}
+.card canvas{display:block;width:100%;aspect-ratio:1/1}
+.cap{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;font-size:12px;background:linear-gradient(#0000,#0006);color:#fff}
+.cap b{font-size:13px}
+.strip{padding:0 12px 14px;display:none}
+.strip.on{display:block}
+.strip canvas{width:100%;display:block;border-radius:12px;border:1px solid #8883}
+.hide{display:none}
+</style></head><body>
+<div class="bar">
+ <label>Tema <select id="theme"><option value="Creme">Creme</option><option value="Mare" selected>Maré</option><option value="Lavanda">Lavanda</option><option value="Floresta">Floresta</option></select></label>
+ <label>Modo <select id="mode"><option value="Light">Claro</option><option value="Dark" selected>Escuro</option></select></label>
+ <label>Fase <select id="phase"><option value="idle">Desligado</option><option value="listen" selected>Ouvindo</option><option value="think">Pensando</option><option value="speak">Falando</option></select></label>
+ <label>Intensidade <input id="int" type="range" min="0.3" max="1.8" step="0.05" value="1"><span id="intv">1,00×</span></label>
+ <label>Velocidade <input id="spd" type="range" min="0.3" max="3" step="0.05" value="1"><span id="spdv">1,00×</span></label>
+ <button id="pp">Pausar</button>
+ <label><input id="view" type="checkbox"> Tira de quadros</label>
+</div>
+<div class="note">PROPOSTA pendente de aprovação — protótipo fiel ao <code>LumeOrb</code> (blob, orelhas, carinha, 2 anéis, halo e cores reais dos temas). Nada disto está implementado no app. "Antes" = o que está hoje no PR #74.</div>
+<div class="grid" id="grid"></div>
+<div class="strip" id="strip"><canvas id="sc"></canvas></div>
+<script>
+const PAL={"CremeLight":{"bg":"FFFBF3EA","ga":"80FFBE9E","gb":"6BB0CEB4","a":"FFFFC3A8","b":"FFCC6B49","face":"A83A2014","fg":"FF3A2A22"},"CremeDark":{"bg":"FF1B1411","ga":"33FF9670","gb":"298CAC8E","a":"FFFFD0B8","b":"FFD97855","face":"B226160E","fg":"FFFAEEE4"},"MareLight":{"bg":"FFF1F7F6","ga":"6B6ED1C4","gb":"66FFB496","a":"FFA8E6DE","b":"FF2E9C92","face":"AD122A2E","fg":"FF173238"},"MareDark":{"bg":"FF0E1A1D","ga":"3350C8BC","gb":"29FFAA8C","a":"FFA9E8E0","b":"FF3FA89E","face":"B8081C1E","fg":"FFEAF4F3"},"LavandaLight":{"bg":"FFF8F2FA","ga":"7ADFBDF6","gb":"70FFC4CE","a":"FFE3C5F4","b":"FF9A6BC0","face":"AD2A1834","fg":"FF2F2339"},"LavandaDark":{"bg":"FF17111D","ga":"33BE8CE2","gb":"26FFA0BE","a":"FFE7CCF7","b":"FFA77BCB","face":"B8140A1A","fg":"FFF8EEFC"},"FlorestaLight":{"bg":"FFF3F6EE","ga":"7AAED2A6","gb":"66F6CB96","a":"FFC6E2CB","b":"FF5E9270","face":"AD182414","fg":"FF22301F"},"FlorestaDark":{"bg":"FF11170F","ga":"2E96BE82","gb":"24EBB478","a":"FFC2E2C8","b":"FF6A9E7C","face":"B80A1208","fg":"FFEEF5E7"}};
+// ARGB hex -> [r,g,b,a]
+const C=h=>[parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16),parseInt(h.slice(6,8),16),parseInt(h.slice(0,2),16)/255];
+const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${(a===undefined?c[3]:a*c[3]).toFixed(3)})`;
+const rgbaA=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+const light=c=>[c[0]+(255-c[0])*.45,c[1]+(255-c[1])*.45,c[2]+(255-c[2])*.45,c[3]].map((v,i)=>i<3?Math.round(v):v);
+
+// Variantes. Amplitudes em fração; períodos em s; sinal negativo no período = sentido contrário.
+// ring: alpha base 0.18 (externo) / 0.42 (interno) -> vai até *Hi; r = fração do raio; arcs = arcos de brilho girando no anel externo.
+const V={
+ antes:{name:"Antes (PR #74 atual)",tag:"quase imperceptível",breath:{s:.025,T:5.2,halo:.12,ha:.10},
+   outer:{T:8.6,r:-.025,a0:.18,a1:.18*.65,phase:0},inner:{T:6.8,r:.035,a0:.42,a1:.42*.65,phase:0},arcs:[],echo:0,innerWob:0,blob:[],rot:0},
+ A:{name:"A · Equilibrada ★ recomendada",tag:"claramente visível, calma",breath:{s:.03,T:5.2,halo:.16,ha:.12},
+   outer:{T:6.2,r:-.03,a0:.18,a1:.50,phase:0},inner:{T:7.4,r:.03,a0:.42,a1:.62,phase:.5},
+   arcs:[{span:100,T:16,peak:.62}],echo:0,innerWob:0,
+   blob:[{k:2,a:.022,T:9,ph:0},{k:3,a:.016,T:-13,ph:1.3}],rot:40},
+ B:{name:"B · Contida",tag:"discreta, mas visível",breath:{s:.02,T:5.6,halo:.12,ha:.10},
+   outer:{T:7,r:-.02,a0:.18,a1:.36,phase:0},inner:{T:8,r:.02,a0:.42,a1:.54,phase:.5},
+   arcs:[],echo:0,innerWob:0,
+   blob:[{k:2,a:.012,T:12,ph:0},{k:3,a:.009,T:-17,ph:1.3}],rot:0},
+ C:{name:"C · Expressiva / orgânica",tag:"viva, mais ousada",breath:{s:.04,T:5.2,halo:.22,ha:.16},
+   outer:{T:5.6,r:-.045,a0:.18,a1:.62,phase:0},inner:{T:6.6,r:.04,a0:.42,a1:.72,phase:.5},
+   arcs:[{span:80,T:12,peak:.8},{span:70,T:-18,peak:.6}],echo:5.6,innerWob:.012,
+   blob:[{k:2,a:.032,T:7,ph:0},{k:3,a:.024,T:-10,ph:1.3},{k:4,a:.010,T:14,ph:2.1}],rot:22}
+};
+const ORDER=['antes','A','B','C'];
+
+// Blob original: 4 arcos elípticos (44% 56% 52% 48% / 52% 44% 56% 48%) amostrados em pontos 0..1.
+const BLOB=(()=>{const pts=[];const q=(cx,cy,rx,ry,a0)=>{for(let i=0;i<40;i++){const a=(a0+90*i/40)*Math.PI/180;pts.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)])}};
+ q(.44,.52,.44,.52,180);q(.44,.44,.56,.44,270);q(.48,.44,.52,.56,0);q(.48,.52,.48,.48,90);return pts})();
+
+const S=360,DP=168,SC=S/DP*0.84; // canvas 360px, orbe de 168dp
+const st={theme:'Mare',mode:'Dark',phase:'listen',I:1,spd:1,paused:false,t:0,freeze:null};
+const q=new URLSearchParams(location.search);
+if(q.get('theme'))st.theme=q.get('theme');if(q.get('mode'))st.mode=q.get('mode');if(q.get('phase'))st.phase=q.get('phase');
+if(q.get('t')!==null&&q.get('t')!=='')st.freeze=parseFloat(q.get('t'));
+if(q.get('I'))st.I=parseFloat(q.get('I'));
+
+function pulse(t,T,ph){return .5-.5*Math.cos(2*Math.PI*(t/T+(ph||0)))} // 0..1..0 suave
+
+function drawOrb(ctx,v,t,pal,phase,I,ox,oy,sc){
+ const P=pal,a=C(P.a),b=C(P.b),face=C(P.face);
+ const blobS=122,cx=DP/2,cy=DP/2;
+ ctx.save();ctx.translate(ox,oy);ctx.scale(sc,sc);ctx.translate(-DP/2,-DP/2);
+ const br=pulse(t,v.breath.T,0)*I; const bodyScale=1+v.breath.s*br;
+ const vv=v;
+ // halo
+ const hR=blobS*.72*(1+v.breath.halo*br);
+ let g=ctx.createRadialGradient(cx,cy+blobS*.12,0,cx,cy+blobS*.12,hR);
+ g.addColorStop(0,rgbaA(b,.30+v.breath.ha*br));g.addColorStop(1,rgbaA(b,0));
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy+blobS*.12,hR,0,7);ctx.fill();
+ // anel interno (raio blob/2+10%)
+ const ri=blobS/2+blobS*.1, ro=DP/2-1;
+ const pi=pulse(t,v.inner.T,v.inner.phase)*I, po=pulse(t,v.outer.T,v.outer.phase)*I;
+ // interno
+ ctx.lineWidth=1.5;
+ const ra=ri*(1+v.inner.r*pi), aIn=v.inner.a0+(v.inner.a1-v.inner.a0)*pi*(v.inner.a1>=v.inner.a0?1:1);
+ ctx.strokeStyle=rgbaA(b,Math.max(0,Math.min(1,aIn)));
+ ctx.beginPath();
+ if(v.innerWob){for(let i=0;i<=120;i++){const th=i/120*Math.PI*2;const w=1+v.innerWob*I*Math.cos(3*th-2*Math.PI*t/9)*1;const x=cx+Math.cos(th)*ra*w,y=cy+Math.sin(th)*ra*w;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath()}
+ else ctx.arc(cx,cy,ra,0,7);
+ ctx.stroke();
+ // eco (ondulação que nasce no anel interno e vai ao externo, esmaecendo)
+ if(v.echo){const ph=((t/v.echo)%1+1)%1;const e=1-Math.pow(1-ph,2);const r=ri*1.03+(ro-ri*1.03)*e;ctx.lineWidth=1.2;ctx.strokeStyle=rgbaA(b,.34*I*(1-ph)*(ph<.08?ph/.08:1));ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke()}
+ // externo (1 dp)
+ const rO=ro*(1+v.outer.r*po), aOut=v.outer.a0+(v.outer.a1-v.outer.a0)*po;
+ ctx.lineWidth=1;ctx.strokeStyle=rgbaA(b,Math.min(1,aOut));ctx.beginPath();ctx.arc(cx,cy,rO,0,7);ctx.stroke();
+ // arcos de brilho que giram no anel externo
+ for(const A of v.arcs){const dir=A.T<0?-1:1;const ang0=2*Math.PI*t/Math.abs(A.T)*dir;const span=A.span*Math.PI/180;const N=40;ctx.lineWidth=2.2;ctx.lineCap='round';
+  for(let i=0;i<N;i++){const s0=i/N,s1=(i+1)/N;const al=A.peak*Math.sin(Math.PI*(s0+s1)/2)*Math.min(1,I);ctx.strokeStyle=rgbaA(b,al);ctx.beginPath();ctx.arc(cx,cy,rO,ang0+s0*span,ang0+s1*span+.01);ctx.stroke()}}
+ ctx.lineCap='butt';
+ // corpo
+ ctx.save();ctx.translate(cx,cy);ctx.scale(bodyScale,bodyScale);
+ // orelhas (ouvindo)
+ const ears=phase==='listen';
+ const tw=phase==='listen'?earTw(t)*8:0;
+ if(ears){for(const s of [-1,1]){ctx.save();ctx.rotate(s*tw*Math.PI/180);const ex=s*blobS*.34,ey=-blobS*.42;const eg=ctx.createRadialGradient(ex-blobS*.03,ey-blobS*.04,0,ex-blobS*.03,ey-blobS*.04,blobS*.16);eg.addColorStop(0,rgba(a,1));eg.addColorStop(1,rgba(b,1));ctx.fillStyle=eg;ctx.beginPath();ctx.arc(ex,ey,blobS*.105,0,7);ctx.fill();ctx.restore()}}
+ // forma: harmônicos viajando + giro lento
+ const rot=v.rot?2*Math.PI*t/v.rot:0;
+ ctx.beginPath();
+ for(let i=0;i<BLOB.length;i++){let px=(BLOB[i][0]-.5),py=(BLOB[i][1]-.5);const th=Math.atan2(py,px);let d=0;
+  for(const h of v.blob){d+=h.a*I*Math.cos(h.k*th-2*Math.PI*t/h.T+h.ph)}
+  const k=1+d;px*=k;py*=k;const cr=Math.cos(rot),sr=Math.sin(rot);const rx=(px*cr-py*sr)*blobS,ry=(px*sr+py*cr)*blobS;
+  i?ctx.lineTo(rx,ry):ctx.moveTo(rx,ry)}
+ ctx.closePath();
+ const tlx=-blobS/2,tly=-blobS/2;
+ g=ctx.createRadialGradient(tlx+blobS*.32,tly+blobS*.26,0,tlx+blobS*.32,tly+blobS*.26,blobS*.95);
+ g.addColorStop(0,rgba(light(a),1));g.addColorStop(.5,rgba(a,1));g.addColorStop(1,rgba(b,1));
+ ctx.fillStyle=g;ctx.fill();
+ drawFace(ctx,phase,t,face);
+ ctx.restore();ctx.restore();
+}
+function earTw(t){const T=4.8,x=(t%T)*1000,m=T*500;if(x<m-200||x>m+480)return 0;const f=x=>x*x*(3-2*x);if(x<m)return f((x-(m-200))/200);if(x<m+220)return 1-1.6*f((x-m)/220);return -.6+.6*f((x-m-220)/260)}
+function blink(t){const T=4.8,x=(t%T)*1000,m=T*500;if(x<m||x>m+80)return 0;return x<m+40?(x-m)/40:1-(x-m-40)/40}
+function drawFace(ctx,phase,t,ink){
+ const u=1,fy=-4*u,col=rgba(ink),lw=2.6*u;ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=lw;ctx.lineCap='round';
+ const lookUp=phase==='think';const eyeY=lookUp?fy-2:fy,eyeDx=12;
+ if(phase==='idle'){for(const s of[-1,1]){ctx.beginPath();ctx.moveTo(s*eyeDx-5.5,eyeY);ctx.lineTo(s*eyeDx+5.5,eyeY);ctx.stroke()}}
+ else{const r=4.4,sq=1-.85*(phase==='listen'?blink(t):0);for(const s of[-1,1]){ctx.beginPath();ctx.ellipse(s*eyeDx,eyeY,r,r*sq,0,0,7);ctx.fill()}}
+ if(lookUp){for(let i=0;i<3;i++){const ph=((t*1000-i*160)%1300+1300)%1300/1300;const k=ph<.3?ph/.3:ph<.6?1-(ph-.3)/.3:0;ctx.globalAlpha=.85;ctx.beginPath();ctx.arc((i-1)*7,eyeY-15-k*3,1.9,0,7);ctx.fill();ctx.globalAlpha=1}}
+ const mY=fy+9;
+ const arc=(cx,top,w,h,s,sw)=>{ctx.beginPath();ctx.ellipse(cx,top+h/2,w/2,h/2,0,s*Math.PI/180,(s+sw)*Math.PI/180);ctx.stroke()};
+ if(phase==='speak'){for(let i=0;i<5;i++){const an=.5-.5*Math.cos(2*Math.PI*(t-i*.15)/1.6);const h=4+7*an,x=(i-2)*6;ctx.lineWidth=2.8;ctx.beginPath();ctx.moveTo(x,mY+3-h/2);ctx.lineTo(x,mY+3+h/2);ctx.stroke()}}
+ else if(phase==='think')arc(0,mY-4-4.5+4.5-0,10,9,20,140);
+ else arc(0,mY-5,14,12,20,140);
+}
+function bg(ctx,pal){const bgc=C(pal.bg),ga=C(pal.ga),gb=C(pal.gb);ctx.fillStyle=rgba(bgc);ctx.fillRect(0,0,S,S);
+ let r=S*.75;let g=ctx.createRadialGradient(S,0,0,S,0,r);g.addColorStop(0,rgba(ga));g.addColorStop(1,rgbaA(ga,0));ctx.fillStyle=g;ctx.fillRect(0,0,S,S);
+ g=ctx.createRadialGradient(0,S*.85,0,0,S*.85,r*.7);g.addColorStop(0,rgba(gb));g.addColorStop(1,rgbaA(gb,0));ctx.fillStyle=g;ctx.fillRect(0,0,S,S)}
+
+const grid=document.getElementById('grid');const cards={};
+for(const k of ORDER){const d=document.createElement('div');d.className='card';const c=document.createElement('canvas');c.width=c.height=S;const cap=document.createElement('div');cap.className='cap';cap.innerHTML=`<b>${V[k].name}</b><br>${V[k].tag}`;d.append(c,cap);grid.append(d);cards[k]=c.getContext('2d')}
+const sc=document.getElementById('sc');
+function pal(){return PAL[st.theme+st.mode]}
+function render(t){const p=pal();document.documentElement.style.setProperty('--page',rgba(C(p.bg)));document.documentElement.style.setProperty('--pfg',rgba(C(p.fg)));
+ const stripOn=document.getElementById('view').checked;grid.classList.toggle('hide',stripOn);document.getElementById('strip').classList.toggle('on',stripOn);
+ if(!stripOn){for(const k of ORDER){const ctx=cards[k];ctx.setTransform(1,0,0,1,0,0);bg(ctx,p);drawOrb(ctx,V[k],t,p,st.phase,st.I,S/2,S/2,SC)}}
+ else renderStrip(p)}
+const TS=[0,1.3,2.6,3.9,5.2,7.8]; // quadros da tira
+function renderStrip(p){const w=170,h=170,n=TS.length;sc.width=w*n;sc.height=(h+18)*ORDER.length+20;const ctx=sc.getContext('2d');ctx.fillStyle=rgba(C(p.bg));ctx.fillRect(0,0,sc.width,sc.height);
+ ORDER.forEach((k,r)=>{TS.forEach((t,c)=>{ctx.save();ctx.beginPath();ctx.rect(c*w,r*(h+18),w,h);ctx.clip();ctx.translate(c*w,r*(h+18));
+  const s2=document.createElement('canvas');s2.width=s2.height=S;const x2=s2.getContext('2d');bg(x2,p);drawOrb(x2,V[k],t,p,st.phase,st.I,S/2,S/2,SC);ctx.drawImage(s2,0,0,w,h);ctx.restore();
+  ctx.fillStyle=rgba(C(p.fg),.8);ctx.font='11px system-ui';if(c===0)ctx.fillText(V[k].name,4,r*(h+18)+h+13);else ctx.fillText('t='+t+' s',c*w+4,r*(h+18)+h+13)})})}
+for(const [id,key] of [['theme','theme'],['mode','mode'],['phase','phase']]){const el=document.getElementById(id);el.value=st[key];el.onchange=()=>{st[key]=el.value;render(st.t)}}
+const iI=document.getElementById('int'),sS=document.getElementById('spd');iI.value=st.I;
+iI.oninput=()=>{st.I=+iI.value;document.getElementById('intv').textContent=st.I.toFixed(2).replace('.',',')+'×';render(st.t)};
+sS.oninput=()=>{st.spd=+sS.value;document.getElementById('spdv').textContent=st.spd.toFixed(2).replace('.',',')+'×'};
+document.getElementById('view').onchange=()=>render(st.t);
+const pp=document.getElementById('pp');pp.onclick=()=>{st.paused=!st.paused;pp.textContent=st.paused?'Retomar':'Pausar'};
+if(q.get('strip')==='1')document.getElementById('view').checked=true;
+if(q.get('bar')==='0')document.querySelector('.bar').style.display='none';
+if(st.freeze!==null){render(st.freeze)}
+else{render(0);let last=performance.now();(function loop(n){const dt=(n-last)/1000;last=n;if(!st.paused){st.t+=dt*st.spd}
+ if(!document.hidden&&!document.getElementById('view').checked)render(st.t);requestAnimationFrame(loop)})(last)}
+</script></body></html>

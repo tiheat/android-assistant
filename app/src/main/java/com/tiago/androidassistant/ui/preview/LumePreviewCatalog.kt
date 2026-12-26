@@ -177,7 +177,7 @@ object LumePreviewCatalog {
         listOf(
             "settings-appearance", "settings-system", "settings-voice-device", "settings-voice-litellm",
             "settings-voice-custom",
-        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery", "ds-conversation")
+        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery", "ds-conversation", "backdrop")
 
     private const val MOTION_SUFFIX = "-motion"
 
@@ -282,6 +282,8 @@ object LumePreviewCatalog {
                 }
             }
             "ds-conversation" -> ConversationGallery()
+            // Só o fundo (círculos de brilho): estático nas previews; "backdrop-motion" liga a deriva/respiração.
+            "backdrop" -> LumeBackground { }
             else -> Gallery()
         }
     }
@@ -391,6 +393,18 @@ private fun PreviewListenFlorestaLight() = LumePreviewCatalog.Render("listen", L
 @Preview(name = "Principal · ouvindo · Floresta escuro", widthDp = 360, heightDp = 800)
 @Composable
 private fun PreviewListenFlorestaDark() = LumePreviewCatalog.Render("listen", LumeThemeId.FLORESTA, dark = true)
+
+@Preview(name = "Fundo · círculos estáticos · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewBackdropStatic() = LumePreviewCatalog.Render("backdrop", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Fundo · círculos animados · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewBackdropMotion() = LumePreviewCatalog.Render("backdrop-motion", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Principal · Lume e anéis animados · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenMotion() = LumePreviewCatalog.Render("listen-motion", LumeThemeId.MARE, dark = true)
 
 @Preview(name = "Principal · capturando · Creme claro", widthDp = 360, heightDp = 800)
 @Composable
