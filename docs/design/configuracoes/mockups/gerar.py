@@ -352,8 +352,6 @@ def modelfield(label: str, value: str, tag: str = "", supporting: str = "", plac
 
 def model_sheet(context: str, filt: int, rows: list[tuple[str, str, bool]], state: str = "list", query: str = "") -> str:
     """Seletor de modelos (proposta `LumeModelPickerSheet`). rows: (id, tag, atual)."""
-    chips = "".join(f'<div class="chip{" sel" if i == filt else ""}">{c}</div>'
-                    for i, c in enumerate(["Conversa", "Voz", "Transcrição", "Todos"]))
     search = field("Buscar", query, "Buscar modelo", focus=bool(query))
     if state == "loading":
         body = ('<div class="small muted">Buscando modelos em litellm.casa.lan…</div>'
@@ -364,17 +362,22 @@ def model_sheet(context: str, filt: int, rows: list[tuple[str, str, bool]], stat
                          "<b>Servidor:</b> litellm.casa.lan · GET /v1/models\n<b>Chave:</b> a do rascunho (não exibida)", open_=True)
                 + '<div class="small muted">O modelo atual (medio) continua valendo.</div>'
                 + actions(btn("Tentar de novo", "soft"), btn("Digitar nome")))
+    elif state == "empty":
+        body = ('<div class="small muted" style="padding:12px 0">Nenhum modelo de voz nesta chave. '
+                'O servidor não informou outros tipos.</div>'
+                + actions(btn("Mostrar todos", "soft"), btn("Digitar nome")))
     else:
         items = "".join(
             f'<div class="mrow{" sel" if cur else ""}"><div class="grow"><div class="id">{mid}</div>'
             f'{f"<div class=summary>{tag}</div>" if tag else ""}</div>{icon("check", 20) if cur else ""}</div>'
             for mid, tag, cur in rows)
         body = f'<div class="opts">{items}</div>'
-    foot = ('<div class="sheetfoot"><span class="textaction" style="color:var(--primary)">Digitar outro nome</span>'
-            '<span class="textaction" style="color:var(--muted)">Atualizar lista</span></div>') if state != "error" else ""
+    foot = ('<div class="sheetfoot"><span class="textaction" style="color:var(--primary)">Mostrar todos</span>'
+            '<span class="textaction" style="color:var(--primary)">Digitar outro nome</span>'
+            '<span class="textaction" style="color:var(--muted)">Atualizar lista</span></div>') if state not in ("error", "empty") else ""
     return (f'<div class="scrim"></div><div class="sheet"><div class="handle"></div>'
             f'<div><div class="h-title">Escolher modelo</div><div class="summary">{context}</div></div>'
-            f'{search}<div class="chips">{chips}</div>{body}{foot}</div>')
+            f'{search}{body}{foot}</div>')
 
 
 def keyboard() -> str:
@@ -419,10 +422,10 @@ def hub_rows(state: str, active: str | None = None) -> str:
     voz = navrow("mic", "secondary", "Voz", voz_summary, voz_right, active == "voz")
     ag = navrow("sparkle", "primary", "Agente", "Ferramentas ligadas · busca na web · perfil único", "", active == "agente")
     if state in ("ok", "dirty"):
-        sis = navrow("phone", "tertiary", "Sistema e permissões", "Assistente padrão ativo · bateria otimizada",
+        sis = navrow("phone", "tertiary", "Sistema e permissões", "Escuta: sempre · bateria otimizada",
                      badge("1 aviso", "warning", dot=True), active == "sistema")
     else:
-        sis = navrow("phone", "tertiary", "Sistema e permissões", "Assistente padrão, escuta com tela apagada, painel",
+        sis = navrow("phone", "tertiary", "Sistema e permissões", "Escuta, assistente padrão e painel",
                      badge("Tudo certo", "success", dot=True) if state == "all-ok" else badge("2 avisos", "warning", dot=True),
                      active == "sistema")
     apa = navrow("contrast", "secondary", "Aparência", "Tema e modo claro/escuro", "", active == "aparencia")
@@ -551,7 +554,33 @@ def screen_perfis(theme: str, dark: bool) -> str:
     return page("Perfis", theme, dark, body)
 
 
-def sistema_content(battery_ok: bool, default_ok: bool = True) -> str:
+def escuta_card(mode: str, listening: bool, battery_ok: bool) -> str:
+    """Escuta da palavra de ativação (issue #95): modo em 3 opções + estado + Parar escuta agora."""
+    modes = [("Desligada", "Não ouve “Hey Jarvis”. Você ainda pode digitar na tela principal."),
+             ("Com o app aberto", "Ouve enquanto o Lume está na tela; para ao sair do app."),
+             ("Sempre", "Ouve também com a tela apagada e o app fechado. Mostra uma notificação fixa.")]
+    sel = {"off": 0, "app": 1, "sempre": 2}[mode]
+    if listening:
+        status = badge("Ouvindo agora", "success", dot=True)
+    else:
+        status = badge("Parada", "neutral", dot=True)
+    head = ('<div class="row">' + tile("headphones", "secondary")
+            + '<div class="grow"><div class="h-title">Escuta da palavra “Hey Jarvis”</div></div>' + status + '</div>')
+    parar = btn("Parar escuta agora", "soft", "stop", compact=True) if listening else ""
+    hint = ('<div class="small muted">Parar desliga a escuta (modo Desligada), como o “Parar” da notificação.</div>'
+            if listening else "")
+    bateria = ""
+    if mode == "sempre":
+        bateria = ('<div class="divider"></div>'
+                   + (notice("O sistema não deve suspender a escuta com a tela apagada.", "success", "Bateria sem restrição") if battery_ok
+                      else notice("Pode suspender a escuta com a tela apagada.", "warning", "Bateria otimizada"))
+                   + ("" if battery_ok else btn("Permitir sem restrição", "warm", compact=True))
+                   + btn("Abrir ajustes de bateria", "soft", compact=True)
+                   + expand("Passos para Samsung (One UI)"))
+    return card(head + opts(modes, sel) + parar + hint + bateria)
+
+
+def sistema_content(battery_ok: bool, default_ok: bool = True, mode: str = "sempre", listening: bool = True) -> str:
     role = card('<div class="row top">' + tile("sparkle", "primary")
                 + '<div class="grow"><div class="row"><div class="h-title grow">Assistente padrão do Android</div>'
                 + (badge("Ativo", "success", dot=True) if default_ok else badge("Inativo", "neutral", dot=True)) + '</div>'
@@ -559,25 +588,20 @@ def sistema_content(battery_ok: bool, default_ok: bool = True) -> str:
                 + ("Abre pelo botão ou gesto de assistente e já escuta o pedido, mesmo com a tela bloqueada."
                    if default_ok else "Escolha “Lume” em Assistente digital para abrir pelo botão ou gesto de assistente.")
                 + '</div></div></div>' + ("" if default_ok else btn("Escolher assistente digital", "warm", compact=True)))
-    escuta = card('<div class="row top">' + tile("headphones", "secondary")
-                  + '<div class="grow"><div class="h-title">Escuta com a tela apagada</div>'
-                  + '<div class="small muted" style="margin-top:4px">Para o “Sempre ouvindo” da tela principal não ser suspenso.</div></div></div>'
-                  + (notice("O sistema não deve suspender a escuta com a tela apagada.", "success", "Bateria sem restrição") if battery_ok
-                     else notice("Pode suspender a escuta com a tela apagada.", "warning", "Bateria otimizada"))
-                  + ("" if battery_ok else btn("Permitir sem restrição", "warm", compact=True))
-                  + btn("Abrir ajustes de bateria", "soft", compact=True)
-                  + '<div class="divider"></div>' + expand("Passos para Samsung (One UI)"))
     painel = card(expand("Abrir o painel sem ser o assistente padrão", not default_ok,
                          '<div class="small muted" style="margin-bottom:12px">Sem o assistente padrão, o painel da wake word usa uma notificação em tela cheia.</div>'
                          + '<div class="row"><div class="h-small grow">Notificações em tela cheia</div>' + badge("Permitido", "success", dot=True) + '</div>'
                          + '<div class="divider" style="margin:12px 0"></div>'
                          + '<div class="row"><div class="h-small grow">Aparecer sobre outros apps</div>' + badge("Não se aplica", "neutral", dot=True) + '</div>'))
-    return (section("Assistente", role) + section("Escuta", escuta) + section("Alternativas", painel)
-            + note("Sem “Salvar”: cada item abre o ajuste do Android e o estado é relido ao voltar.", "phone"))
+    return (section("Escuta", escuta_card(mode, listening, battery_ok)) + section("Assistente", role) + section("Alternativas", painel)
+            + note("Sem “Salvar”: o modo de escuta vale na hora; os outros itens abrem o ajuste do Android e são relidos ao voltar.", "phone"))
 
 
-def screen_sistema(theme: str, dark: bool, battery_ok: bool, default_ok: bool = True) -> str:
-    body = topbar("Sistema e permissões", "") + f'<div class="content">{sistema_content(battery_ok, default_ok)}</div>'
+def screen_sistema(theme: str, dark: bool, battery_ok: bool, default_ok: bool = True, mode: str = "sempre",
+                   listening: bool = True, fb: str = "") -> str:
+    float_fb = feedback("success", fb, cls="floatfb") if fb else ""
+    body = (topbar("Sistema e permissões", "") + f'<div class="content" style="position:relative">'
+            f'{sistema_content(battery_ok, default_ok, mode, listening)}<div style="height:{80 if fb else 0}px"></div></div>{float_fb}')
     return page("Sistema", theme, dark, body)
 
 
@@ -678,9 +702,11 @@ def screen_conexao_sheet(theme: str, dark: bool, state: str) -> str:
 
 
 def screen_voz_sheet(theme: str, dark: bool, kind: str) -> str:
+    state = "empty" if kind == "tts-vazio" else "list"
+    kind = "tts" if kind == "tts-vazio" else kind
     rows, filt, ctx = (TTS_ROWS, 1, "Modelo de voz · litellm.casa.lan") if kind == "tts" else (STT_ROWS, 2, "Modelo de transcrição · litellm.casa.lan")
     body = (topbar("Voz", "Configurações") + f'<div class="content" style="overflow:hidden;min-height:0">{voz_content(True)}</div>'
-            + savebar(btn("Salvar")) + model_sheet(ctx, filt, rows))
+            + savebar(btn("Salvar")) + model_sheet(ctx, filt, rows, state))
     return page("Seletor", theme, dark, body, fixed_height=True)
 
 
@@ -709,14 +735,18 @@ SCREENS = [
     ("seletor-tts-creme-claro", lambda: screen_voz_sheet("Creme", False, "tts"), 360, 800, "Seletor · modelo de voz (TTS)"),
     ("seletor-stt-mare-escuro", lambda: screen_voz_sheet("Mare", True, "stt"), 360, 800, "Seletor · modelo de transcrição (STT)"),
     ("seletor-tts-mare-escuro", lambda: screen_voz_sheet("Mare", True, "tts"), 360, 800, "Seletor · modelo de voz (TTS)"),
+    ("seletor-vazio-creme-claro", lambda: screen_voz_sheet("Creme", False, "tts-vazio"), 360, 800, "Seletor · vazio (Mostrar todos / Digitar nome)"),
     ("seletor-stt-creme-claro", lambda: screen_voz_sheet("Creme", False, "stt"), 360, 800, "Seletor · modelo de transcrição (STT)"),
     ("voz-creme-claro", lambda: screen_voz("Creme", False, False), 360, 1180, "Voz · fala LiteLLM, transcrição no aparelho"),
     ("voz-mare-escuro", lambda: screen_voz("Mare", True, True), 360, 1420, "Voz · fala e transcrição no LiteLLM"),
     ("agente-creme-claro", lambda: screen_agente("Creme", False), 360, 1080, "Agente · padrão"),
     ("agente-mare-escuro", lambda: screen_agente("Mare", True), 360, 1080, "Agente · padrão"),
     ("agente-perfis-creme-claro", lambda: screen_perfis("Creme", False), 360, 1260, "Agente › Perfis separados"),
-    ("sistema-creme-claro", lambda: screen_sistema("Creme", False, False), 360, 1020, "Sistema · bateria otimizada"),
-    ("sistema-mare-escuro", lambda: screen_sistema("Mare", True, True, default_ok=False), 360, 1180, "Sistema · sem assistente padrão"),
+    ("sistema-creme-claro", lambda: screen_sistema("Creme", False, False), 360, 1500, "Sistema · escuta Sempre, ouvindo, bateria otimizada"),
+    ("sistema-mare-escuro", lambda: screen_sistema("Mare", True, True, mode="sempre"), 360, 1420, "Sistema · escuta Sempre, ouvindo, bateria ok"),
+    ("sistema-app-aberto-creme-claro", lambda: screen_sistema("Creme", False, True, mode="app"), 360, 1180, "Sistema · escuta com o app aberto"),
+    ("sistema-parada-mare-escuro", lambda: screen_sistema("Mare", True, True, default_ok=False, mode="off", listening=False, fb="Escuta parada."), 360, 1280, "Sistema · depois de Parar escuta agora (Desligada), sem assistente padrão"),
+    ("sistema-parada-creme-claro", lambda: screen_sistema("Creme", False, True, mode="off", listening=False, fb="Escuta parada."), 360, 1080, "Sistema · depois de Parar escuta agora (Desligada)"),
     ("aparencia-mare-escuro", lambda: screen_aparencia("Mare", True), 360, 800, "Aparência (conteúdo de hoje, em página própria)"),
     ("duas-colunas-tablet-creme-claro", lambda: screen_two_pane("Creme", False, 1280, "agente", False), 1280, 800, "Tablet · lista + detalhe (Agente)"),
     ("duas-colunas-paisagem-mare-escuro", lambda: screen_two_pane("Mare", True, 800, "voz", True), 800, 360, "Celular deitado · lista + detalhe (Voz)"),

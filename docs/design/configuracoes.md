@@ -22,7 +22,7 @@ controles, nesta ordem:
 | --- | --- | --- | --- |
 | 1 | Aparência / Tema / Prévia | Modo (Sistema/Claro/Escuro), 4 cartões de tema, prévia com orbe e selos | Na hora (sem botão) |
 | 2 | Sistema | Assistente padrão do Android (estado e botão); Abrir o painel sem ser o assistente padrão (tela cheia e sobreposição, com estado e atalho) | Sem salvar (abre ajustes do Android; relê no `ON_RESUME`) |
-| 3 | Escuta | Escuta sempre ligada: bateria (estado, “Permitir sem restrição”, “Abrir ajustes de bateria”), passos para Samsung | Sem salvar |
+| 3 | Escuta | Escuta sempre ligada: bateria (estado, “Permitir sem restrição”, “Abrir ajustes de bateria”), passos para Samsung. Na tela principal ficam hoje os controles Sempre ouvindo, Ouvir com o app aberto e Parar escuta (saem, #95) | Sem salvar |
 | 4 | Voz | Motor No aparelho/LiteLLM. No LiteLLM: aviso de privacidade, Estilo do Lume (Lume/Suave/Animado), Voz e tom (voz atual, lista de 13 vozes, tom, modelo de voz) | **Salvar voz** + **Ouvir amostra** |
 | 5 | Transcrição da fala | Motor No aparelho/LiteLLM. No LiteLLM: aviso de privacidade e modelo de transcrição | **Salvar** + **Testar transcrição** |
 | 6 | Conexão | URL base, Modelo, API key (selo “Salva”, “Remover chave salva”), Prompt do sistema | **Salvar** + **Testar conexão** (pede ACCESS_LOCAL_NETWORK quando precisa) |
@@ -72,7 +72,7 @@ Configurações (hub)
 │  └─ Agente                  → ferramentas, busca, ações bloqueado, modelo bloqueado, MCP
 │     └─ Perfis separados     → (subpágina, avançado)
 ├─ CELULAR E APP
-│  ├─ Sistema e permissões    → assistente padrão · escuta com tela apagada · alternativas do painel
+│  ├─ Sistema e permissões    → escuta (modo, parar, bateria) · assistente padrão · alternativas do painel
 │  └─ Aparência               → modo · tema (aplica na hora)
 └─ SOBRE  (a decidir: não existe hoje)
    └─ Sobre o Lume            → versão, licenças, privacidade
@@ -130,7 +130,8 @@ Outros estados e temas:
 | Assistente padrão do Android (Sistema) | Sistema › Assistente | sim | estado no selo do hub |
 | Notificações em tela cheia (Sistema) | Sistema › Alternativas (recolhido) | aberto só sem assistente padrão | conta no selo de avisos quando bloqueada e o app não é o padrão |
 | Aparecer sobre outros apps (Sistema) | Sistema › Alternativas (recolhido) | idem | “Não se aplica” no Android 15+ |
-| Escuta sempre ligada: bateria e botões (Escuta) | Sistema › Escuta | sim | o interruptor “Sempre ouvindo” **continua na tela principal**; aqui ficam só os pré-requisitos do sistema |
+| Interruptor “Sempre ouvindo”, “Ouvir com o app aberto” e “Parar escuta” (**tela principal**, #95) | Sistema › Escuta (modo em 3 opções + **Parar escuta agora**) | sim | **saem da tela principal**; ver §5.3 |
+| Escuta sempre ligada: bateria e botões (Escuta) | Sistema › Escuta (aparece com o modo Sempre) | sim | os pré-requisitos de bateria ficam junto do modo que depende deles |
 | Passos para Samsung (Escuta) | Sistema › Escuta (recolhido) | não | |
 | Motor da voz No aparelho/LiteLLM (Voz) | Voz › Voz do Lume | sim | selo Nuvem/No aparelho |
 | Aviso de privacidade da voz (Voz) | Voz › Voz do Lume | sim (LiteLLM) | |
@@ -186,7 +187,7 @@ Outros estados e temas:
 - **Dependências entre páginas:** Voz e Transcrição no LiteLLM e o modelo desbloqueado do Agente
   mostram uma `LumeNote` com o atalho **Abrir Conexão**. Testes e amostras continuam usando a Conexão
   do rascunho.
-- **Sistema:** sem salvar. Cada item abre o ajuste do Android e o estado é relido no `ON_RESUME`.
+- **Sistema:** sem salvar. O modo de escuta vale na hora; os demais itens abrem o ajuste do Android e o estado é relido no `ON_RESUME`.
 - **Busca:** não recomendo. São cerca de 30 itens em 5 páginas, com resumos no hub. Reavaliar se
   passar de 8 páginas.
 
@@ -312,11 +313,11 @@ Pedido do usuário em 26/12/2026, no comentário da #86: em vez de digitar o nom
    chamada de enriquecimento (`/model_group/info`, com `/model/info` de reserva) só para ler o `mode`
    dos ids da lista. Mapeamento: `chat`/`completion`/`responses`/`null` → **Conversa**,
    `audio_speech` → **Voz**, `audio_transcription` → **Transcrição**, o resto → **Outros** (aparece
-   só em “Todos”).
+   só em “Mostrar todos”).
 4. **Se o enriquecimento falhar ou for negado** (403 para chave virtual, versão antiga): a lista vem
    sem tipo, com o selo “sem tipo informado no servidor”. Uma heurística pelo nome sugere o filtro
    (`tts`/`speech` → Voz; `transcribe`/`whisper`/`stt` → Transcrição; `embed` → Outros) e o selo diz
-   “provável”. Nada é escondido: “Todos” mostra tudo.
+   “provável”. Nada é escondido: **Mostrar todos** (no rodapé) tira o pré-filtro.
 5. **A confirmar no servidor real**, com a chave do próprio usuário e sem colar segredos no PR/log:
    - se `/v1/models` com a chave virtual lista só os modelos dela (aliases incluídos);
    - se `/model_group/info` ou `/model/info` aceita chave virtual ou exige a master key, e se filtra
@@ -331,10 +332,13 @@ Pedido do usuário em 26/12/2026, no comentário da #86: em vez de digitar o nom
   conversa. Escolher modelo”).
 - `LumeModelPickerSheet`: folha inferior no padrão `LumeAssistSheet` (handle, `surfaceRaised`, raio
   `xl` no topo, `scrim`). Tem título “Escolher modelo” e contexto (“Modelo de voz ·
-  litellm.casa.lan”), **busca** (`LumeTextField`, filtra por substring, com o teclado abrindo a folha
-  em altura total), **filtros** em chips (Conversa · Voz · Transcrição · Todos, com o do campo
-  pré-selecionado) e a lista em `LumeOptionList` (id, selo do tipo, “atual” com Check). Rodapé com
-  **Digitar outro nome** e **Atualizar lista**. Tocar numa linha escolhe e fecha. O valor entra no
+  litellm.casa.lan”), **busca** por nome (`LumeTextField`, filtra por substring, com o teclado abrindo a folha
+  em altura total) e a lista em `LumeOptionList` (id, selo do tipo, “atual” com Check). **Sem chips
+  de filtro** (feedback do usuário na #86): cada campo já exige uma categoria fixa, então a folha
+  abre **pré-filtrada** por ela (Conexão e perfis = Conversa; Voz = TTS; Transcrição = STT). Modelos
+  de tipo desconhecido aparecem na lista com o selo “sem tipo informado”. Rodapé discreto, em
+  ações de texto: **Mostrar todos** (tira o pré-filtro), **Digitar outro nome** e **Atualizar
+  lista**. Tocar numa linha escolhe e fecha. O valor entra no
   rascunho e o hub mostra `Não salvo`.
 - Em tablet e duas colunas, a folha ocupa no máximo 560 dp (`panelSheetMaxWidth`), centralizada. Em
   altura compacta, abre em altura total.
@@ -344,7 +348,7 @@ Pedido do usuário em 26/12/2026, no comentário da #86: em vez de digitar o nom
   (`surfaceContainer`). Com “remover animações”, ficam paradas.
 - **Lista:** valor atual no topo. Se ele não estiver na lista, aparece com o selo “não encontrado
   no servidor” (aviso), sem ser apagado.
-- **Vazio** (filtro sem itens): “Nenhum modelo de voz nesta chave.” com **Mostrar todos** e
+- **Vazio** (pré-filtro sem itens): “Nenhum modelo de voz nesta chave.” com **Mostrar todos** e
   **Digitar nome**.
 - **Erro:** a mesma `LumeActionFeedback` de §5.1, **dentro da folha** (“Não foi possível listar os
   modelos.” com Detalhes: endpoint, tipo do erro, tempo; nunca a chave), a frase “O modelo atual
@@ -372,7 +376,30 @@ Pedido do usuário em 26/12/2026, no comentário da #86: em vez de digitar o nom
 | Conexão, busca “me” | ![](configuracoes/mockups/seletor-conexao-creme-claro.webp) | ![](configuracoes/mockups/seletor-conexao-mare-escuro.webp) |
 | Modelo de voz (TTS) | ![](configuracoes/mockups/seletor-tts-creme-claro.webp) | ![](configuracoes/mockups/seletor-tts-mare-escuro.webp) |
 | Modelo de transcrição (STT) | ![](configuracoes/mockups/seletor-stt-creme-claro.webp) | ![](configuracoes/mockups/seletor-stt-mare-escuro.webp) |
-| Carregando / erro ao listar | ![](configuracoes/mockups/seletor-carregando-creme-claro.webp) | ![](configuracoes/mockups/seletor-erro-mare-escuro.webp) |
+| Vazio (pré-filtro sem itens) / Carregando / erro ao listar | ![](configuracoes/mockups/seletor-carregando-creme-claro.webp) | ![](configuracoes/mockups/seletor-erro-mare-escuro.webp) |
+
+### 5.3 Escuta em Sistema e permissões (issue #95)
+
+Feedback do usuário: a tela principal fica mais minimalista, sem **Sempre ouvindo**, **Ouvir com o
+app aberto** nem **Parar escuta**. Tudo vai para **Configurações › Sistema e permissões**, num
+cartão **Escuta** no topo da página, antes do Assistente padrão.
+
+- **Modo em 3 opções** (`LumeOptionList`, vale na hora, sem Salvar): **Desligada**, **Com o app
+  aberto** (ouve só com o Lume na tela) e **Sempre** (também com a tela apagada; mostra a
+  notificação fixa). Um selo no cartão diz **Ouvindo agora** ou **Parada**.
+- **Parar escuta agora** (SOFT) aparece só enquanto ouve. Faz o mesmo que o “Parar” da notificação:
+  muda o modo para **Desligada** e mostra “Escuta parada.” na área de resultado (§5.1).
+- **Bateria** (aviso, “Permitir sem restrição”, “Abrir ajustes de bateria”, passos para Samsung)
+  aparece **dentro do cartão, só com o modo Sempre**, que é o único que depende dela.
+- O hub resume o estado em **Sistema e permissões** (“Escuta: sempre · bateria otimizada”).
+- Impactos a checar na implementação (#95): persistência entre reinícios e boot, notificação em
+  primeiro plano, assistente nativo e painel, tela bloqueada, textos de permissão, e2e e Play Store.
+
+| Estado | Creme claro | Maré escuro |
+| --- | --- | --- |
+| Sempre, ouvindo, bateria otimizada / bateria ok | ![](configuracoes/mockups/sistema-creme-claro.webp) | ![](configuracoes/mockups/sistema-mare-escuro.webp) |
+| Com o app aberto | ![](configuracoes/mockups/sistema-app-aberto-creme-claro.webp) | |
+| Parada, depois de Parar escuta agora | ![](configuracoes/mockups/sistema-parada-creme-claro.webp) | ![](configuracoes/mockups/sistema-parada-mare-escuro.webp) |
 
 ## 6. Campos sensíveis (API keys)
 
@@ -421,8 +448,7 @@ Só tokens e componentes do Lume v2. Nada hardcoded nas telas. O que falta e ent
 | `LumeSaveBar` | `surfaceRaised`, borda `outline`, `LumeActionRow`, dica com ponto `tertiary`, `imePadding` | rodapé fixo das páginas, com a área de resultado em cima |
 | `LumeActionFeedback` | tons do `LumeNotice`, resumo `titleSmall`, **Detalhes** recolhível (`LumeExpandable` com `rememberSaveable`), Fechar, Copiar detalhes, `liveRegion` | resultado de salvar/testar (§5.1); também flutuante, sem rodapé |
 | `LumeModelField` | aparência de `LumeTextField`, só leitura, `LumeBadge` do tipo e chevron | todos os campos de modelo (§5.2) |
-| `LumeModelPickerSheet` | folha no padrão `LumeAssistSheet`, `LumeTextField` de busca, chips, `LumeOptionList` | seletor de modelos |
-| Chip de filtro (`LumeFilterChip`) | pílula `outlineStrong`; selecionado `primaryContainer` | filtros do seletor |
+| `LumeModelPickerSheet` | folha no padrão `LumeAssistSheet`, `LumeTextField` de busca, `LumeOptionList`, rodapé de ações de texto | seletor de modelos |
 | `LumeSettingsListDetail` | `LumeSettingsScaffold` em duas colunas | ≥ 600 dp |
 | `LumeIcons.ChevronRight`, `Link`, `Info`, `Phone`, `Copy` (Close já existe) | mesmo traço de 1,9 e grade de 24 | linha do hub, Conexão, Sobre, Sistema |
 | Token `sizes.settingsListPane` (≈ 320 dp) | `LumeSizes` | largura da lista em duas colunas |
@@ -458,9 +484,12 @@ Seções, cartões, campos, segmentados, listas de opção, avisos, selos e bot�
     quais endpoints a chave virtual pode ler e se TTS e STT têm `model_info.mode`. Aceita a heurística
     pelo nome quando não tiver?
 
+13. **Q13: modo de escuta como 3 opções** (Desligada · Com o app aberto · Sempre, proposta) ou dois
+    interruptores separados como hoje? A proposta evita estados inválidos.
+
 **Já decidido pelo usuário (26/12/2026, #86):** resultado de salvar/testar sempre acima do rodapé
 fixo; mensagens curtas e específicas; detalhes técnicos em “Detalhes” recolhível (§5.1); seletor de
-modelos do servidor em todos os campos de modelo, com digitação manual como reserva (§5.2).
+modelos do servidor em todos os campos de modelo, com digitação manual como reserva (§5.2), sem chips de filtro (pré-filtro pelo campo, busca por nome e “Mostrar todos” no rodapé); controles de escuta fora da tela principal, em Sistema e permissões (§5.3, #95).
 
 ## 11. Depois da aprovação
 
