@@ -2,9 +2,15 @@
 
 - **Status:** em andamento — etapa 1 (viabilidade + modelo candidato) concluída no Mac; o modelo
   candidato **ainda não supera** o `hey_jarvis` do openWakeWord e o motor padrão do app **não muda**.
-  Etapa 2 (v3 com a voz real do usuário no A32): em andamento — coleta guiada feita
-  (110 "oi, lume" + 30 "hey jarvis" + 15 min de negativos): v3 com 45% de recall a 0,5, disparos
-  em frases parecidas com "lume" e FA/h alto em fala. **Não está pronto**; motor do app inalterado. Integração no app: `pendente`.
+  Etapa 2 (v3 com a voz real do usuário no A32): coleta guiada feita (110 "oi, lume" + 30 "hey jarvis"
+  + 15 min de negativos): v3 com 45% de recall a 0,5, disparos em frases parecidas com "lume" e FA/h
+  alto em fala. **v5 (issue #91):** fine-tune do v3 com hard negatives TTS/minerados, mídia privada
+  do Jellyfin/Dispatcharr e voz real do usuário no treino; subiu o recall da voz real para **100%**
+  no held-out do A32 (p2/p6 40/40; 20/20 nos clipes do gravador), mas **não reduziu de forma clara**
+  os falsos aceites em frases parecidas (20 disparos/2 min contra 22 do v3), piorou FA/h em
+  ruído/música (12,4 contra 2,5) e filmes/séries de teste (22,5 contra 5,0), e o recall sintético
+  (`say`) caiu de 83% para 65%. O v5 **não está pronto** e não supera o v3/Hey Jarvis no conjunto;
+  próximo passo é o v6. Motor do app inalterado. Integração no app: `pendente`.
 - **Registrado em:** 26/12/2026
 - **Relacionado:** [ADR 0004](0004-wake-word.md) (motor atual e plano B microWakeWord),
   [ADR 0012](0012-modelos-e-binarios.md) (modelos fora do git), [ADR 0015](0015-licencas-e-atribuicoes.md)
@@ -232,6 +238,101 @@ Falsos aceites (disparos) nos negativos:
   largo: 1 disparo ≈ 4,6/h). Robusto o bastante para dizer que o v3 **não está pronto** (frases
   parecidas e 1 m); não serve para fixar limiar nem FA/h finais.
 
+## v5 — hard negatives, mídia do HA e voz real no treino (issue #91, 26/12/2026)
+
+### Dados e receita
+
+- **Hard negatives TTS** (`gen_v5.sh`, `gen_tts.py --set hard`): 12.000 treino + 600 validação
+  (Piper, Piper multi-locutor, Kokoro) e 800 **teste** (`say`, motor nunca visto no treino) de pares
+  mínimos em torno de "lume"/"volume"/"oi, Luma"/"oi, Lula"…; "oi, lumi" continua positivo.
+- **Mídia privada do usuário** (fora do git, só uso pessoal; `DATA_SOURCES.md`): Jellyfin 29 trechos
+  (~2,9 h) treino e 8 trechos (~48 min, títulos disjuntos) teste held-out; Dispatcharr 3 canais de TV
+  (~15 min) treino e 1 canal (5 min) teste held-out. Hosts/containers/URLs, canais, títulos e plano
+  ficam fora do git em `$WW_DATA/private_sources.md` e configs privadas (`ha.env` etc.).
+- **Hard-negative mining r1** (`mine_hard.py`, limiar 0,25): 699 trechos de 2,5 s das fontes de
+  **treino** (fala MLS/FLEURS/MUSAN, noise/music de treino, TV/filmes de treino e negativos reais de
+  treino do A32) onde o v3 passou de 0,25.
+- **A32** (`real_prepare.py`, split por sessão/tempo): treino 68 "oi, lume" (p1, p3, p4 sem os bipes
+  1 e 10, p5), 20 "hey jarvis" (j1, j6) e ~8 min de fala/TV (inícios de n1/n3); **held-out**: p2 (1 m),
+  p6 (TV), j2, n2 inteira (frases parecidas), finais de n1/n3. Os 20 clipes do gravador continuam só
+  teste externo.
+- **Features v5** (`build_features_v5.py`, ~6 min): reusa pos/adv/speech/background do v3 + hard,
+  pos_aug2 (positivos TTS com augment v5 com mais RIR/EQ e fundo de treino do Jellyfin/TV/A32),
+  real_pos/real_adv (repeat 25), mined_r1 (repeat 2), real_neg e ha_long (trechos de 5 s).
+- **Treino** (`configs/v5.yaml`, `train.py --name v5 --recipe ... --init-from v3 --steps 30000
+  --specaug 1`, 32,6 min na CPU): fine-tune do checkpoint do v3, peso global de negativos mantido em
+  **20** (o v4 com 40 derrubou o recall); pesos relativos de amostragem por conjunto no config.
+  Melhor checkpoint escolhido pela métrica de validação (ambient FAPH) no passo **19000**
+  (FAPH de validação 5,08/h, average viable recall 56,3%). Sem mudança na conversão.
+- **Sem vazamento (auditado):** held-out do A32 (p2/p6/j2/n2/finais) não está em `real_train` nem no
+  fundo/augment; títulos/canais de teste ficam fora do treino; mining r1 só usa partições de treino;
+  `say` hard é motor novo. Teste `say` hard e sessões held-out só foram usados na avaliação.
+
+### Resultados (limiar fixo 0,5, mesmo protocolo de `evaluate.py` e `eval_real.py`)
+
+**Áudio sintético/privado (`evaluate.py`, refratário 1,5 s; recall em clipes `say`, 1.000 positivos;
+FA/clipe em adversariais 961 e hard 800; FA/h em listas longas de teste):**
+
+| Detector | Recall limpo | Recall ruído | FA/clipe adv | FA/clipe hard | FA/h fala pt (7,0 h) | FA/h ruído/música (5,3 h) | FA/h filmes/séries (0,80 h) | FA/h TV (0,08 h) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| openWakeWord `hey_jarvis` (app hoje)¹ | 89% | 68% | 1,3% | 0,0% | 0,14 | 0,19 | 0,0 | 0,0 |
+| "oi, lume" v3 | 82,7% | 57,3% | 6,45% | 7,75% | 2,87 | 2,47 | 5,0 | 0,0 |
+| **"oi, lume" v5** | **64,5%** | **59,1%** | **3,85%** | **5,63%** | **2,87** | **12,37** | **22,5** | **0,0** |
+
+¹ A linha do `hey_jarvis` usa os positivos "hey jarvis" com as mesmas vozes `say` e as mesmas listas
+negativas (não é comparação de recall da mesma frase). Filmes/séries: 1 disparo ≈ 1,25/h (48 min);
+TV: 1 disparo ≈ 12/h (5 min), amostra pequena. Em `hard` o `hey_jarvis` deu 0/800; o v5 reduziu o
+FA/clipe em relação ao v3 a 0,5 (5,63% contra 7,75%; a 0,3: 11,1% contra 13,6%; a 0,7: 2,25% contra
+4,25%), mas não zerou. Ruído/música e filmes/séries pioraram fortemente no v5 (máx. de score 0,94 e
+0,91; 65 e 18 disparos a 0,5).
+
+**A32 real held-out (sessões de teste `manifest_test.tsv`, fluxo contínuo, limiar 0,5; o
+`eval_real.py` usa só o áudio da sessão [st, en] — sem `LEAD_S` do stream real; sessões positivas
+aquecem com piso sintético):**
+
+| Sessão | Duração | v5 | v3 | `hey_jarvis` |
+| --- | --- | --- | --- | --- |
+| p2 mesa 1 m "oi, lume" (20) | 82 s | **20/20** | 5/20 | 0/20 (frase errada) |
+| p2 + ruído MUSAN 0–10 dB (20) | 82 s | **19/20** | 6/20 | 0/20 |
+| p6 com TV "oi, lume" (20) | 82 s | **20/20** | 7/20 | 0/20 |
+| j2 mesa 1 m "hey jarvis" (10) | 41 s | 0/10 | 0/10 | **4/10** |
+| j2 + ruído MUSAN (10) | 41 s | 0/10 | 0/10 | **4/10** |
+| n1 fala livre (trecho de teste) | 1,01 min | 3 (179/h) | 1 (60/h) | 0 (0/h) |
+| n2 frases parecidas (held-out) | 2,00 min | **20 (600/h)** | **22 (660/h)** | 0 (0/h) |
+| n3 TV (trecho de teste) | 4,00 min | 2 (30/h) | 0 (0/h) | 0 (0/h) |
+| **total negativos held-out** | **7,0 min** | **25** | **23** | **0** |
+
+- O v5 aprendeu bem a voz/casa do usuário: **40/40** em "oi, lume" held-out (contra 12/40 do v3) e
+  **20/20** (10/10 perto + 10/10 a ~1 m) nos 20 clipes externos do gravador (v3: 17/20; 10/10 + 7/10),
+  sem disparos fora dos clipes nesses 20. Em "hey jarvis" (j2) o v5 não dispara (0/10), enquanto o
+  `hey_jarvis` acerta 4/10.
+- Porém nas frases parecidas (n2) o v5 continua disparando em quase tudo: 20 disparos em 2 min a 0,5
+  (22 no v3), 14 a 0,7 (14 no v3) e 7 a 0,9 (6 no v3); os picos chegam a 1,0. Fala livre e TV nos
+  trechos held-out também pioraram (3 contra 1 e 2 contra 0; o n3 held-out tem só 4 min, 1 disparo
+  ≈ 15/h). A avaliação real foi re-executada depois de corrigir o `LEAD_S` para não incluir áudio
+  fora da sessão/treino no held-out; os positivos não mudaram e os negativos held-out ficaram 25
+  (v5) contra 23 (v3) (antes da correção: 20 contra 19; n2 16 contra 18 — o harness antigo reduzia
+  os disparos ao iniciar com 2 s de áudio anterior). No diagnóstico com o manifesto inteiro (inclui
+  sessões de treino do v5, **não é validação**), o v5 dá 110/110 em "oi, lume", 4 disparos/3 min em
+  n1, 20/2 min em n2 e 5/10 min em n3 (v3: 2, 22 e 1).
+- **Leitura:** o v5 **não atende ao critério** da issue (redução clara de FA/h em frases
+  parecidas/fala/TV sem derrubar recall no conjunto): o ganho de recall real é grande, mas os
+  falsos aceites em "lume"/frases parecidas e em ruído/música/TV não melhoraram (alguns pioraram).
+  **Causa provável:** os 68 positivos reais de um só locutor puxaram o modelo para a voz do usuário
+  (bom para recall, mas pode estreitar a generalização — o recall `say` caiu de 83% para 65%); os
+  hard negatives TTS/minerados não cobrem as frases ditas pela voz real do usuário (a n2 ficou
+  por construção só no teste e não há exemplos reais equivalentes no treino); o peso relativo de
+  background/noise/music caiu ao somar os novos conjuntos (14,5% do peso negativo total contra 26%
+  do v3) e o checkpoint vencedor priorizou FAPH da validação ambient (só fala/ruído públicas), que
+  não representa TV/filmes.
+- **Próximo passo (v6):** com consentimento, gravar/incluir frases parecidas com a voz real do
+  usuário (ex.: "lume", "o lume", "volume", "oi, Luma"…) no treino/validação, mantendo um held-out
+  novo; reequilibrar/reforçar ruído/música/TV e o background do augment; testar LR menor/menos
+  passos (ou congelar camadas iniciais) para não perder o recall `say`/voz desconhecida; selecionar
+  checkpoint com FA/h em validação que inclua TV/fala real (não só ambient pública); comparar sempre
+  v3/v5/v6 e Hey Jarvis no mesmo protocolo. O v5 **não** deve substituir o motor padrão, e o modelo
+  treinado com mídia privada não é publicável como está (ver `DATA_SOURCES.md`).
+
 ## Plano de integração no app (quando houver modelo melhor que o baseline)
 
 1. **`MicroWakeWordDetector`** implementando `WakeWordDetector`, nova entrada `WakeEngine.MICRO_WAKE_WORD`
@@ -268,7 +369,14 @@ Falsos aceites (disparos) nos negativos:
 - Modelo candidato v3: `~/.cache/lume-wakeword/runs/v3/model/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite`
   (60.808 bytes, SHA-256 `d54134d4b0667eb02ce2842b981059c737439cde251ae07d56b6a9bc71336706`).
   Não publicado: não supera o baseline e há licenças a confirmar.
-- Métricas: `~/.cache/lume-wakeword/eval_results/*.json`.
+- Modelo v5 (privado, treinado com voz/mídia do usuário; **não publicar como está**):
+  `~/.cache/lume-wakeword/runs/v5/model/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite`
+  (60.808 bytes, SHA-256 `d5288c594dbe784f15a76d88510eb27aae36f72255e75e30c60eaebd86525a77`; entrada
+  `[1,3,40]` int8, saída `[1,1]` uint8; float em `tflite_stream_state_internal/`, 67.424 bytes,
+  SHA-256 `5b45b72e2bd2bdc2a454d8c35eb02d5b5c3f6ecb5333afa84114dc06bb3c4e32`).
+- Métricas: `~/.cache/lume-wakeword/eval_results/*.json` (`v5.json`, `v5_hard.json`,
+  `v3_hard.json`, `oww_hard.json`, `v3_tv.json`, `oww_tv.json`, `v5_clips.json`) e
+  `~/.cache/lume-wakeword/real/20261226-0931/eval_v5_heldout.json` / `eval_v5_full.json`.
 
 ## Decisões pendentes
 
@@ -277,3 +385,6 @@ Falsos aceites (disparos) nos negativos:
 - Usar ou não vozes multi-locutor derivadas de `lessac` (licença da base `verificar`) e as RIR do MIT
   (`verificar`; alternativa: RIR sintética).
 - Coleta de voz real do usuário (consentimento) para teste e, opcionalmente, fine-tune.
+- v6: incluir hard negatives reais da voz do usuário no treino/validação (com held-out novo),
+  reequilibrar background/ruído/TV e critério de seleção de checkpoint; decidir até onde o modelo
+  com dados privados fica só no uso pessoal.
