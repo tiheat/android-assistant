@@ -34,7 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Layout da principal por altura disponível (ADR 0029, issue #83), com a tela de verdade num
+ * Layout da principal por altura disponível (ADR 0032, issue #83), com a tela de verdade num
  * tamanho fixo: teclado aberto em celular (pouca altura) esconde avisos/"Sempre ouvindo"/botões e em
  * tablet (altura folgada) mantém; deitado, conversa e campo ficam na mesma coluna, o Lume na outra;
  * com conversa, o selo "Ouvindo 'Hey Jarvis'" sai e o estado segue na descrição do orbe.

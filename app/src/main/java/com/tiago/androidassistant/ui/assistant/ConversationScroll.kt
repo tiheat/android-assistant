@@ -9,7 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
 /**
- * Quando a conversa rola sozinha para a última mensagem (ADR 0029): ao chegar mensagem nova ou a
+ * Quando a conversa rola sozinha para a última mensagem (ADR 0032): ao chegar mensagem nova ou a
  * resposta crescer. Recriar a tela (rotação) com a mesma conversa não rola: o `LazyListState`
  * restaurado mantém onde o usuário estava lendo.
  */

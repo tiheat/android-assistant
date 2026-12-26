@@ -480,7 +480,7 @@ private fun PreviewAgentLockedWrites() = LumePreviewCatalog.Render("settings-age
 @Composable
 private fun PreviewGallery() = LumePreviewCatalog.Render("ds-gallery", LumeThemeId.CREME, dark = false)
 
-// Celular deitado (ADR 0029, issue #83): coluna do Lume (avisos abaixo) ao lado de conversa + campo.
+// Celular deitado (ADR 0032, issue #83): coluna do Lume (avisos abaixo) ao lado de conversa + campo.
 
 @Preview(name = "Principal · falando · paisagem · Creme claro", widthDp = 800, heightDp = 360)
 @Composable

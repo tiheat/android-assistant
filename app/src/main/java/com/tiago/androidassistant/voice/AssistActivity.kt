@@ -99,7 +99,7 @@ class AssistActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Recriada (rotação): o pedido de desbloqueio já feito não é refeito (ADR 0029).
+        // Recriada (rotação): o pedido de desbloqueio já feito não é refeito (ADR 0032).
         savedInstanceState?.let {
             seenByUser = it.getBoolean(STATE_SEEN_BY_USER)
             unlockRequestedFor = it.getLong(STATE_UNLOCK_REQUESTED_FOR)

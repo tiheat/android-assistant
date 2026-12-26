@@ -34,7 +34,7 @@ implementados na camada `com.tiago.androidassistant.ui.designsystem` (o `applica
    `app/src/main/assets/licenses/OFL-1.1-Nunito.txt`), com fallback do sistema.
 9. **19 ícones vetoriais locais** (`LumeIcons`), sem `material-icons-extended`.
 10. **Escopo:** UI/UX + preferências locais; pipeline de voz/LLM/STT/TTS inalterado.
-11. **Principal por altura disponível (ADR 0029, issue #83):** avisos logo abaixo do Lume; com
+11. **Principal por altura disponível (ADR 0032, issue #83):** avisos logo abaixo do Lume; com
     conversa, o selo "Ouvindo 'Hey Jarvis'" sai do cabeçalho (o orbe anuncia o estado; outros estados
     seguem com selo); janela baixa (< `compactHeight` 480 dp, celular deitado) = coluna do Lume
     (orbe/estado, avisos, "Sempre ouvindo", botões) + coluna do chat (conversa + campo); teclado
@@ -156,5 +156,5 @@ Telas: `idle`, `download`, `listen`, `capture`, `transcribe`, `think`, `speak`, 
 `settings-stt-error` (PR #12), `settings-connection`, `settings-agent-default`, `settings-agent-profiles`,
 `settings-agent-off` (ADR 0024), `confirm`, `panel-confirming`, `panel-awaiting-unlock`,
 `panel-unlock-expired`, `settings-agent-locked-writes` (ADR 0026), `ds-gallery`, `listen-chat`
-(ADR 0029). Telas da principal aceitam o sufixo `-typing` (como se o teclado estivesse aberto;
+(ADR 0032). Telas da principal aceitam o sufixo `-typing` (como se o teclado estivesse aberto;
 o que sai depende da altura livre da janela).

@@ -65,7 +65,7 @@ Para atualizar a baseline depois de uma migração, rode o guardrail: a falha mo
 
 ## Estado de tela e rotação
 
-Girar a tela recria a Activity (sem `configChanges`, [ADR 0029](../decisions/0029-estado-na-rotacao.md)). Regras:
+Girar a tela recria a Activity (sem `configChanges`, [ADR 0032](../decisions/0032-estado-na-rotacao.md)). Regras:
 
 - estado de UI que o usuário mexe (texto digitado, aberto/fechado, aba) fica em `rememberSaveable`, inclusive nos componentes do DS (ex.: `LumeExpandable`);
 - formulários com rascunho e ações assíncronas (salvar, testar) ficam num ViewModel com o escopo dele, não em `remember`/`rememberCoroutineScope`; ler o que está salvo uma vez só;

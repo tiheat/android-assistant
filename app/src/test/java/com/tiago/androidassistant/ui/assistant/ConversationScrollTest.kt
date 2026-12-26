@@ -4,7 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Rolagem automática da conversa sem desfazer a posição restaurada na rotação (ADR 0029). */
+/** Rolagem automática da conversa sem desfazer a posição restaurada na rotação (ADR 0032). */
 class ConversationScrollTest {
 
     @Test

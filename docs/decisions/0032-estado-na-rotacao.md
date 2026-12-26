@@ -1,8 +1,9 @@
-# ADR 0029 — Estado das telas sobrevive à rotação (recriação da Activity)
+# ADR 0032 — Estado das telas sobrevive à rotação (recriação da Activity)
 
 - **Status:** em andamento (implementado na branch `fix/estado-rotacao`; `mise run check` e
   `E2eRotationDeviceTest`/U-03 no emulador API 37 verdes; A32 `verificar`)
 - **Registrado em:** 26/12/2026
+- **Issue:** [#93](https://github.com/tiheat/lume-android-assistant/issues/93) (bug); renumerado de 0029 para 0032 (0029 ficou com a telemetria do Sentry, 0030/0031 reservados nos PRs #87/#92)
 - **Revisão de design:** [issue #83](https://github.com/tiheat/lume-android-assistant/issues/83) (campo junto do chat deitado,
   selo após iniciar o chat, avisos abaixo do Lume, corte por altura com teclado) — no mesmo PR #78
 - **Evidências:** [SettingsViewModel.kt](../../app/src/main/java/com/tiago/androidassistant/ui/settings/SettingsViewModel.kt),

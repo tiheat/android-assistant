@@ -101,7 +101,7 @@ fun SettingsScreen(
     val form = viewModel.form
     val scope = viewModel.scope
 
-    // Rascunho no ViewModel (ADR 0029): sobrevive à recriação da Activity e não é relido do disco.
+    // Rascunho no ViewModel (ADR 0032): sobrevive à recriação da Activity e não é relido do disco.
     var baseUrl by form::baseUrl
     var model by form::model
     var systemPrompt by form::systemPrompt

@@ -152,7 +152,7 @@ fun AssistantScreen(
 }
 
 /**
- * Tela principal sem estado: o mesmo conteúdo nas previews e no app (ADR 0029, issue #83).
+ * Tela principal sem estado: o mesmo conteúdo nas previews e no app (ADR 0032, issue #83).
  *
  * - Retrato: Lume (orbe e estado) em cima, avisos logo abaixo dele, depois a conversa; embaixo
  *   "Sempre ouvindo", o campo e os botões.

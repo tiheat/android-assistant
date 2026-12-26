@@ -899,7 +899,7 @@ fun LumeTopBar(title: String, backDescription: String, onBack: () -> Unit, modif
 /** Seção recolhível (ex.: "Passos para Samsung (One UI)"). */
 @Composable
 fun LumeExpandable(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    // Saveable: aberta continua aberta depois de girar a tela (ADR 0029).
+    // Saveable: aberta continua aberta depois de girar a tela (ADR 0032).
     var expanded by rememberSaveable { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, AppTheme.animations.content(), label = "chevron")
     Column(modifier.fillMaxWidth().animateContentSize(AppTheme.animations.content())) {

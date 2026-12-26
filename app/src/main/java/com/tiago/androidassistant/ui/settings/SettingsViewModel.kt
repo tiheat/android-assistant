@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 /**
  * Rascunho de Configurações (o que está nos campos e ainda não foi salvo) e o andamento das ações
  * (salvar, testar, prévia de voz). Fica no [SettingsViewModel] para sobreviver à recriação da
- * Activity (rotação, tema, idioma; ADR 0029): antes vivia em `remember` na tela e era recarregado do
+ * Activity (rotação, tema, idioma; ADR 0032): antes vivia em `remember` na tela e era recarregado do
  * repositório, apagando o que o usuário tinha digitado.
  */
 @Stable

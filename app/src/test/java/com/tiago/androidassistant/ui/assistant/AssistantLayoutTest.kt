@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Limites por altura disponível da principal (ADR 0029, issue #83), com os tokens do DS. */
+/** Limites por altura disponível da principal (ADR 0032, issue #83), com os tokens do DS. */
 class AssistantLayoutTest {
 
     private val sizes = LumeSizes()

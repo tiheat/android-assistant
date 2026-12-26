@@ -38,7 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Girar a tela (recriar a Activity) não perde estado (ADR 0029): rascunho do campo de texto,
+ * Girar a tela (recriar a Activity) não perde estado (ADR 0032): rascunho do campo de texto,
  * conversa e tela de navegação na principal; o que foi digitado em Configurações e ainda não salvo;
  * e o painel não refaz a invocação. Microfone/TTS fakes e LLM no [FakeLlmServer] (TestHooks); nada é
  * salvo nas configurações.

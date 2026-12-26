@@ -26,7 +26,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Rascunho de Configurações no ViewModel (ADR 0029): lido do repositório uma vez só; o que foi
+ * Rascunho de Configurações no ViewModel (ADR 0032): lido do repositório uma vez só; o que foi
  * digitado e o andamento das ações não dependem da composição (que morre na rotação).
  */
 @OptIn(ExperimentalCoroutinesApi::class)

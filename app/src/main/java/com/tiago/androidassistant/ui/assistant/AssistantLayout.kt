@@ -4,7 +4,7 @@ import androidx.compose.ui.unit.Dp
 
 /**
  * Decisões de layout da tela principal por **altura disponível**, não por tipo de aparelho
- * (ADR 0029, issue #83). Os limites vêm do Design System (`AppTheme.sizes`).
+ * (ADR 0032, issue #83). Os limites vêm do Design System (`AppTheme.sizes`).
  */
 object AssistantLayout {
     /** Janela baixa (celular deitado): coluna do Lume ao lado da coluna do chat. */
