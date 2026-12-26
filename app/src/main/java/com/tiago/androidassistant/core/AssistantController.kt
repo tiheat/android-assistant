@@ -295,6 +295,9 @@ class AssistantController(
     private class SpeechTail(val job: Job, val echoRisk: Boolean) {
         /** Calada por Parar, novo pedido ou fim da sessão (não é erro de TTS). */
         var stopped = false
+
+        /** O turno de voz (issue #79) só fecha quando a cauda acaba ou é calada, uma vez. */
+        var voiceTurnEnded = false
     }
 
     /** Só tocado no dispatcher de [scope]. */
@@ -450,8 +453,15 @@ class AssistantController(
         tail = null
         current.stopped = true
         if (!current.job.isCompleted) streamingTts.stop()
+        endVoiceTurn(current)
         audioFocus.release()
         return true
+    }
+
+    private fun endVoiceTurn(t: SpeechTail) {
+        if (t.voiceTurnEnded) return
+        t.voiceTurnEnded = true
+        synthesizer.endTurn()
     }
 
     /** A cauda [ended] acabou sozinha: solta o foco e volta a [AssistantState.Listening]. Idempotente. */
@@ -481,6 +491,7 @@ class AssistantController(
             if (!stopped && error == null) {
                 (streamingTts.state.value as? StreamingTtsState.Error)?.let { error = it.message }
             }
+            endVoiceTurn(started)
             endTail(started)
             if (!stopped) error?.let { warn("Sem voz: $it", tone = true) }
         }
@@ -1692,7 +1703,8 @@ class AssistantController(
                 }
             }
         } finally {
-            if (speak) synthesizer.endTurn()
+            // Com a fala em cauda, o turno de voz só fecha quando ela acabar (endVoiceTurn).
+            if (speak && !releasedToTail) synthesizer.endTurn()
         }
     }
 
