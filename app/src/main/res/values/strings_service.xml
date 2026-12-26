@@ -11,7 +11,7 @@
     <string name="assistant_service_thinking">Pensando…</string>
     <string name="assistant_service_confirming">Esperando sua confirmação…</string>
     <string name="assistant_service_speaking">Falando…</string>
-    <string name="assistant_service_speaking_listening">Falando… diga “Hey Jarvis” para interromper</string>
+    <string name="assistant_service_speaking_listening">Falando… diga “oi, Lume” para interromper</string>
     <string name="assistant_service_error">Erro: %1$s</string>
     <string name="assistant_service_stop">Parar</string>
     <string name="assistant_service_cancel">Cancelar</string>
