@@ -10,6 +10,8 @@ import com.tiago.androidassistant.AppContainer
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.core.PendingUnlock
+import com.tiago.androidassistant.core.UnlockSource
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.data.ListeningPreference
@@ -40,6 +42,8 @@ data class AssistantUiState(
     val micPermissionDenied: Boolean = false,
     /** Modo "sempre ouvindo" (persistido; restaurado no boot/atualização). */
     val alwaysListening: Boolean = false,
+    /** Há um pedido esperando o desbloqueio do celular (ADR 0026). */
+    val awaitingUnlock: Boolean = false,
 )
 
 /** Liga/desliga o foreground service de escuta (abstraído para não segurar Context na VM). */
@@ -74,8 +78,8 @@ class AssistantViewModel(
         controller.messages,
         controller.notice,
         settings.map<AppSettings, Boolean?> { it.isConfigured }.catch { emit(false) },
-        combine(local, preference.alwaysListening.catch { emit(false) }, ::Pair),
-    ) { status, messages, notice, configured, (ui, always) ->
+        combine(local, preference.alwaysListening.catch { emit(false) }, controller.pendingUnlock, ::Triple),
+    ) { status, messages, notice, configured, (ui, always, pending) ->
         AssistantUiState(
             status = status,
             messages = messages,
@@ -83,6 +87,7 @@ class AssistantViewModel(
             configured = configured,
             micPermissionDenied = ui.micDenied,
             alwaysListening = always,
+            awaitingUnlock = pending != null,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState())
 
@@ -121,6 +126,15 @@ class AssistantViewModel(
     fun attachToWakeTurn() {
         _invocationStart.value = controller.messages.value.lastOrNull()?.id ?: 0L
     }
+
+    /** Pedido esperando o desbloqueio: o painel pede o desbloqueio do sistema para ele. */
+    val pendingUnlock: StateFlow<PendingUnlock?> = controller.pendingUnlock
+
+    /** `requestDismissKeyguard` deu certo (o `ACTION_USER_PRESENT` é o caminho reserva). */
+    fun onUnlockSucceeded() = controller.onDeviceUnlocked(UnlockSource.KEYGUARD_CALLBACK)
+
+    /** O usuário cancelou o desbloqueio (ou deu erro): "Tudo bem, não vou fazer". */
+    fun onUnlockCancelled() = controller.onUnlockCancelled()
 
     /** A superfície de assistência fechou: solta a sessão se era só da invocação. */
     fun endInvocation() = controller.endInvocation()

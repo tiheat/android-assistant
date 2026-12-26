@@ -3,8 +3,6 @@ package com.tiago.androidassistant.agent
 import com.tiago.androidassistant.llm.ToolCall
 import com.tiago.androidassistant.llm.ToolDefinition
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -24,15 +22,22 @@ class LiteLlmAgentTools(
 
     override fun definitions(turn: AgentTurn): List<ToolDefinition> = ToolRegistry.definitions(turn)
 
-    override suspend fun run(call: ToolCall, turn: AgentTurn): ToolOutcome {
+    override suspend fun run(call: ToolCall, turn: AgentTurn, confirmed: Boolean): ToolOutcome {
         val profile = turn.profile
-        val info = ToolPolicy.classify(call.name, if (profile.toolsEnabled) profile.mcpServers else emptyList(), ToolRegistry.localTools(profile))
-        val decision = ToolPolicy.decide(info, turn.mode)
-        if (decision is ToolDecision.Deny) {
+        val (info, decision) = assess(call, turn)
+        // Defesa em profundidade: o controlador já avaliou, mas só executa aqui o que a guarda
+        // permite agora (o sensível, só com o "sim" do usuário). Desbloqueio nunca executa.
+        val allowed = decision == ToolDecision.Allow || (decision is ToolDecision.RequireConfirmation && confirmed)
+        if (!allowed) {
             log("Ferramenta recusada pela guarda: ${info.name.take(80)} (${info.risk}, ${turn.mode})")
-            return ToolOutcome(decision.message, isError = true, denied = true)
+            val message = when (decision) {
+                is ToolDecision.Deny -> decision.message
+                is ToolDecision.RequireConfirmation -> ToolMessages.DENIED_UNCONFIRMED
+                else -> ToolMessages.DENIED_LOCKED
+            }
+            return ToolOutcome(message, isError = true, denied = true)
         }
-        val arguments = parseArguments(call.arguments)
+        val arguments = ToolGuard.parseArguments(call.arguments)
             ?: return ToolOutcome(ToolMessages.INVALID_ARGUMENTS, isError = true)
         return try {
             when (val target = info.target) {
@@ -71,15 +76,6 @@ class LiteLlmAgentTools(
         else -> ToolOutcome(ToolMessages.UNAVAILABLE, isError = true, denied = true)
     }
 
-    private fun parseArguments(raw: String): JsonObject? {
-        val text = raw.trim().ifEmpty { "{}" }
-        return try {
-            json.parseToJsonElement(text) as? JsonObject
-        } catch (e: SerializationException) {
-            null
-        }
-    }
-
     private fun truncate(text: String): String =
         if (text.length <= maxResultChars) text else text.take(maxResultChars) + TRUNCATED_SUFFIX
 
@@ -89,7 +85,6 @@ class LiteLlmAgentTools(
         const val SEARCH_RESULTS = 5
         private const val MAX_QUERY_CHARS = 300
         const val TRUNCATED_SUFFIX = "\n…(resultado cortado; se precisar, consulte de novo com filtros)"
-        private val json = Json { ignoreUnknownKeys = true }
 
         internal fun formatSearch(results: List<SearchResult>): String {
             if (results.isEmpty()) return "Nenhum resultado encontrado."

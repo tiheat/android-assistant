@@ -81,9 +81,59 @@ class LiteLlmAgentToolsTest {
         assertTrue(outcome.denied)
         assertTrue(outcome.isError)
         assertEquals(0, server.requestCount)
-        val unknown = tools.run(ToolCall("c2", "solicitar_desbloqueio", "{}"), turn())
-        assertEquals(ToolOutcome(ToolMessages.UNKNOWN_TOOL, isError = true, denied = true), unknown)
+        assertEquals(ToolMessages.DENIED_LOCKED, outcome.content)
+        // solicitar_desbloqueio nunca "executa": é o controlador que trata o fluxo de desbloqueio.
+        val unlock = tools.run(ToolCall("c2", "solicitar_desbloqueio", """{"motivo":"acender a luz"}"""), turn())
+        assertEquals(ToolOutcome(ToolMessages.DENIED_LOCKED, isError = true, denied = true), unlock)
+        // Nem com confirmed: bloqueado, escrita não roda.
+        assertTrue(tools.run(ToolCall("c3", "ha-homeassistant__HassTurnOn", "{}"), turn(), confirmed = true).denied)
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `desbloqueado - reversivel executa, sensivel so com confirmed ou no pedido pendente`() = runBlocking {
+        val unlocked = turn(mode = AgentMode.UNLOCKED)
+        server.enqueue(json("""{"content":[{"type":"text","text":"ok"}],"isError":false}"""))
+        assertEquals("ok", tools.run(ToolCall("c1", "ha-homeassistant__HassTurnOn", """{"name":"luz"}"""), unlocked).content)
+        assertEquals(1, server.requestCount)
+
+        val script = ToolCall("c2", "ha-homeassistant__abrir_garagem", "{}")
+        val refused = tools.run(script, unlocked)
+        assertEquals(ToolOutcome(ToolMessages.DENIED_UNCONFIRMED, isError = true, denied = true), refused)
+        assertEquals("sem confirmação não chama o servidor", 1, server.requestCount)
+
+        server.enqueue(json("""{"content":[{"type":"text","text":"aberta"}],"isError":false}"""))
+        assertEquals("aberta", tools.run(script, unlocked, confirmed = true).content)
+        server.enqueue(json("""{"content":[{"type":"text","text":"aberta"}],"isError":false}"""))
+        assertEquals("aberta", tools.run(script, unlocked.copy(unlockedForPending = true)).content)
+        assertEquals(3, server.requestCount)
+
+        // Desconhecida (servidor não oferecido) nunca executa, nem confirmada.
+        assertEquals(
+            ToolOutcome(ToolMessages.UNKNOWN_TOOL, isError = true, denied = true),
+            tools.run(ToolCall("c3", "outro-abrir", "{}"), unlocked, confirmed = true),
+        )
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `assess expoe a decisao da guarda ao controlador`() {
+        val locked = turn()
+        assertEquals(ToolDecision.Allow, tools.assess(ToolCall("c1", "ha-llm__GetDateTime", "{}"), locked).decision)
+        assertEquals(
+            ToolDecision.RequireUnlock("ligar luz"),
+            tools.assess(ToolCall("c2", "ha-homeassistant__HassTurnOn", """{"name":"luz"}"""), locked).decision,
+        )
+        assertEquals(
+            ToolDecision.RequireUnlock("acender a luz"),
+            tools.assess(ToolCall("c3", "solicitar_desbloqueio", """{"motivo":"acender a luz"}"""), locked).decision,
+        )
+        val writes = locked.copy(lockedReversibleWrites = true)
+        assertEquals(ToolDecision.Allow, tools.assess(ToolCall("c4", "ha-homeassistant__HassTurnOn", """{"name":"luz"}"""), writes).decision)
+        assertEquals(
+            ToolDecision.RequireConfirmation("executar o comando abrir garagem"),
+            tools.assess(ToolCall("c5", "ha-homeassistant__abrir_garagem", "{}"), turn(mode = AgentMode.UNLOCKED)).decision,
+        )
     }
 
     @Test

@@ -78,6 +78,18 @@ class SttRoutingEngineLoaderTest {
     }
 
     @Test
+    fun `reconhecedor local da confirmacao e sempre o do aparelho, mesmo com o LiteLLM`() = runTest {
+        val delegate = Delegate()
+        val loader = SttRoutingEngineLoader(
+            delegate,
+            { llm.copy(sttMode = SttMode.LITELLM, sttModel = "openai/gpt-transcribe") },
+            { _, _ -> error("a confirmação não vai ao servidor") },
+        )
+        assertSame(delegate.local, loader.loadLocalRecognizer())
+        assertEquals(1, delegate.recognizerLoads)
+    }
+
+    @Test
     fun `LiteLLM sem URL valida cai no aparelho`() = runTest {
         val delegate = Delegate()
         val logs = mutableListOf<String>()

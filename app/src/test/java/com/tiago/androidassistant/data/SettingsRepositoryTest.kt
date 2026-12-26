@@ -321,9 +321,14 @@ class SettingsRepositoryTest {
         assertEquals(listOf("ha"), fresh.mcpServers)
         assertFalse(fresh.separateProfiles)
 
-        repository.saveAgent(fresh.copy(enabled = false, lockedModel = " leve2 ", mcpServers = emptyList(), webSearch = false))
+        assertFalse("escrita bloqueada desligada por padrão", fresh.lockedReversibleWrites)
+
+        repository.saveAgent(fresh.copy(enabled = false, lockedModel = " leve2 ", mcpServers = emptyList(), webSearch = false, lockedReversibleWrites = true))
         val saved = repository.read()
-        assertEquals(AgentSettings(enabled = false, lockedModel = "leve2", mcpServers = emptyList(), webSearch = false), saved.agent)
+        assertEquals(
+            AgentSettings(enabled = false, lockedModel = "leve2", mcpServers = emptyList(), webSearch = false, lockedReversibleWrites = true),
+            saved.agent,
+        )
         assertEquals("medio", saved.model)
         assertEquals("lume-padrao", saved.apiKey)
         assertTrue("nada exige segunda chave", !saved.agent.lockedProfile.hasApiKey && !saved.agent.unlockedProfile.hasApiKey)

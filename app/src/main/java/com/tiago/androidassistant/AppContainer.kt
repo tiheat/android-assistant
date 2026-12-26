@@ -1,6 +1,7 @@
 package com.tiago.androidassistant
 
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.audio.stt.ModelStore
@@ -29,6 +30,7 @@ import com.tiago.androidassistant.agent.LiteLlmToolClient
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AudioCaptureMicrophone
 import com.tiago.androidassistant.core.KeyguardDeviceLock
+import com.tiago.androidassistant.core.UnlockSource
 import com.tiago.androidassistant.core.SherpaVoiceEngineLoader
 import com.tiago.androidassistant.core.SttRoutingEngineLoader
 import com.tiago.androidassistant.core.WakeDiagConfig
@@ -242,7 +244,18 @@ class AppContainer(context: Context) {
     }
 
     /** Um receptor de tela/desbloqueio por processo, mesmo que o controlador seja remontado. */
-    private val keyguardDeviceLock: KeyguardDeviceLock by lazy { KeyguardDeviceLock(appContext) }
+    private val keyguardDeviceLock: KeyguardDeviceLock by lazy {
+        KeyguardDeviceLock(appContext).also { lock ->
+            // Desbloqueio real/tela apagada → pedido pendente (ADR 0026); só o controlador já montado.
+            lock.onLockEvent = { action ->
+                val controller = TestHooks.controller ?: synchronized(this) { builtController }
+                when (action) {
+                    Intent.ACTION_USER_PRESENT -> controller?.onDeviceUnlocked(UnlockSource.USER_PRESENT)
+                    Intent.ACTION_SCREEN_OFF -> controller?.onScreenOff()
+                }
+            }
+        }
+    }
 
     /**
      * Só em build debuggable: nível do áudio e score da wake word no logcat (`Assistant: KWS diag`).

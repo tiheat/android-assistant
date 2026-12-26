@@ -15,9 +15,15 @@ import com.tiago.androidassistant.agent.AgentMode
 import com.tiago.androidassistant.agent.AgentProfiles
 import com.tiago.androidassistant.agent.AgentTools
 import com.tiago.androidassistant.agent.AgentTurn
+import com.tiago.androidassistant.agent.ToolAssessment
+import com.tiago.androidassistant.agent.ToolDecision
+import com.tiago.androidassistant.agent.ToolInfo
 import com.tiago.androidassistant.agent.ToolMessages
 import com.tiago.androidassistant.agent.ToolOutcome
+import com.tiago.androidassistant.agent.ToolPolicy
 import com.tiago.androidassistant.agent.ToolRegistry
+import com.tiago.androidassistant.agent.ToolRisk
+import com.tiago.androidassistant.agent.ToolTarget
 import com.tiago.androidassistant.llm.ChatClient
 import com.tiago.androidassistant.llm.ChatEvent
 import com.tiago.androidassistant.llm.ChatMessage
@@ -41,6 +47,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -128,6 +135,8 @@ class AssistantController(
     private val deviceLock: DeviceLock,
     /** Ferramentas do agente (ADR 0024); [AgentTools.None] = turno só texto. */
     private val agentTools: AgentTools = AgentTools.None,
+    /** Relógio monotônico (ms) do prazo do pedido pendente; testes passam o tempo virtual. */
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val _state = MutableStateFlow<AssistantState>(AssistantState.Stopped)
     val state: StateFlow<AssistantState> = _state.asStateFlow()
@@ -143,6 +152,20 @@ class AssistantController(
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
     private val history = ConversationHistory(config.maxHistoryExchanges)
+
+    private val _pendingUnlock = MutableStateFlow<PendingUnlock?>(null)
+
+    /**
+     * Pedido feito com o celular bloqueado esperando o desbloqueio (ADR 0026); `null` = nenhum. O
+     * painel pede o desbloqueio do sistema enquanto houver um; [onDeviceUnlocked],
+     * [onUnlockCancelled] e [onScreenOff] resolvem.
+     */
+    val pendingUnlock: StateFlow<PendingUnlock?> = _pendingUnlock.asStateFlow()
+    private var pendingExpiry: Job? = null
+    private var nextPendingId = 1L
+
+    /** Retomada esperando a sessão ficar livre (só no dispatcher de [scope]). */
+    private var resumeQueued: PendingUnlock? = null
 
     /** Contexto das interações com o aparelho bloqueado, só desde o bloqueio/invocação atual. */
     private val lockedHistory = ConversationHistory(config.maxHistoryExchanges)
@@ -181,6 +204,9 @@ class AssistantController(
     private sealed interface Request {
         class Text(val text: String) : Request
         data object Invoke : Request
+
+        /** Pedido pendente desbloqueado ([resumeQueued]). */
+        data object Resume : Request
     }
 
     private val requests = Channel<Request>(Channel.CONFLATED)
@@ -355,9 +381,124 @@ class AssistantController(
         _notice.value = null
     }
 
+    // ---------------------------------------------------------------- desbloqueio (Fase 3)
+
+    /**
+     * O usuário desbloqueou (callback do `requestDismissKeyguard` do painel ou
+     * `ACTION_USER_PRESENT`). Com um pedido pendente válido (mesmo período de bloqueio, dentro do
+     * prazo), consome o pedido e abre um turno **desbloqueado** com o texto original; o modelo
+     * replaneja do zero e a ação sensível desse pedido dispensa a confirmação. O segundo aviso do
+     * mesmo desbloqueio não acha mais o pedido.
+     */
+    fun onDeviceUnlocked(source: UnlockSource) {
+        scope.launch {
+            val pending = _pendingUnlock.value ?: return@launch
+            val period = runCatching { deviceLock.lockPeriod() }.getOrNull()
+            if (!pending.matches(clock(), period)) {
+                log("Desbloqueio ($source) não vale para o pedido pendente", null)
+                clearPending()
+                _notice.value = if (pending.isExpired(clock())) NOTICE_UNLOCK_EXPIRED else NOTICE_UNLOCK_DISCARDED
+                return@launch
+            }
+            clearPending()
+            log("Desbloqueio ($source): retomando o pedido pendente", null)
+            // O keyguard pode ainda estar saindo: o modo do turno vem do aparelho, não do aviso.
+            val unlocked = withTimeoutOrNull(config.unlockSettleMs) {
+                while (runCatching { deviceLock.isLocked() }.getOrDefault(true)) delay(UNLOCK_POLL_MS)
+                true
+            } != null
+            if (!unlocked) {
+                _notice.value = NOTICE_UNLOCK_NOT_CONFIRMED
+                return@launch
+            }
+            if (session?.isActive == true) {
+                resumeQueued = pending
+                requests.trySend(Request.Resume)
+            } else {
+                turn?.cancelAndJoin()
+                turn = launch { runResume(pending) }
+            }
+        }
+    }
+
+    /** Desbloqueio cancelado ou com erro no painel: fala "Tudo bem, não vou fazer" e descarta. */
+    fun onUnlockCancelled() {
+        scope.launch {
+            if (_pendingUnlock.value == null) return@launch
+            clearPending()
+            addMessage(MessageRole.ASSISTANT, REPLY_UNLOCK_CANCELLED)
+            if (turn?.isActive == true) return@launch // não fala por cima de outro turno
+            if (audioFocus.acquire(onLost = {})) {
+                try {
+                    speakNotice(REPLY_UNLOCK_CANCELLED)
+                } finally {
+                    audioFocus.release()
+                }
+            }
+        }
+    }
+
+    /** Tela apagada: o período de bloqueio do pedido acabou; descarta em silêncio (aviso na tela). */
+    fun onScreenOff() {
+        scope.launch {
+            if (_pendingUnlock.value == null) return@launch
+            clearPending()
+            _notice.value = NOTICE_UNLOCK_DISCARDED
+        }
+    }
+
+    private fun createPending(text: String, reason: String, period: Long?) {
+        clearPending()
+        if (period == null) {
+            log("Sem período de bloqueio: pedido pendente não criado", null)
+            return
+        }
+        val now = clock()
+        val pending = PendingUnlock(nextPendingId++, text, reason, period, now, now + config.pendingUnlockTtlMs)
+        _pendingUnlock.value = pending
+        pendingExpiry = scope.launch {
+            delay(config.pendingUnlockTtlMs)
+            if (_pendingUnlock.value?.id == pending.id) {
+                log("Pedido pendente expirou sem desbloqueio", null)
+                _pendingUnlock.value = null
+                _notice.value = NOTICE_UNLOCK_EXPIRED
+            }
+        }
+    }
+
+    private fun clearPending() {
+        pendingExpiry?.cancel()
+        pendingExpiry = null
+        _pendingUnlock.value = null
+        resumeQueued = null
+    }
+
+    /** Retomada sem sessão de escuta (a invocação já terminou): turno com voz, sem microfone. */
+    private suspend fun runResume(pending: PendingUnlock) {
+        var focused = false
+        try {
+            _notice.value = null
+            wakeLock.acquire()
+            focused = audioFocus.acquire(onLost = ::cancelTurn)
+            runCatching { surface.showForWake() }.onFailure { log("Painel da retomada falhou", it) }
+            converse(pending.text, speak = focused, audio = null, resume = pending)
+            if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Retomada do pedido pendente falhou", e)
+            warn(e.message ?: e.javaClass.simpleName, tone = focused)
+        } finally {
+            audioFocus.release()
+            wakeLock.release()
+            if (session?.isActive != true) _state.value = AssistantState.Stopped
+        }
+    }
+
     /** Limpa a conversa da tela e o contexto enviado ao LLM. */
     fun clearConversation() {
         scope.launch {
+            clearPending()
             history.clear()
             resetLockedContext()
             conversationSessionId = newSessionId()
@@ -422,12 +563,18 @@ class AssistantController(
 
     private suspend fun CoroutineScope.listenLoop(audio: Channel<FloatArray>) {
         while (true) {
+            val queued = resumeQueued
             val trigger = if (invokePending) {
                 // Invocação: direto para a captura, sem precisar do KWS.
                 requests.tryReceive()
                 invokePending = false
                 openMic(audio)
                 Trigger.Invoke
+            } else if (queued != null) {
+                // Pedido pendente desbloqueado enquanto a sessão estava ocupada.
+                requests.tryReceive()
+                resumeQueued = null
+                Trigger.Resume(queued)
             } else {
                 // KWS sob demanda (uma sessão one-shot não o carrega) e residente depois.
                 val detector = wake ?: run {
@@ -444,7 +591,7 @@ class AssistantController(
             turn = null
             closeMic(audio)
             audioFocus.release()
-            if (oneShot && !invokePending) return // invocação atendida: solta tudo
+            if (oneShot && !invokePending && resumeQueued == null) return // invocação atendida: solta tudo
             delay(config.reopenMicDelayMs)
         }
     }
@@ -453,6 +600,7 @@ class AssistantController(
         class Wake(val detection: WakeWordDetection) : Trigger
         class Text(val text: String) : Trigger
         data object Invoke : Trigger
+        class Resume(val pending: PendingUnlock) : Trigger
     }
 
     /** KWS sobre o fluxo do microfone até a wake word (ou um comando por texto). */
@@ -466,6 +614,10 @@ class AssistantController(
                         Request.Invoke -> {
                             invokePending = false
                             Trigger.Invoke
+                        }
+                        Request.Resume -> resumeQueued?.let {
+                            resumeQueued = null
+                            Trigger.Resume(it)
                         }
                     }
                 }
@@ -489,7 +641,15 @@ class AssistantController(
             _notice.value = null
             focused = audioFocus.acquire(onLost = ::cancelTurn)
             if (!focused) log("Foco de áudio recusado", null)
+            if (trigger is Trigger.Resume) {
+                closeMic(audio)
+                runCatching { surface.showForWake() }.onFailure { log("Painel da retomada falhou", it) }
+                converse(trigger.pending.text, speak = focused, audio = audio, resume = trigger.pending)
+                if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
+                return
+            }
             val text = when (trigger) {
+                is Trigger.Resume -> return
                 is Trigger.Text -> {
                     closeMic(audio)
                     trigger.text
@@ -504,7 +664,7 @@ class AssistantController(
                     listenForCommand(fromBacklog = trigger == Trigger.Invoke, focused = focused, audio = audio) ?: return
                 }
             }
-            converse(text, speak = focused)
+            converse(text, speak = focused, audio = audio)
             if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
         } catch (e: CancellationException) {
             throw e
@@ -560,13 +720,16 @@ class AssistantController(
         vad: VoiceActivityDetector,
         audio: Channel<FloatArray>,
         fromBacklog: Boolean,
+        noSpeechMs: Long = config.noSpeechTimeoutMs,
+        maxCaptureMs: Long = config.maxCaptureMs,
+        onSpeech: () -> Unit = { _state.value = AssistantState.Capturing(speechDetected = true) },
     ): FloatArray? {
         vad.reset()
         // Invocação: o áudio acumulado durante a carga é processado, mas o prazo vale do bipe.
         // O backlog é só o que está de fato no canal (limitado a AUDIO_BUFFER_CHUNKS blocos).
         val backlog = if (fromBacklog) queuedSamples.get().coerceAtLeast(0) else 0L
-        val noSpeechLimit = samplesFor(config.noSpeechTimeoutMs) + backlog
-        val captureLimit = samplesFor(config.maxCaptureMs) + backlog
+        val noSpeechLimit = samplesFor(noSpeechMs) + backlog
+        val captureLimit = samplesFor(maxCaptureMs) + backlog
         var heard = 0L
         var started = false
         while (true) {
@@ -577,7 +740,7 @@ class AssistantController(
                 when (event) {
                     VadEvent.SpeechStarted -> if (!started) {
                         started = true
-                        _state.value = AssistantState.Capturing(speechDetected = true)
+                        onSpeech()
                     }
                     is VadEvent.SpeechEnded -> return event.utterance
                 }
@@ -591,20 +754,49 @@ class AssistantController(
 
     // ---------------------------------------------------------------- LLM + TTS
 
-    /** [speak]: fala a resposta e toca o tom de erro nas falhas (caminho de voz). */
-    private suspend fun converse(text: String, speak: Boolean) {
+    /** Como terminou um trecho falado do turno (o turno pode ter vários, separados pela confirmação). */
+    private sealed interface SegmentEnd {
+        /** Resposta final (ou fim por limite/erro já tratado). */
+        data object Done : SegmentEnd
+
+        /** O pedido exige desbloqueio: a frase foi dita e o pedido fica pendente. */
+        class Unlock(val reason: String) : SegmentEnd
+
+        /** Ações sensíveis esperando o "sim": a pergunta foi dita; [calls] é a volta inteira. */
+        class Confirm(val calls: List<ToolCall>) : SegmentEnd
+    }
+
+    /**
+     * [speak]: fala a resposta e toca o tom de erro nas falhas (caminho de voz). [audio]: canal
+     * do microfone da sessão (confirmação por voz); `null` sem sessão. [resume]: retomada do
+     * pedido pendente depois do desbloqueio (ADR 0026).
+     */
+    private suspend fun converse(
+        text: String,
+        speak: Boolean,
+        audio: Channel<FloatArray>? = null,
+        resume: PendingUnlock? = null,
+    ) {
         val current = settings()
         addMessage(MessageRole.USER, text)
         if (!current.isConfigured) {
             warn(NOTICE_NOT_CONFIGURED, tone = speak)
             return
         }
+        // Pedido novo: o que esperava desbloqueio perde a vez (nunca é retomado depois de outro).
+        if (resume == null) clearPending()
         // Lido a cada interação: bloquear no meio de uma conversa já corta o contexto anterior.
         val locked = runCatching { deviceLock.isLocked() }.getOrDefault(true)
+        if (resume != null && locked) {
+            // Defesa: a retomada só roda desbloqueada (o modo vem do aparelho, não do aviso).
+            warn(NOTICE_UNLOCK_NOT_CONFIRMED, tone = speak)
+            return
+        }
+        var period: Long? = null
         val context = if (locked) {
             // Outro período de bloqueio (desbloqueou ou apagou a tela desde a última troca
             // bloqueada, mesmo sem interagir): o contexto bloqueado antigo não passa adiante.
-            val period = runCatching { deviceLock.lockPeriod() }.getOrNull()
+            period = runCatching { deviceLock.lockPeriod() }.getOrNull()
             if (period == null || period != lockedPeriod) {
                 resetLockedContext()
                 lockedPeriod = period
@@ -616,11 +808,14 @@ class AssistantController(
         }
         val epoch = lockedEpoch
 
-        // Ferramentas (ADR 0024): perfil e política pelo estado do aparelho, a cada turno.
+        // Ferramentas (ADRs 0024/0026): perfil e política pelo estado do aparelho, a cada turno.
+        val mode = if (locked) AgentMode.LOCKED else AgentMode.UNLOCKED
         val turn = AgentTurn(
-            mode = if (locked) AgentMode.LOCKED else AgentMode.UNLOCKED,
+            mode = mode,
             baseUrl = current.baseUrl,
-            profile = AgentProfiles.resolve(current, if (locked) AgentMode.LOCKED else AgentMode.UNLOCKED),
+            profile = AgentProfiles.resolve(current, mode),
+            lockedReversibleWrites = current.agent.lockedReversibleWrites,
+            unlockedForPending = resume != null,
         )
         val tools = if (turn.profile.toolsEnabled) {
             runCatching { agentTools.definitions(turn) }.onFailure { log("Ferramentas indisponíveis", it) }.getOrDefault(emptyList())
@@ -632,6 +827,9 @@ class AssistantController(
                 locked = locked,
                 homeAssistant = tools.any { it is ToolDefinition.Mcp },
                 webSearch = tools.any { it is ToolDefinition.Function && it.name == ToolRegistry.WEB_SEARCH },
+                requestUnlock = tools.any { it is ToolDefinition.Function && it.name == ToolRegistry.REQUEST_UNLOCK },
+                lockedReversibleWrites = turn.lockedReversibleWrites,
+                resumedAfterUnlock = resume != null,
             )
         } else {
             null
@@ -653,32 +851,58 @@ class AssistantController(
         var completed = false
         var failure: Throwable? = null
         var deniedTools = false
-        // Falas fora da resposta (aviso de retry, frase de espera das ferramentas): mesma fila do
-        // TTS da resposta, sem fala concorrente; não entram no texto da tela nem no histórico.
-        val spoken = Channel<String>(Channel.UNLIMITED)
-        val onRetry: (RetryNotice) -> Unit = { retry ->
+        var ttsError: String? = null
+        // Estado do laço, que atravessa os trechos (a confirmação divide o turno em dois ou mais).
+        val transcript = request.toMutableList()
+        var toolRounds = 0
+        var waitSpoken = false
+        var separate = false
+        var segmentEnd: SegmentEnd = SegmentEnd.Done
+
+        fun onRetry(spoken: Channel<String>): (RetryNotice) -> Unit = { retry ->
             // Espera de retry (ADR 0020): avisa na tela só se for perceptível (> 2 s).
             if (retry.delayMs > RETRY_NOTICE_UI_MS) _notice.value = NOTICE_RETRYING
             // Voz: só se a espera for longa (> 4 s).
             if (speak && retry.delayMs > RETRY_NOTICE_SPOKEN_MS) spoken.trySend(SPOKEN_RETRYING)
         }
-        // Laço de ferramentas: cada volta é um request em streaming; o texto segue para a tela e
-        // o TTS como antes; `tool_calls` passam pela guarda e voltam como mensagens `tool`. As
-        // mensagens de ferramenta só valem dentro do turno (o histórico guarda só o texto).
-        val deltas: Flow<String> = flow {
-            val transcript = request.toMutableList()
-            var toolRounds = 0
-            var waitSpoken = false
-            var separate = false
+
+        suspend fun FlowCollector<String>.line(textLine: String) {
+            if (reply.isNotEmpty() && !reply.endsWith("\n")) emit("\n")
+            emit(textLine)
+        }
+
+        suspend fun FlowCollector<String>.runRound(calls: List<ToolCall>, confirmed: Boolean) {
+            val outcomes = coroutineScope { calls.map { call -> async { runTool(call, turn, confirmed) } }.awaitAll() }
+            calls.zip(outcomes).forEach { (call, outcome) ->
+                if (outcome.denied) deniedTools = true
+                transcript += ChatMessage(ChatMessage.ROLE_TOOL, outcome.content, toolCallId = call.id)
+            }
+        }
+
+        /**
+         * Um trecho: [approved] = volta que esperava o "sim" (executa e segue o laço). Cada volta é
+         * um request em streaming; o texto vai para a tela e o TTS; `tool_calls` passam pela
+         * guarda: executam, pedem desbloqueio (fim do turno) ou pedem confirmação (fim do trecho).
+         */
+        fun segment(spoken: Channel<String>, approved: List<ToolCall>?, notConfirmed: Boolean): Flow<String> = flow {
+            segmentEnd = SegmentEnd.Done
+            if (notConfirmed) {
+                line(REPLY_NOT_CONFIRMED)
+                return@flow
+            }
+            if (approved != null) {
+                runRound(approved, confirmed = true)
+                separate = true
+            }
             while (true) {
                 val roundText = StringBuilder()
                 var calls: List<ToolCall> = emptyList()
-                chatClient.streamEvents(llmConfig, transcript.toList(), tools, onRetry).collect { event ->
+                chatClient.streamEvents(llmConfig, transcript.toList(), tools, onRetry(spoken)).collect { event ->
                     when (event) {
                         is ChatEvent.Text -> {
                             if (separate && event.delta.isNotEmpty()) {
                                 separate = false
-                                emit("\n")
+                                if (reply.isNotEmpty()) emit("\n")
                             }
                             roundText.append(event.delta)
                             emit(event.delta)
@@ -689,79 +913,143 @@ class AssistantController(
                 if (calls.isEmpty()) break
                 if (toolRounds >= config.maxToolRounds) {
                     log("Limite de ${config.maxToolRounds} voltas de ferramentas atingido", null)
-                    if (reply.isNotEmpty()) emit("\n")
-                    emit(REPLY_TOOL_LIMIT)
+                    line(REPLY_TOOL_LIMIT)
                     break
                 }
                 toolRounds++
+                val assessments = calls.map { call ->
+                    runCatching { agentTools.assess(call, turn) }.getOrElse {
+                        log("Avaliação da ferramenta falhou: ${call.name.take(80)}", it)
+                        ToolAssessment(ToolInfo(call.name, ToolTarget.Unknown, ToolRisk.SENSITIVE), ToolDecision.Deny(ToolMessages.UNKNOWN_TOOL))
+                    }
+                }
+                transcript += ChatMessage(ConversationHistory.ROLE_ASSISTANT, roundText.toString(), toolCalls = calls)
+                // Bloqueado e o pedido precisa de mais: nada desta volta executa; vira o pedido pendente.
+                val unlock = assessments.firstNotNullOfOrNull { it.decision as? ToolDecision.RequireUnlock }
+                if (unlock != null) {
+                    log("Pedido exige desbloqueio (${assessments.joinToString { it.info.risk.name }})", null)
+                    line(ToolPolicy.unlockPhrase(unlock.reason))
+                    segmentEnd = SegmentEnd.Unlock(unlock.reason)
+                    break
+                }
+                // Sensível desbloqueado: pergunta e espera o "sim" antes de executar a volta inteira.
+                val confirmations = assessments.mapNotNull { (it.decision as? ToolDecision.RequireConfirmation)?.action }
+                if (confirmations.isNotEmpty()) {
+                    log("Ação sensível: pedindo confirmação por voz", null)
+                    line(ToolPolicy.confirmationQuestion(confirmations))
+                    segmentEnd = SegmentEnd.Confirm(calls)
+                    break
+                }
                 if (speak && !waitSpoken && roundText.isBlank()) {
                     waitSpoken = true
                     spoken.trySend(waitPhrase(calls))
                 }
-                transcript += ChatMessage(ConversationHistory.ROLE_ASSISTANT, roundText.toString(), toolCalls = calls)
-                val outcomes = coroutineScope { calls.map { call -> async { runTool(call, turn) } }.awaitAll() }
-                calls.zip(outcomes).forEach { (call, outcome) ->
-                    if (outcome.denied) deniedTools = true
-                    transcript += ChatMessage(ChatMessage.ROLE_TOOL, outcome.content, toolCallId = call.id)
-                }
+                runRound(calls, confirmed = false)
                 if (roundText.isNotBlank()) separate = true
             }
         }
-            .onEach { delta ->
-                if (_notice.value == NOTICE_RETRYING) _notice.value = null
-                reply.append(delta)
-                updateMessage(replyId, reply.toString(), MessageStatus.STREAMING)
-            }
-            .onCompletion { cause ->
-                spoken.close()
-                if (_notice.value == NOTICE_RETRYING) _notice.value = null
-                when (cause) {
-                    null -> completed = true
-                    is CancellationException -> Unit
-                    else -> failure = cause
-                }
-            }
 
-        var ttsError: String? = null
-        var timedOut = false
-        try {
-            // B2: teto para LLM travado ou TTS sem onDone (o microfone está fechado).
-            val finished = withTimeoutOrNull(config.replyTimeoutMs) {
-                if (speak) {
-                    coroutineScope {
-                        val watchers = launch(start = CoroutineStart.UNDISPATCHED) {
-                            launch(start = CoroutineStart.UNDISPATCHED) {
-                                synthesizer.isSpeaking.first { it }
-                                if (_state.value == AssistantState.Thinking) _state.value = AssistantState.Speaking
-                            }
-                            launch(start = CoroutineStart.UNDISPATCHED) {
-                                synthesizer.events.filterIsInstance<TtsEvent.Error>().collect { e ->
-                                    if (ttsError == null) ttsError = e.message
-                                }
-                            }
+        /** Fala (ou só coleta) um trecho; `true` = terminou inteiro, sem erro nem cancelamento. */
+        suspend fun play(approved: List<ToolCall>?, notConfirmed: Boolean = false): Boolean {
+            var done = false
+            _state.value = AssistantState.Thinking
+            // Falas fora da resposta (aviso de retry, frase de espera das ferramentas): mesma fila do
+            // TTS da resposta, sem fala concorrente; não entram no texto da tela nem no histórico.
+            val spoken = Channel<String>(Channel.UNLIMITED)
+            val deltas = segment(spoken, approved, notConfirmed)
+                .onEach { delta ->
+                    if (_notice.value == NOTICE_RETRYING) _notice.value = null
+                    reply.append(delta)
+                    updateMessage(replyId, reply.toString(), MessageStatus.STREAMING)
+                }
+                .onCompletion { cause ->
+                    spoken.close()
+                    if (_notice.value == NOTICE_RETRYING) _notice.value = null
+                    when (cause) {
+                        null -> {
+                            done = true
+                            // O texto do turno chegou inteiro (a fala pode seguir): vale para o
+                            // contexto mesmo se cancelarem durante a fala. A pergunta de confirmação não.
+                            if (segmentEnd !is SegmentEnd.Confirm) completed = true
                         }
-                        val speech = streamingTts.speak(merge(spoken.receiveAsFlow(), deltas))
-                        try {
-                            speech.join()
-                            // Teto por frase estourou (sintetizador sem onDone): além de
-                            // destravar a fala, o controlador avisa que ficou sem voz.
-                            if (ttsError == null && failure == null) {
-                                (streamingTts.state.value as? StreamingTtsState.Error)?.let { e ->
-                                    ttsError = e.message
-                                }
+                        is CancellationException -> Unit
+                        else -> failure = cause
+                    }
+                }
+            if (speak) {
+                coroutineScope {
+                    val watchers = launch(start = CoroutineStart.UNDISPATCHED) {
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            synthesizer.isSpeaking.first { it }
+                            if (_state.value == AssistantState.Thinking) _state.value = AssistantState.Speaking
+                        }
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            synthesizer.events.filterIsInstance<TtsEvent.Error>().collect { e ->
+                                if (ttsError == null) ttsError = e.message
                             }
-                        } finally {
-                            if (!speech.isCompleted) streamingTts.stop()
-                            watchers.cancel()
                         }
                     }
-                } else {
+                    val speech = streamingTts.speak(merge(spoken.receiveAsFlow(), deltas))
                     try {
-                        deltas.collect { }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // Já registrado em `failure` pelo onCompletion.
+                        speech.join()
+                        // Teto por frase estourou (sintetizador sem onDone): além de
+                        // destravar a fala, o controlador avisa que ficou sem voz.
+                        if (ttsError == null && failure == null) {
+                            (streamingTts.state.value as? StreamingTtsState.Error)?.let { e ->
+                                ttsError = e.message
+                            }
+                        }
+                    } finally {
+                        if (!speech.isCompleted) streamingTts.stop()
+                        watchers.cancel()
+                    }
+                }
+            } else {
+                try {
+                    deltas.collect { }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Já registrado em `failure` pelo onCompletion.
+                }
+            }
+            return done && failure == null
+        }
+
+        var timedOut = false
+        var unlockReason: String? = null
+        try {
+            // B2: teto para LLM travado ou TTS sem onDone (o microfone está fechado). Vale para
+            // o turno inteiro, inclusive a janela de confirmação.
+            val finished = withTimeoutOrNull(config.replyTimeoutMs) {
+                var approved: List<ToolCall>? = null
+                while (true) {
+                    if (!play(approved)) break
+                    when (val end = segmentEnd) {
+                        SegmentEnd.Done -> {
+                            completed = true
+                            break
+                        }
+                        is SegmentEnd.Unlock -> {
+                            unlockReason = end.reason
+                            completed = true
+                            break
+                        }
+                        is SegmentEnd.Confirm -> {
+                            // A pergunta está inteira na tela: sem "recebendo…" enquanto espera o "sim".
+                            updateMessage(replyId, reply.toString(), MessageStatus.DONE)
+                            val answer = confirmByVoice(speak, audio)
+                            log("Confirmação por voz: $answer", null)
+                            if (answer.approved) {
+                                approved = end.calls
+                            } else {
+                                // "Não", silêncio ou ambíguo: nada da volta executa e o turno termina.
+                                approved = null
+                                if (!play(null, notConfirmed = true)) break
+                                completed = true
+                                break
+                            }
+                        }
                     }
                 }
                 true
@@ -801,17 +1089,75 @@ class AssistantController(
             }
             else -> {
                 finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
-                if (deniedTools && _notice.value == null) {
-                    _notice.value = if (locked) NOTICE_TOOL_DENIED_LOCKED else NOTICE_TOOL_DENIED
-                }
+                unlockReason?.let { reason -> createPending(text, reason, period) }
+                if (deniedTools && _notice.value == null) _notice.value = NOTICE_TOOL_DENIED
                 ttsError?.let { warn("Sem voz: $it", tone = speak) }
             }
         }
     }
 
+    /**
+     * Confirmação por voz (ADR 0026): a pergunta já foi falada; espera a cauda do TTS
+     * ([AssistantConfig.reopenMicDelayMs]), reabre o microfone sem wake word e dá
+     * [AssistantConfig.confirmWindowMs] para começar a responder. O "sim"/"não" é transcrito pelo
+     * Whisper **do aparelho** e lido por [VoiceConfirmation] (só resposta curta reconhecida).
+     * Sem foco de áudio na sessão (ligação), microfone indisponível ou falha = [ConfirmationAnswer.SILENCE].
+     * Sem sessão (texto digitado no app), abre o microfone só para esta janela.
+     */
+    private suspend fun confirmByVoice(speak: Boolean, sessionAudio: Channel<FloatArray>?): ConfirmationAnswer {
+        if (sessionAudio != null && !speak) return ConfirmationAnswer.SILENCE
+        if (sessionAudio == null && session?.isActive == true) return ConfirmationAnswer.SILENCE
+        val audio = sessionAudio ?: Channel(
+            capacity = AUDIO_BUFFER_CHUNKS,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            onUndeliveredElement = { dropped -> queuedSamples.addAndGet(-dropped.size.toLong()) },
+        )
+        return try {
+            coroutineScope {
+                var recognizer: SpeechRecognizer? = null
+                val loading = async { runCatching { engineLoader.loadLocalRecognizer().also { recognizer = it } } }
+                var vad: VoiceActivityDetector? = null
+                try {
+                    vad = engineLoader.loadVad()
+                    delay(config.reopenMicDelayMs) // cauda do alto-falante: o eco não entra na janela
+                    closeMic(audio) // descarta qualquer resto
+                    openMic(audio)
+                    _state.value = AssistantState.Confirming()
+                    if (speak) cues.onWake()
+                    // Prazo também no relógio: microfone que não entrega áudio não segura o turno.
+                    val utterance = withTimeoutOrNull(config.confirmWindowMs + config.confirmMaxAnswerMs + CONFIRM_CLOCK_SLACK_MS) {
+                        captureCommand(
+                            vad,
+                            audio,
+                            fromBacklog = false,
+                            noSpeechMs = config.confirmWindowMs,
+                            maxCaptureMs = config.confirmWindowMs + config.confirmMaxAnswerMs,
+                            onSpeech = { _state.value = AssistantState.Confirming(speechDetected = true) },
+                        )
+                    }
+                    closeMic(audio)
+                    if (utterance == null) return@coroutineScope ConfirmationAnswer.SILENCE
+                    _state.value = AssistantState.Transcribing
+                    val whisper = loading.await().getOrThrow()
+                    VoiceConfirmation.parse(whisper.transcribe(utterance, STT_SAMPLE_RATE))
+                } finally {
+                    vad?.close()
+                    loading.cancel()
+                    recognizer?.close()
+                    closeMic(audio)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("Confirmação por voz falhou", e)
+            ConfirmationAnswer.SILENCE
+        }
+    }
+
     /** Executa um pedido de ferramenta com o teto [AssistantConfig.toolTimeoutMs]; nunca lança (exceto cancelamento). */
-    private suspend fun runTool(call: ToolCall, turn: AgentTurn): ToolOutcome = try {
-        withTimeoutOrNull(config.toolTimeoutMs) { agentTools.run(call, turn) }
+    private suspend fun runTool(call: ToolCall, turn: AgentTurn, confirmed: Boolean): ToolOutcome = try {
+        withTimeoutOrNull(config.toolTimeoutMs) { agentTools.run(call, turn, confirmed) }
             ?: ToolOutcome(ToolMessages.TIMEOUT, isError = true).also {
                 log("Ferramenta passou de ${config.toolTimeoutMs} ms: ${call.name.take(80)}", null)
             }
@@ -907,9 +1253,14 @@ class AssistantController(
         private const val RETRY_NOTICE_SPOKEN_MS = 4_000L
         internal const val SPOKEN_RETRYING = "Tentando de novo…\n"
         const val NOTICE_REPLY_TIMEOUT = "A resposta demorou demais e foi interrompida."
-        const val NOTICE_TOOL_DENIED_LOCKED =
-            "Com o celular bloqueado o Lume só faz consultas: o pedido de ação foi recusado."
-        const val NOTICE_TOOL_DENIED = "O Lume ainda só faz consultas: o pedido de ação foi recusado."
+        const val NOTICE_TOOL_DENIED = "Uma ferramenta pedida pelo modelo foi recusada pelo app."
+        const val NOTICE_UNLOCK_EXPIRED = "O pedido que esperava o desbloqueio expirou. Repita se ainda quiser."
+        const val NOTICE_UNLOCK_DISCARDED = "O pedido que esperava o desbloqueio foi descartado. Repita se ainda quiser."
+        const val NOTICE_UNLOCK_NOT_CONFIRMED = "Não consegui confirmar o desbloqueio. Repita o pedido."
+        const val REPLY_UNLOCK_CANCELLED = "Tudo bem, não vou fazer."
+        const val REPLY_NOT_CONFIRMED = "Tudo bem, não vou fazer."
+        private const val UNLOCK_POLL_MS = 100L
+        private const val CONFIRM_CLOCK_SLACK_MS = 1_000L
 
         /** Fim do turno quando o modelo insiste em ferramentas depois de [AssistantConfig.maxToolRounds] voltas. */
         const val REPLY_TOOL_LIMIT = "Não consegui concluir o pedido com as consultas que fiz."

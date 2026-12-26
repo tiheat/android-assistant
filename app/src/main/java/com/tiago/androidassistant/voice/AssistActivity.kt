@@ -91,6 +91,12 @@ class AssistActivity : ComponentActivity() {
     /** O painel chegou a aparecer com a tela ligada (o usuário viu). */
     private var seenByUser = false
 
+    /** Pedido de desbloqueio do sistema em curso (o bouncer pode parar a atividade). */
+    private var unlockRequested = false
+
+    /** Último pedido pendente para o qual o painel já pediu o desbloqueio (um pedido por id). */
+    private var unlockRequestedFor = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
@@ -121,6 +127,18 @@ class AssistActivity : ComponentActivity() {
                 // escuta sempre ligada a sessão nunca acaba: isSessionActive manteria a tela
                 // acesa para sempre.
                 viewModel.uiState.collect { keepScreenOn(it.status.isTurnActive || it.status is AssistantState.Preparing) }
+            }
+        }
+        lifecycleScope.launch {
+            // Pedido que exige desbloqueio (ADR 0026): com o painel na frente, pede o desbloqueio
+            // do sistema; sem painel, o ACTION_USER_PRESENT é o caminho reserva.
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                viewModel.pendingUnlock.collect { pending ->
+                    if (pending != null && pending.id != unlockRequestedFor) {
+                        unlockRequestedFor = pending.id
+                        requestUnlock()
+                    }
+                }
             }
         }
         if (savedInstanceState == null) handle(intent)
@@ -160,7 +178,7 @@ class AssistActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         AppVisibility.onStop()
-        if (isChangingConfigurations || openingApp) return
+        if (isChangingConfigurations || openingApp || unlockRequested) return
         // Saiu do painel (voltar/Home/outro app): solta a sessão da invocação.
         val interactive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
         if (interactive) {
@@ -241,6 +259,38 @@ class AssistActivity : ComponentActivity() {
         }
     }
 
+    /** Bouncer do sistema (PIN/biometria) para o pedido pendente; o resultado vai ao controlador. */
+    private fun requestUnlock() {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked != true) {
+            // Já sem bloqueio na frente: o controlador confere o estado real antes de retomar.
+            viewModel.onUnlockSucceeded()
+            return
+        }
+        unlockRequested = true
+        Log.i("AssistantVoice", "Painel: pedindo desbloqueio para o pedido pendente")
+        keyguard.requestDismissKeyguard(
+            this,
+            object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() {
+                    unlockRequested = false
+                    viewModel.onUnlockSucceeded()
+                }
+
+                override fun onDismissCancelled() {
+                    unlockRequested = false
+                    viewModel.onUnlockCancelled()
+                }
+
+                override fun onDismissError() {
+                    unlockRequested = false
+                    Log.i("AssistantVoice", "Painel: desbloqueio com erro")
+                    viewModel.onUnlockCancelled()
+                }
+            },
+        )
+    }
+
     private fun showOverLockScreen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -288,7 +338,7 @@ internal fun AssistPanel(
 ) {
     val exchange = remember(ui.messages, since) { AssistPanelPresentation.exchange(ui.messages, since) }
     val phase = AssistPanelPresentation.phase(ui.status, ui.notice, ui.micPermissionDenied)
-    val header = AssistPanelPresentation.header(phase, ui.status, ui.micPermissionDenied)
+    val header = AssistPanelPresentation.header(phase, ui.status, ui.micPermissionDenied, ui.awaitingUnlock)
     var closeSignal by remember { mutableIntStateOf(0) }
     var openSignal by remember { mutableIntStateOf(0) }
     LumeAssistSheet(
@@ -348,8 +398,11 @@ internal fun AssistPanel(
                         tone = LumeTone.ERROR,
                     )
                 }
-                PanelPhase.LISTENING -> if (ui.status is AssistantState.Capturing) {
-                    LumeNote(stringResource(R.string.assist_note_privacy_capture), icon = LumeIcons.Lock)
+                PanelPhase.LISTENING -> when {
+                    ui.status is AssistantState.Confirming -> LumeNote(stringResource(R.string.assist_note_confirming), icon = LumeIcons.Mic)
+                    ui.status is AssistantState.Capturing -> LumeNote(stringResource(R.string.assist_note_privacy_capture), icon = LumeIcons.Lock)
+                    ui.awaitingUnlock -> LumeNote(stringResource(R.string.assist_note_awaiting_unlock), icon = LumeIcons.Lock)
+                    else -> AssistPanelPresentation.unlockNote(ui.notice)?.let { LumeNote(stringResource(it), icon = LumeIcons.Lock) }
                 }
                 PanelPhase.TRANSCRIBING -> LumeNote(stringResource(R.string.assist_note_privacy_transcribe), icon = LumeIcons.Lock)
                 PanelPhase.SPEAKING -> LumeNote(stringResource(R.string.assist_note_speaking), icon = LumeIcons.Headphones)

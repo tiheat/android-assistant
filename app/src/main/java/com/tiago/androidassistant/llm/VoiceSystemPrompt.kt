@@ -21,22 +21,45 @@ object VoiceSystemPrompt {
         Se não souber ou não tiver certeza, diga isso com franqueza em vez de inventar.
     """.trimIndent()
 
-    /** Estado do aparelho e ferramentas do turno, para a instrução de modo (ADR 0024). */
+    /** Estado do aparelho e ferramentas do turno, para a instrução de modo (ADRs 0024 e 0026). */
     data class AgentContext(
         val locked: Boolean,
         val homeAssistant: Boolean,
         val webSearch: Boolean,
+        /** `solicitar_desbloqueio` oferecida (só bloqueado, com ferramentas ligadas). */
+        val requestUnlock: Boolean = false,
+        /** Configurações → Agente: escrita reversível também bloqueado. */
+        val lockedReversibleWrites: Boolean = false,
+        /** Turno que retoma o pedido pendente depois do desbloqueio. */
+        val resumedAfterUnlock: Boolean = false,
     )
 
     val MODE_LOCKED: String = """
         Estado do celular agora: BLOQUEADO. Com o celular bloqueado você só pode consultar informações gerais, como o estado da casa, data e hora e buscas na web.
-        Não ligue, desligue nem altere nada, e não fale de dados pessoais como agenda, listas ou mensagens. Se o pedido exigir isso, diga em uma frase curta que é preciso desbloquear o celular.
+        Não ligue, desligue nem altere nada, e não fale de dados pessoais como agenda, listas ou mensagens.
     """.trimIndent()
 
-    val MODE_UNLOCKED: String = """
-        Estado do celular agora: DESBLOQUEADO.
-        Nesta versão você só consulta informações; ainda não consegue ligar, desligar nem alterar nada na casa. Se pedirem uma ação, diga isso com franqueza em uma frase curta.
+    val MODE_LOCKED_WRITES: String = """
+        Estado do celular agora: BLOQUEADO. Com o celular bloqueado você pode consultar informações gerais e fazer ações simples e reversíveis na casa, como luzes, clima, mídia e aspirador.
+        Ações sensíveis (fechaduras, portão, garagem, alarme, câmeras, scripts, avisos a outras pessoas, apagar ou cancelar algo) e dados pessoais como agenda, listas ou mensagens exigem o celular desbloqueado.
     """.trimIndent()
+
+    val LOCKED_REQUEST_UNLOCK: String =
+        "Se o pedido exigir o que não é permitido com o celular bloqueado, chame a ferramenta solicitar_desbloqueio com o motivo em poucas palavras, " +
+            "começando por um verbo no infinitivo (por exemplo, acender a luz da cozinha), sem responder nada antes: o app pede o desbloqueio e retoma o pedido."
+
+    val LOCKED_NO_UNLOCK_TOOL: String =
+        "Se o pedido exigir o que não é permitido com o celular bloqueado, diga em uma frase curta que é preciso desbloquear o celular."
+
+    val MODE_UNLOCKED: String = """
+        Estado do celular agora: DESBLOQUEADO. Você pode consultar e controlar a casa com as ferramentas disponíveis.
+        Ações sensíveis, como fechaduras, portão, garagem, alarme, câmeras, scripts, avisos a outras pessoas ou apagar algo, podem exigir uma confirmação por voz, que o próprio app faz: chame a ferramenta direto, sem perguntar antes.
+        Se o app disser que o usuário não confirmou ou recusou, não tente de novo.
+    """.trimIndent()
+
+    val RESUMED_AFTER_UNLOCK: String =
+        "O usuário acabou de desbloquear o celular para o pedido pendente, que é a última mensagem dele. " +
+            "Atenda esse pedido agora com as ferramentas completas, planejando de novo do zero: não reaproveite argumentos nem resultados anteriores e não peça desbloqueio de novo."
 
     /**
      * Prompt base + instrução de modo (quando há [agent], a cada turno) + instruções extras do
@@ -48,7 +71,7 @@ object VoiceSystemPrompt {
         return buildString {
             append(BASE)
             if (agent != null) {
-                append("\n\n").append(if (agent.locked) MODE_LOCKED else MODE_UNLOCKED)
+                append("\n\n").append(modeInstruction(agent))
                 toolsGuidance(agent)?.let { append("\n").append(it) }
             }
             if (extra.isNotEmpty()) {
@@ -56,6 +79,13 @@ object VoiceSystemPrompt {
                 append(extra)
             }
         }
+    }
+
+    private fun modeInstruction(agent: AgentContext): String = if (agent.locked) {
+        val mode = if (agent.lockedReversibleWrites) MODE_LOCKED_WRITES else MODE_LOCKED
+        mode + "\n" + if (agent.requestUnlock) LOCKED_REQUEST_UNLOCK else LOCKED_NO_UNLOCK_TOOL
+    } else {
+        if (agent.resumedAfterUnlock) MODE_UNLOCKED + "\n" + RESUMED_AFTER_UNLOCK else MODE_UNLOCKED
     }
 
     private fun toolsGuidance(agent: AgentContext): String? {

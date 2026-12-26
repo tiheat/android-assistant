@@ -1,7 +1,9 @@
 package com.tiago.androidassistant.ui.assistant
 
 import com.tiago.androidassistant.R
+import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.core.ConversationMessage
 import com.tiago.androidassistant.core.MessageRole
 import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
@@ -139,5 +141,37 @@ class AssistantPresentationTest {
         assertTrue(wake.wavesMoving)
         assertFalse(AssistPanelPresentation.header(PanelPhase.THINKING, AssistantState.Thinking).wavesMoving)
         assertFalse(AssistPanelPresentation.header(PanelPhase.SPEAKING, AssistantState.Speaking).wavesMoving)
+    }
+
+    @Test
+    fun `confirmacao por voz aparece como escuta com texto proprio`() {
+        val confirming = AssistantState.Confirming()
+        assertTrue(confirming.isTurnActive)
+        assertEquals(LumeOrbPhase.CAPTURE, AssistantPresentation.phase(confirming))
+        assertEquals(R.string.assistant_title_confirming, AssistantPresentation.hero(confirming).title)
+        assertEquals(PanelPhase.LISTENING, AssistPanelPresentation.phase(confirming, null))
+        val header = AssistPanelPresentation.header(PanelPhase.LISTENING, confirming)
+        assertEquals(R.string.assist_status_confirming, header.chip)
+        assertTrue(header.wavesMoving)
+        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(confirming))
+    }
+
+    @Test
+    fun `avisos do desbloqueio viram nota e nao erro no painel`() {
+        for (notice in listOf(
+            AssistantController.NOTICE_UNLOCK_EXPIRED,
+            AssistantController.NOTICE_UNLOCK_DISCARDED,
+            AssistantController.NOTICE_UNLOCK_NOT_CONFIRMED,
+        )) {
+            assertEquals(notice, PanelPhase.LISTENING, AssistPanelPresentation.phase(AssistantState.Stopped, notice))
+            assertTrue(AssistPanelPresentation.unlockNote(notice) != null)
+        }
+        assertEquals(PanelPhase.ERROR, AssistPanelPresentation.phase(AssistantState.Stopped, "Erro do LLM: x"))
+        assertEquals(null, AssistPanelPresentation.unlockNote("Erro do LLM: x"))
+        assertEquals(
+            R.string.assist_status_awaiting_unlock,
+            AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Stopped, awaitingUnlock = true).chip,
+        )
+        assertEquals(R.string.assist_status_done, AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Stopped).chip)
     }
 }

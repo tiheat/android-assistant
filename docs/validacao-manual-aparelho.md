@@ -103,6 +103,11 @@ no aparelho; confira só o resultado deles em `app/build/e2e-artifacts/lifecycle
 | MA-15 | Escutando, troque o modelo nas Configurações e pergunte de novo | a próxima resposta já vem do novo modelo, sem reiniciar a escuta | V-10 |
 | MA-16 | **Parar** na notificação | serviço encerra, notificação some, microfone solto (indicador verde apaga) | S-01 |
 | MA-17 | Ouça 3 respostas com cada estilo de voz configurado | voz natural em pt-BR, sem ler markdown/emoji/links, pausas aceitáveis entre trechos | T-02, T-03 |
+| MA-18 | Celular bloqueado (PIN + biometria), painel pela wake word: "Hey Jarvis, acende a luz da cozinha" | fala "Preciso que você desbloqueie o celular para …"; o bouncer aparece sobre o painel; desbloqueie pela digital → a luz acende sem nova pergunta e o Lume confirma em voz ([ADR 0026](decisions/0026-ferramentas-agente-fases-3-4.md)) | JVM (`AssistantControllerTest`) |
+| MA-19 | Igual ao MA-18, mas cancele o bouncer (voltar) | "Tudo bem, não vou fazer."; nada muda na casa | JVM |
+| MA-20 | Igual ao MA-18, mas feche o painel e desbloqueie pela tela de bloqueio em até 2 min | a retomada roda pelo `ACTION_USER_PRESENT`; depois de 2 min sem desbloquear (ou apagando a tela) o pedido some com a nota no painel | JVM |
+| MA-21 | Desbloqueado: "Hey Jarvis, executa o script de teste sensível" (script `lume_sensivel` inofensivo no HA) | "Posso executar o comando …? Diga sim ou não."; o microfone reabre ~0,3 s depois da fala, sem wake word; "sim" executa, "não"/silêncio de 5 s/frase longa responde "Tudo bem, não vou fazer." e não executa; o eco da pergunta não confirma | JVM |
+| MA-22 | Desbloqueado: "Hey Jarvis, desliga a luz da sala" | executa direto, sem pergunta (escrita reversível) | JVM |
 
 ## 5. Memória e bateria
 

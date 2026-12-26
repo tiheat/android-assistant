@@ -463,10 +463,22 @@ class KeyguardDeviceLock(context: Context) : DeviceLock {
     private val power = appContext.getSystemService(PowerManager::class.java)
     private val period = AtomicLong()
 
+    /**
+     * Avisado **depois** de o período mudar, na ordem dos broadcasts: `ACTION_USER_PRESENT`
+     * (desbloqueio real, reserva do fluxo de desbloqueio) e `ACTION_SCREEN_OFF` (descarta o pedido
+     * pendente). Ver [AssistantController.onDeviceUnlocked] (ADR 0026).
+     */
+    @Volatile
+    var onLockEvent: ((action: String) -> Unit)? = null
+
     init {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (DeviceLockPolicy.endsLockPeriod(intent?.action)) period.incrementAndGet()
+                val action = intent?.action
+                if (DeviceLockPolicy.endsLockPeriod(action)) {
+                    period.incrementAndGet()
+                    action?.let { onLockEvent?.invoke(it) }
+                }
             }
         }
         val filter = IntentFilter().apply {

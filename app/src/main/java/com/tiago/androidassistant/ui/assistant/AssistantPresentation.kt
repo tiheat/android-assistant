@@ -2,6 +2,7 @@ package com.tiago.androidassistant.ui.assistant
 
 import androidx.annotation.StringRes
 import com.tiago.androidassistant.R
+import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ConversationMessage
 import com.tiago.androidassistant.core.isSessionActive
@@ -33,7 +34,7 @@ object AssistantPresentation {
         status == AssistantState.Stopped -> LumeOrbPhase.IDLE
         status is AssistantState.Preparing -> LumeOrbPhase.DOWNLOAD
         status == AssistantState.Listening -> LumeOrbPhase.LISTEN
-        status is AssistantState.Capturing -> LumeOrbPhase.CAPTURE
+        status is AssistantState.Capturing || status is AssistantState.Confirming -> LumeOrbPhase.CAPTURE
         status == AssistantState.Transcribing -> LumeOrbPhase.TRANSCRIBE
         status == AssistantState.Thinking -> LumeOrbPhase.THINK
         status == AssistantState.Speaking -> LumeOrbPhase.SPEAK
@@ -51,13 +52,17 @@ object AssistantPresentation {
             )
         }
         LumeOrbPhase.LISTEN -> HeroCopy(R.string.assistant_status_listening, R.string.assistant_title_listening, R.string.assistant_hint_listening, waves = true, wavesMoving = true)
-        LumeOrbPhase.CAPTURE -> HeroCopy(
-            R.string.assistant_status_capturing,
-            R.string.assistant_title_capturing,
-            if ((status as? AssistantState.Capturing)?.speechDetected == true) R.string.assistant_hint_capturing_speech else R.string.assistant_hint_capturing,
-            waves = true,
-            wavesMoving = true,
-        )
+        LumeOrbPhase.CAPTURE -> if (status is AssistantState.Confirming) {
+            HeroCopy(R.string.assistant_status_confirming, R.string.assistant_title_confirming, R.string.assistant_hint_confirming, waves = true, wavesMoving = true)
+        } else {
+            HeroCopy(
+                R.string.assistant_status_capturing,
+                R.string.assistant_title_capturing,
+                if ((status as? AssistantState.Capturing)?.speechDetected == true) R.string.assistant_hint_capturing_speech else R.string.assistant_hint_capturing,
+                waves = true,
+                wavesMoving = true,
+            )
+        }
         LumeOrbPhase.TRANSCRIBE -> HeroCopy(R.string.assistant_status_transcribing, R.string.assistant_title_transcribing, R.string.assistant_hint_transcribing, waves = true)
         LumeOrbPhase.THINK -> HeroCopy(R.string.assistant_status_thinking, R.string.assistant_title_thinking, R.string.assistant_hint_thinking, waves = true)
         LumeOrbPhase.SPEAK -> HeroCopy(R.string.assistant_status_speaking, R.string.assistant_title_speaking, R.string.assistant_hint_speaking, waves = true)
@@ -125,13 +130,13 @@ object AssistPanelPresentation {
         status == AssistantState.Transcribing -> PanelPhase.TRANSCRIBING
         status == AssistantState.Thinking -> PanelPhase.THINKING
         status == AssistantState.Speaking -> PanelPhase.SPEAKING
-        status is AssistantState.Capturing -> PanelPhase.LISTENING
-        notice != null -> PanelPhase.ERROR
+        status is AssistantState.Capturing || status is AssistantState.Confirming -> PanelPhase.LISTENING
+        notice != null && unlockNote(notice) == null -> PanelPhase.ERROR
         else -> PanelPhase.LISTENING
     }
 
     /** Cabeçalho do painel (orbe 48 dp + selo + subtítulo) para a fase e o estado do loop. */
-    fun header(phase: PanelPhase, status: AssistantState, micDenied: Boolean = false): PanelHeader = when (phase) {
+    fun header(phase: PanelPhase, status: AssistantState, micDenied: Boolean = false, awaitingUnlock: Boolean = false): PanelHeader = when (phase) {
         PanelPhase.ERROR -> if (micDenied) {
             PanelHeader(LumeOrbPhase.DENIED, R.string.assistant_status_denied, R.string.assistant_title_denied)
         } else {
@@ -143,9 +148,26 @@ object AssistPanelPresentation {
         PanelPhase.LISTENING -> when (status) {
             is AssistantState.Preparing -> PanelHeader(LumeOrbPhase.DOWNLOAD, R.string.assist_status_preparing, R.string.assistant_hint_loading)
             AssistantState.Listening -> PanelHeader(LumeOrbPhase.LISTEN, R.string.assistant_status_listening, R.string.assist_hint_wake, waves = true, wavesMoving = true)
-            AssistantState.Stopped -> PanelHeader(LumeOrbPhase.IDLE, R.string.assist_status_done, R.string.assist_hint_done)
+            AssistantState.Stopped -> if (awaitingUnlock) {
+                PanelHeader(LumeOrbPhase.IDLE, R.string.assist_status_awaiting_unlock, R.string.assist_hint_awaiting_unlock)
+            } else {
+                PanelHeader(LumeOrbPhase.IDLE, R.string.assist_status_done, R.string.assist_hint_done)
+            }
+            is AssistantState.Confirming -> PanelHeader(LumeOrbPhase.CAPTURE, R.string.assist_status_confirming, R.string.assist_hint_confirming, waves = true, wavesMoving = true)
             else -> PanelHeader(LumeOrbPhase.CAPTURE, R.string.assist_status_listening, R.string.assist_hint_listening, waves = true, wavesMoving = true)
         }
+    }
+
+    /**
+     * Avisos do fluxo de desbloqueio (pedido expirado/descartado/não confirmado) não são erro de
+     * resposta: o painel mostra uma nota informativa em vez do cartão de erro.
+     */
+    @StringRes
+    fun unlockNote(notice: String?): Int? = when (notice) {
+        AssistantController.NOTICE_UNLOCK_EXPIRED -> R.string.assist_note_unlock_expired
+        AssistantController.NOTICE_UNLOCK_DISCARDED -> R.string.assist_note_unlock_discarded
+        AssistantController.NOTICE_UNLOCK_NOT_CONFIRMED -> R.string.assist_note_unlock_not_confirmed
+        else -> null
     }
 
     /** Privacidade sobre a tela de bloqueio: só a troca desta invocação (mensagens depois de [since]). */

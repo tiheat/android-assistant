@@ -65,6 +65,7 @@ versionado junto do código.
 | [0023](0023-icone-por-tema.md) | Ícone do launcher acompanha o tema (activity-alias por tema, `DONT_KILL_APP`; splash e notificação ficam Creme) | em andamento (JVM e emulador API 30 verdes; correção do fechamento ao trocar de tema na próxima versão, emulador API 37 verde; launcher visual e A32 `verificar`) |
 | [0024](0024-ferramentas-agente-fase-2.md) | Ferramentas do agente, fase 2: `tool_calls` no SSE, laço no app (4 voltas, 8 s/ferramenta, 120 s), modo bloqueado só leitura (guarda do app), alias por estado (`leve`/`medio`), perfis separados opt-in, `buscar_web` | em andamento (validado contra o LiteLLM real em emulador/JVM, `allowed_tools` aplicado; voz e A32/S23 `verificar`) |
 | [0025](0025-r8-minify-release.md) | R8 no release: minify/ofuscação (full mode), `shrinkResources`, keep só para JNI do sherpa-onnx/ORT, mapping ao Sentry | em andamento (check, `release-smoke` API 37 e LLM fake/download no API 30 verdes; dex −84%, APK −5,3%; Whisper com fala, upload do mapping e A32 `verificar`; entra no 0.1.4, que vai ao teste interno para essa validação; o 0.1.3 saiu sem R8) |
+| [0026](0026-ferramentas-agente-fases-3-4.md) | Ferramentas do agente, fases 3 e 4: `solicitar_desbloqueio` e pedido pendente (2 min, mesmo período de bloqueio, `requestDismissKeyguard` + `ACTION_USER_PRESENT`, retomada desbloqueada sem confirmação extra), escrita por risco (reversível × sensível pelos argumentos; desconhecida = sensível) e confirmação por voz no aparelho (5 s após a cauda de 300 ms; silêncio/ambíguo = não) | em andamento (JVM e emulador; LiteLLM/HA reais, bouncer e voz no A32/S23 `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -151,6 +152,18 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   11 arquivos, 34 testes executados, 3 pulados permitidos e 0 falhas.
 
 ### Em andamento
+
+- **Ferramentas do agente — fases 3 e 4** (`openchamber/feat-agentic-phases-3-4`): bloqueado, o
+  agente chama `solicitar_desbloqueio` (ou pede uma ferramenta não permitida) e o app fala "Preciso
+  que você desbloqueie o celular para …", guarda o pedido pendente (texto original, 2 min, mesmo
+  período de bloqueio), pede o desbloqueio pelo painel (`requestDismissKeyguard`, reserva
+  `ACTION_USER_PRESENT`) e retoma num turno desbloqueado que replaneja do zero, sem confirmação
+  extra para esse pedido; cancelado fala "Tudo bem, não vou fazer", expirado/tela apagada descarta
+  com nota. Desbloqueado, escrita reversível executa e sensível (scripts, fechadura, garagem,
+  alarme, câmeras, avisos, apagar; desconhecida) pede um "sim" por voz reconhecido no aparelho
+  (janela de 5 s; silêncio/ambíguo = não). Ajuste opt-in de ações simples com o celular bloqueado.
+  JVM e emulador; LiteLLM/HA reais, bouncer e voz no A32/S23 `verificar`.
+  [ADR 0026](0026-ferramentas-agente-fases-3-4.md), [docs/design/lume-v2/README.md](../design/lume-v2/README.md#confirmação-e-desbloqueio).
 
 - **Ferramentas do agente — fase 2** (`openchamber/feat-agentic-tools-phase2`): o cliente de chat monta
   `tool_calls` do SSE, o app roda o laço de ferramentas (até 4 voltas, 8 s por ferramenta, teto de
