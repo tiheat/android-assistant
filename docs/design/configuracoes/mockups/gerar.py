@@ -63,6 +63,9 @@ ICONS = {
     "sun": ["M16 12a4 4 0 1 1 -8 0a4 4 0 1 1 8 0Z", "M12 2.5v2", "M12 19.5v2", "M2.5 12h2", "M19.5 12h2",
             "M5.3 5.3l1.4 1.4", "M17.3 17.3l1.4 1.4", "M5.3 18.7l1.4 -1.4", "M17.3 6.7l1.4 -1.4"],
     "moon": ["M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"],
+    "close": ["M6 6l12 12", "M18 6L6 18"],
+    "copy": ["M9 9h9a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1 -1.5 1.5h-9A1.5 1.5 0 0 1 7.5 19.5v-9A1.5 1.5 0 0 1 9 9Z",
+             "M15 6V4.5A1.5 1.5 0 0 0 13.5 3h-9A1.5 1.5 0 0 0 3 4.5v9A1.5 1.5 0 0 0 4.5 15H6"],  # proposto
     "stop": ["M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2H8a2 2 0 0 1 -2 -2V8a2 2 0 0 1 2 -2Z"],
     # propostos (não existem em LumeIcons hoje)
     "link": ["M10 14a4 4 0 0 0 5.7 0l3 -3a4 4 0 0 0 -5.7 -5.7l-1 1", "M14 10a4 4 0 0 0 -5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1 -1"],
@@ -185,6 +188,41 @@ body {{ font-family: Nunito, system-ui, sans-serif; color: var(--onBackground); 
   display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -6px 16px -10px var(--scrim); }}
 .savebar .hint {{ font: 500 12px/18px Nunito; color: var(--muted); display: flex; align-items: center; gap: 8px; }}
 .savebar .hint .dot {{ width: 7px; height: 7px; border-radius: 50%; background: var(--tertiary); }}
+.fb {{ border-radius: 20px; padding: 6px 4px 6px 14px; display: flex; flex-direction: column; }}
+.fb .fbrow {{ display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding-top: 6px; }}
+.fb .fbrow > .ic {{ margin-top: 1px; flex: none; }}
+.fb .fbclose {{ margin-top: -10px; }}
+.fb .fbsum {{ font: 800 13.5px/18px Nunito; flex: 1; min-width: 0; }}
+.fb .fbtoggle {{ display: flex; align-items: center; gap: 2px; font: 800 13px/18px Nunito; text-decoration: underline;
+  min-height: 36px; white-space: nowrap; width: max-content; }}
+.fb .fbtoggle.open .ic {{ transform: rotate(180deg); }}
+.fb .fbclose {{ width: 40px; height: 44px; display: grid; place-items: center; opacity: .85; }}
+.fb .fbdetail {{ margin: 2px 10px 6px 0; background: var(--surface); color: var(--onBackground); border: 1px solid var(--outline);
+  border-radius: 14px; padding: 10px 12px; font: 500 12px/18px Nunito; white-space: pre-line; max-height: 168px; overflow: hidden; }}
+.fb .fbdetail b {{ font-weight: 800; }}
+.fb .fbcopy {{ display: flex; align-items: center; gap: 6px; font: 800 13px/18px Nunito; min-height: 40px; padding-left: 2px; }}
+.kbd {{ background: var(--surfaceContainer); border-top: 1px solid var(--outline); padding: 8px 4px 14px; display: flex; flex-direction: column; gap: 8px; }}
+.kbd .krow {{ display: flex; gap: 5px; justify-content: center; }}
+.kbd .k {{ width: 30px; height: 40px; border-radius: 8px; background: var(--surface); color: var(--muted); display: grid; place-items: center; font: 600 15px/1 Nunito; }}
+.kbd .k.wide {{ width: 150px; }}
+.floatfb {{ position: absolute; left: 18px; right: 18px; bottom: 12px; box-shadow: 0 6px 18px -6px var(--scrim); }}
+.mfield {{ display: flex; align-items: center; gap: 8px; }}
+.mfield .v {{ flex: 1; min-width: 0; }}
+.mfield .ic {{ color: var(--muted); flex: none; }}
+.scrim {{ position: absolute; inset: 0; background: var(--scrim); z-index: 5; }}
+.sheet {{ position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surfaceRaised); border-radius: 26px 26px 0 0;
+  padding: 8px 18px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -10px 30px -10px var(--scrim); }}
+.sheet .handle {{ width: 38px; height: 4px; border-radius: 2px; background: var(--outlineStrong); align-self: center; margin-bottom: 4px; }}
+.chips {{ display: flex; gap: 6px; flex-wrap: wrap; }}
+.chip {{ min-height: 36px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; gap: 6px; font: 800 12.5px/16px Nunito;
+  color: var(--muted); box-shadow: inset 0 0 0 1px var(--outlineStrong); }}
+.chip.sel {{ background: var(--primaryContainer); color: var(--onPrimaryContainer); box-shadow: inset 0 0 0 1px var(--primary); }}
+.mrow {{ display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 14px; border-radius: 18px; border: 1px solid var(--outline); }}
+.mrow.sel {{ border: 1.5px solid var(--primary); }}
+.mrow .ic {{ color: var(--primary); }}
+.mrow .id {{ font: 800 13.5px/18px Nunito; }}
+.skel {{ height: 48px; border-radius: 18px; background: var(--surfaceContainer); }}
+.sheetfoot {{ display: flex; justify-content: space-between; align-items: center; }}
 .proposed {{ border-style: dashed !important; }}
 .tag-new {{ font: 800 10px/14px Nunito; letter-spacing: .06em; text-transform: uppercase; color: var(--tertiary); }}
 .themes {{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }}
@@ -200,7 +238,7 @@ body {{ font-family: Nunito, system-ui, sans-serif; color: var(--onBackground); 
 .panes {{ display: flex; flex: 1; position: relative; min-height: 0; overflow: hidden; }}
 .panes .content {{ flex: 1; min-height: 0; overflow: hidden; }}
 .pane-list {{ border-right: 1px solid var(--outline); display: flex; flex-direction: column; }}
-.pane-detail {{ flex: 1; display: flex; flex-direction: column; min-width: 0; }}
+.pane-detail {{ position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; }}
 .pane-detail .inner {{ max-width: 560px; width: 100%; }}
 """
 
@@ -291,8 +329,63 @@ def topbar(title: str, kicker: str = "") -> str:
     return f'<div class="topbar"><div class="iconbtn">{icon("back", 22)}</div><div class="title">{title}</div>{k}</div>'
 
 
-def savebar(*buttons: str, hint: str = "") -> str:
+def feedback(tone: str, summary: str, details: str = "", open_: bool = False, cls: str = "") -> str:
+    """Área de resultado (proposta `LumeActionFeedback`): resumo curto + "Detalhes" recolhível + fechar."""
+    ic = {"success": "check", "error": "warning", "warning": "warning", "info": "sparkle"}[tone]
+    toggle = (f'<span class="fbtoggle{" open" if open_ else ""}">Detalhes{icon("expand", 18)}</span>' if details else "")
+    det = ""
+    if details and open_:
+        det = (f'<div class="fbdetail">{details}</div>'
+               f'<div class="fbcopy">{icon("copy", 18)}Copiar detalhes</div>')
+    return (f'<div class="fb n-{tone} {cls}" role="status"><div class="fbrow">{icon(ic, 18)}<div class="fbsum">{summary}{toggle}</div>'
+            f'<span class="fbclose">{icon("close", 18)}</span></div>{det}</div>')
+
+
+def modelfield(label: str, value: str, tag: str = "", supporting: str = "", placeholder: str = "") -> str:
+    """Proposta `LumeModelField`: parece um campo, abre o seletor (bottom sheet) ao tocar."""
+    t = badge(tag) if tag else ""
+    v = value or f'<span class="muted">{placeholder}</span>'
+    sup = f'<div class="supporting">{supporting}</div>' if supporting else ""
+    return (f'<div><div class="field-label"><span class="l">{label}</span></div>'
+            f'<div class="field mfield"><span class="v">{v}</span>{t}{icon("expand", 20)}</div>{sup}</div>')
+
+
+def model_sheet(context: str, filt: int, rows: list[tuple[str, str, bool]], state: str = "list", query: str = "") -> str:
+    """Seletor de modelos (proposta `LumeModelPickerSheet`). rows: (id, tag, atual)."""
+    chips = "".join(f'<div class="chip{" sel" if i == filt else ""}">{c}</div>'
+                    for i, c in enumerate(["Conversa", "Voz", "Transcrição", "Todos"]))
+    search = field("Buscar", query, "Buscar modelo", focus=bool(query))
+    if state == "loading":
+        body = ('<div class="small muted">Buscando modelos em litellm.casa.lan…</div>'
+                + "".join('<div class="skel"></div>' for _ in range(3)))
+    elif state == "error":
+        body = (feedback("error", "Não foi possível listar os modelos.",
+                         "<b>Ação:</b> Listar modelos\n<b>Erro:</b> tempo esgotado (10 s) · LlmException.Timeout\n"
+                         "<b>Servidor:</b> litellm.casa.lan · GET /v1/models\n<b>Chave:</b> a do rascunho (não exibida)", open_=True)
+                + '<div class="small muted">O modelo atual (medio) continua valendo.</div>'
+                + actions(btn("Tentar de novo", "soft"), btn("Digitar nome")))
+    else:
+        items = "".join(
+            f'<div class="mrow{" sel" if cur else ""}"><div class="grow"><div class="id">{mid}</div>'
+            f'{f"<div class=summary>{tag}</div>" if tag else ""}</div>{icon("check", 20) if cur else ""}</div>'
+            for mid, tag, cur in rows)
+        body = f'<div class="opts">{items}</div>'
+    foot = ('<div class="sheetfoot"><span class="textaction" style="color:var(--primary)">Digitar outro nome</span>'
+            '<span class="textaction" style="color:var(--muted)">Atualizar lista</span></div>') if state != "error" else ""
+    return (f'<div class="scrim"></div><div class="sheet"><div class="handle"></div>'
+            f'<div><div class="h-title">Escolher modelo</div><div class="summary">{context}</div></div>'
+            f'{search}<div class="chips">{chips}</div>{body}{foot}</div>')
+
+
+def keyboard() -> str:
+    rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+    keys = "".join(f'<div class="krow">{"".join(f"<div class=k>{c}</div>" for c in r)}</div>' for r in rows)
+    return f'<div class="kbd">{keys}<div class="krow"><div class="k" style="width:44px">?123</div><div class="k">/</div><div class="k wide"></div><div class="k">.</div><div class="k">↵</div></div></div>'
+
+
+def savebar(*buttons: str, hint: str = "", fb: str = "") -> str:
     h = f'<div class="hint"><span class="dot"></span>{hint}</div>' if hint else ""
+    h = fb + h
     return f'<div class="savebar">{h}{actions(*buttons)}</div>'
 
 
@@ -350,34 +443,33 @@ def screen_hub(theme: str, dark: bool, state: str) -> str:
     return page("Hub", theme, dark, body)
 
 
-def conexao_content(error: bool) -> str:
+def conexao_content(error: bool, focus_url: bool = False) -> str:
     if error:
         url = field("URL base", "http://192.168.0.10:4000", error=True,
                     supporting="HTTP sem criptografia não é permitido. Use uma URL https://.")
-        fb = notice("Sem resposta do servidor. Ele está na sua rede local e o Android 17 exige a permissão “Dispositivos próximos / Rede local”.",
-                    "error", "Não foi possível conectar", "Abrir ajustes")
         key = field("API key", "", "••••••••", "Opcional. Deixe em branco se o endpoint não exigir chave.")
     else:
-        url = field("URL base", "https://litellm.casa.lan")
-        fb = notice("Tudo certo: conexão OK (“ok”)", "success")
+        url = field("URL base", "https://litellm.casa.lan", focus=focus_url)
         key = field("API key", "", "Deixe em branco para manter",
                     "Chave criptografada no aparelho. Deixe em branco para manter.",
                     trailing=badge("Salva", "success"),
                     after='<span class="textaction" style="color:var(--error)">Remover chave salva</span>')
-    model = field("Modelo", "medio", supporting="Com as ferramentas do Agente ligadas, vale com o celular desbloqueado.")
+    model = modelfield("Modelo", "medio", "Conversa", "Com as ferramentas do Agente ligadas, vale com o celular desbloqueado.")
     servidor = card(f'<div class="h-title">Servidor LiteLLM</div>{url}{model}{key}')
     avancado = card(expand("Avançado · prompt do sistema", True,
                            field("Prompt do sistema", "", "Instruções extras (o app já pede respostas em português, texto simples…)",
                                  multi=True, trailing='<span class="small muted">Opcional</span>')))
     usado = note("Esta conexão também serve a Voz e a Transcrição no LiteLLM e o Agente.", "link")
     return (f'<div class="small muted" style="padding:0 4px">Servidor usado pela conversa, pela voz e pela transcrição LiteLLM.</div>'
-            f'{servidor}{fb}{avancado}{usado}')
+            f'{servidor}{avancado}{usado}')
 
 
-def screen_conexao(theme: str, dark: bool, error: bool) -> str:
-    body = topbar("Conexão", "Configurações") + f'<div class="content" style="gap:16px">{conexao_content(error)}</div>' + \
-        savebar(btn("Salvar"), btn("Testar conexão", "soft"), hint="Alterações não salvas" if error else "")
-    return page("Conexão", theme, dark, body)
+def screen_conexao(theme: str, dark: bool, error: bool, fb: str = "", fixed: bool = False, kbd: bool = False) -> str:
+    style = "gap:16px" + (";overflow:hidden;min-height:0" if fixed else "")
+    body = topbar("Conexão", "Configurações") + f'<div class="content" style="{style}">{conexao_content(error, kbd)}</div>' + \
+        savebar(btn("Salvar"), btn("Testar conexão", "soft"), hint="Alterações não salvas" if error and not fb else "", fb=fb) + \
+        (keyboard() if kbd else "")
+    return page("Conexão", theme, dark, body, fixed_height=fixed)
 
 
 def voz_content(remote_stt: bool) -> str:
@@ -391,13 +483,14 @@ def voz_content(remote_stt: bool) -> str:
                 ("Suave", "Mais lento e baixo, sereno (voz sage)."),
                 ("Animado", "Mais alegre e um pouco mais ágil (voz coral).")], 0)
         + '<div class="divider"></div>'
-        + expand("Avançado · voz, tom e modelo", False)
+        + modelfield("Modelo de voz", "openai/gpt-4o-mini-tts", "Voz")
+        + expand("Avançado · voz e tom", False)
         + btn("Ouvir amostra", "soft", "headphones", compact=True))
     if remote_stt:
         stt_body = (seg([("No aparelho", "lock"), ("LiteLLM", "sparkle")], 1)
                     + notice("Cada comando vai para o LiteLLM (mesma URL e chave da Conexão). Se o servidor falhar, a transcrição do aparelho é usada.",
                              "warning", "O áudio sai do celular")
-                    + field("Modelo de transcrição", "", "openai/gpt-transcribe", "Vazio usa o padrão: openai/gpt-transcribe")
+                    + modelfield("Modelo de transcrição", "Padrão (openai/gpt-transcribe)", "Transcrição")
                     + btn("Testar transcrição", "soft", compact=True))
     else:
         stt_body = (seg([("No aparelho", "lock"), ("LiteLLM", "sparkle")], 0)
@@ -406,10 +499,11 @@ def voz_content(remote_stt: bool) -> str:
     return section("Voz do Lume · respostas", fala) + section("Transcrição · o que você diz", stt)
 
 
-def screen_voz(theme: str, dark: bool, remote_stt: bool) -> str:
-    body = topbar("Voz", "Configurações") + f'<div class="content">{voz_content(remote_stt)}</div>' + \
-        savebar(btn("Salvar"), hint="Alterações não salvas" if remote_stt else "")
-    return page("Voz", theme, dark, body)
+def screen_voz(theme: str, dark: bool, remote_stt: bool, fb: str = "", fixed: bool = False) -> str:
+    style = "overflow:hidden;min-height:0" if fixed else ""
+    body = topbar("Voz", "Configurações") + f'<div class="content" style="{style}">{voz_content(remote_stt)}</div>' + \
+        savebar(btn("Salvar"), hint="Alterações não salvas" if remote_stt and not fb else "", fb=fb)
+    return page("Voz", theme, dark, body, fixed_height=fixed)
 
 
 def agente_content() -> str:
@@ -422,8 +516,8 @@ def agente_content() -> str:
                     "Luzes, clima, mídia e aspirador sem desbloquear. Sensíveis continuam pedindo desbloqueio.", False))
     modelos = card(
         '<div class="h-title">Modelos e servidores</div>'
-        + field("Modelo com o celular bloqueado", "leve", supporting="Desbloqueado, vale o modelo da Conexão (medio).",
-                after='<span class="textaction" style="color:var(--primary)">Abrir Conexão</span>')
+        + modelfield("Modelo com o celular bloqueado", "leve", "Conversa", "Desbloqueado, vale o modelo da Conexão (medio).")
+        + '<span class="textaction" style="color:var(--primary);margin-top:-12px">Abrir Conexão</span>'
         + field("Servidores MCP", "ha", supporting="Nomes dos servidores no LiteLLM, separados por vírgula. Vazio: sem Home Assistant."))
     avancado = card(navrow("lock", "tertiary", "Perfis separados", "Desligado · uma chave para os dois estados"), "list")
     return tools + modelos + section("Avançado", avancado)
@@ -439,13 +533,13 @@ def perfis_content() -> str:
                           "Avançado: cada estado do celular usa a própria chave.", True)
                 + '<div class="small muted">Simples: uma chave; o app protege o modo bloqueado. Avançado: o servidor também restringe o modo bloqueado; exige duas chaves configuradas no LiteLLM.</div>')
     locked = card('<div class="h-title">Perfil bloqueado</div>'
-                  + field("Modelo", "leve")
+                  + modelfield("Modelo", "leve", "Conversa", "Lista buscada com a chave deste perfil.")
                   + field("Chave do perfil", "", "Deixe em branco para manter", "Chave criptografada no aparelho. Deixe em branco para manter.",
                           trailing=badge("Salva", "success"),
                           after='<span class="textaction" style="color:var(--error)">Remover chave salva</span>')
                   + field("Servidores MCP", "ha_leitura"))
     unlocked = card('<div class="h-title">Perfil desbloqueado</div>'
-                    + field("Modelo", "medio")
+                    + modelfield("Modelo", "medio", "Conversa")
                     + field("Chave do perfil", "", "Vazio: usa a chave da Conexão")
                     + field("Servidores MCP", "ha"))
     return head + locked + unlocked
@@ -518,7 +612,8 @@ def screen_two_pane(theme: str, dark: bool, width: int, detail: str, compact_hei
         det = (f'<div class="pane-detail"><div class="topbar" style="padding-left:18px"><div class="title">{title}</div>'
                f'<div class="badge t-tertiary"><span class="dot d-tertiary"></span>Não salvo</div>'
                f'{btn("Salvar", compact=True)}</div>'
-               f'<div class="content inner" style="gap:16px">{content}</div></div>')
+               f'<div class="content inner" style="gap:16px">{content}</div>'
+               + feedback("error", "Modelo de transcrição não encontrado.", cls="floatfb") + '</div>')
     else:
         det = (f'<div class="pane-detail"><div class="topbar" style="padding-left:18px"><div class="title">{title}</div></div>'
                f'<div class="content inner" style="gap:16px">{content}</div>'
@@ -550,14 +645,71 @@ def screen_alt_tabs(theme: str, dark: bool) -> str:
     return page("Opção C", theme, dark, body)
 
 
+SUC_DET = ("<b>Ação:</b> Testar conexão\n<b>Servidor:</b> litellm.casa.lan · /v1/chat/completions\n<b>Modelo:</b> medio\n"
+           "<b>Resposta:</b> “ok”\n<b>Tempo até a 1ª resposta:</b> 1,2 s\n<b>Quando:</b> 26/12, 10:41")
+ERR_DET = ("<b>Ação:</b> Testar conexão\n<b>Erro:</b> HTTP 401 · LlmException.Http\n<b>Servidor:</b> litellm.casa.lan · /v1/chat/completions\n"
+           "<b>Modelo:</b> medio\n<b>Chave:</b> a do rascunho (não exibida)\n<b>Tempo:</b> 0,4 s\n<b>Quando:</b> 26/12, 10:41")
+STT_DET = ("<b>Ação:</b> Testar transcrição\n<b>Erro:</b> HTTP 404 · LlmException.Http\n<b>Servidor:</b> litellm.casa.lan · /v1/audio/transcriptions\n"
+           "<b>Modelo:</b> whisper-grande\n<b>Áudio de teste:</b> 0,5 s de silêncio (WAV 16 kHz)\n<b>Quando:</b> 26/12, 10:43")
+
+
+def fb_success(open_: bool) -> str:
+    return feedback("success", "Conexão testada com sucesso.", SUC_DET, open_)
+
+
+def fb_error(open_: bool) -> str:
+    return feedback("error", "Chave recusada pelo servidor.", ERR_DET, open_)
+
+
+CHAT_ROWS = [("medio", "Conversa · atual", True), ("leve", "Conversa", False), ("forte", "Conversa", False),
+             ("openai/gpt-5-mini", "Conversa", False)]
+TTS_ROWS = [("openai/gpt-4o-mini-tts", "Voz · atual", True), ("openai/tts-1-hd", "Voz", False), ("voz-casa", "Voz · sem tipo informado no servidor", False)]
+STT_ROWS = [("Padrão (openai/gpt-transcribe)", "Transcrição · atual", True), ("openai/gpt-transcribe", "Transcrição", False),
+            ("whisper-grande", "Transcrição", False)]
+
+
+def screen_conexao_sheet(theme: str, dark: bool, state: str) -> str:
+    body = (topbar("Conexão", "Configurações") + f'<div class="content" style="gap:16px;overflow:hidden;min-height:0">{conexao_content(False)}</div>'
+            + savebar(btn("Salvar"), btn("Testar conexão", "soft"))
+            + model_sheet("Modelo da conversa · litellm.casa.lan", 0, CHAT_ROWS, state, "me" if state == "list" else ""))
+    if state == "list":
+        body = body.replace('<div class="mrow"><div class="grow"><div class="id">leve', '<div class="mrow" style="display:none"><div class="grow"><div class="id">leve')
+    return page("Seletor", theme, dark, body, fixed_height=True)
+
+
+def screen_voz_sheet(theme: str, dark: bool, kind: str) -> str:
+    rows, filt, ctx = (TTS_ROWS, 1, "Modelo de voz · litellm.casa.lan") if kind == "tts" else (STT_ROWS, 2, "Modelo de transcrição · litellm.casa.lan")
+    body = (topbar("Voz", "Configurações") + f'<div class="content" style="overflow:hidden;min-height:0">{voz_content(True)}</div>'
+            + savebar(btn("Salvar")) + model_sheet(ctx, filt, rows))
+    return page("Seletor", theme, dark, body, fixed_height=True)
+
+
 # (arquivo, função, largura, altura, legenda)
 SCREENS = [
     ("hub-creme-claro", lambda: screen_hub("Creme", False, "ok"), 360, 980, "Hub · estado normal (1 aviso no Sistema)"),
     ("hub-mare-escuro", lambda: screen_hub("Mare", True, "first-run"), 360, 980, "Hub · primeira vez (Conexão a configurar)"),
     ("hub-lavanda-claro", lambda: screen_hub("Lavanda", False, "dirty"), 360, 980, "Hub · Voz com alterações não salvas"),
     ("hub-floresta-escuro", lambda: screen_hub("Floresta", True, "all-ok"), 360, 980, "Hub · tudo certo"),
-    ("conexao-creme-claro", lambda: screen_conexao("Creme", False, False), 360, 1130, "Conexão · teste OK, chave salva"),
-    ("conexao-mare-escuro", lambda: screen_conexao("Mare", True, True), 360, 1170, "Conexão · erros (HTTP e rede local)"),
+    ("conexao-creme-claro", lambda: screen_conexao("Creme", False, False), 360, 1060, "Conexão · página inteira, chave salva"),
+    ("conexao-mare-escuro", lambda: screen_conexao("Mare", True, True, feedback("error", "Corrija a URL base: use https://."), False), 360, 1100, "Conexão · validação (resumo no rodapé, erro no campo)"),
+    ("conexao-sucesso-creme-claro", lambda: screen_conexao("Creme", False, False, fb_success(False), True), 360, 800, "Conexão · sucesso, detalhes fechados"),
+    ("conexao-sucesso-detalhes-creme-claro", lambda: screen_conexao("Creme", False, False, fb_success(True), True), 360, 800, "Conexão · sucesso, detalhes abertos"),
+    ("conexao-erro-creme-claro", lambda: screen_conexao("Creme", False, False, fb_error(False), True), 360, 800, "Conexão · erro, detalhes fechados"),
+    ("conexao-erro-detalhes-creme-claro", lambda: screen_conexao("Creme", False, False, fb_error(True), True), 360, 800, "Conexão · erro, detalhes abertos"),
+    ("conexao-sucesso-mare-escuro", lambda: screen_conexao("Mare", True, False, fb_success(False), True), 360, 800, "Conexão · sucesso, detalhes fechados"),
+    ("conexao-sucesso-detalhes-mare-escuro", lambda: screen_conexao("Mare", True, False, fb_success(True), True), 360, 800, "Conexão · sucesso, detalhes abertos"),
+    ("conexao-erro-mare-escuro", lambda: screen_conexao("Mare", True, False, fb_error(False), True), 360, 800, "Conexão · erro, detalhes fechados"),
+    ("conexao-erro-detalhes-mare-escuro", lambda: screen_conexao("Mare", True, False, fb_error(True), True), 360, 800, "Conexão · erro, detalhes abertos"),
+    ("conexao-erro-teclado-creme-claro", lambda: screen_conexao("Creme", False, False, fb_error(False), True, kbd=True), 360, 800, "Conexão · erro com teclado aberto"),
+    ("voz-erro-transcricao-mare-escuro", lambda: screen_voz("Mare", True, True, feedback("error", "Modelo de transcrição não encontrado.", STT_DET, True), True), 360, 800, "Voz · erro do Testar transcrição, detalhes abertos"),
+    ("seletor-conexao-creme-claro", lambda: screen_conexao_sheet("Creme", False, "list"), 360, 800, "Seletor de modelo · Conexão, busca “me”"),
+    ("seletor-conexao-mare-escuro", lambda: screen_conexao_sheet("Mare", True, "list"), 360, 800, "Seletor de modelo · Conexão, busca “me”"),
+    ("seletor-carregando-creme-claro", lambda: screen_conexao_sheet("Creme", False, "loading"), 360, 800, "Seletor · carregando"),
+    ("seletor-erro-mare-escuro", lambda: screen_conexao_sheet("Mare", True, "error"), 360, 800, "Seletor · erro ao listar, com detalhes"),
+    ("seletor-tts-creme-claro", lambda: screen_voz_sheet("Creme", False, "tts"), 360, 800, "Seletor · modelo de voz (TTS)"),
+    ("seletor-stt-mare-escuro", lambda: screen_voz_sheet("Mare", True, "stt"), 360, 800, "Seletor · modelo de transcrição (STT)"),
+    ("seletor-tts-mare-escuro", lambda: screen_voz_sheet("Mare", True, "tts"), 360, 800, "Seletor · modelo de voz (TTS)"),
+    ("seletor-stt-creme-claro", lambda: screen_voz_sheet("Creme", False, "stt"), 360, 800, "Seletor · modelo de transcrição (STT)"),
     ("voz-creme-claro", lambda: screen_voz("Creme", False, False), 360, 1180, "Voz · fala LiteLLM, transcrição no aparelho"),
     ("voz-mare-escuro", lambda: screen_voz("Mare", True, True), 360, 1420, "Voz · fala e transcrição no LiteLLM"),
     ("agente-creme-claro", lambda: screen_agente("Creme", False), 360, 1080, "Agente · padrão"),
