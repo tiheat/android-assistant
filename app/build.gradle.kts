@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.sentry.android)
@@ -29,6 +28,11 @@ android {
     namespace = "com.tiago.androidassistant"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
+    // Só ferramentas (strip/objcopy) para os .so pré-compilados e a tabela de símbolos do release
+    // (ADR 0028); não há código nativo próprio. Fixado no NDK presente no runner ubuntu-latest (o
+    // padrão do AGP 9.5, 28.2, não vem instalado lá). Sem esse NDK o build segue, só não faz strip
+    // nem gera os símbolos (aviso "Unable to strip").
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "com.tiago.lume"
@@ -81,8 +85,9 @@ android {
                 "SENTRY_ENVIRONMENT",
                 buildConfigString(sentryEnvironmentOverride.ifEmpty { "production" }),
             )
-            // R8 em full mode (padrão do AGP 8) com ofuscação e otimização, e remoção de recursos sem
-            // uso (ADR 0025). Regras próprias e o porquê de cada uma em proguard-rules.pro. O plugin
+            // R8 em full mode com ofuscação e otimização, e remoção de recursos sem uso (ADR 0025).
+            // No AGP 9 (ADR 0028) a redução de recursos otimizada e o reempacotamento de classes
+            // (-repackageclasses) vêm ligados por padrão; não há opt-out em gradle.properties. Regras próprias e o porquê de cada uma em proguard-rules.pro. O plugin
             // do Sentry gera o UUID do mapping e o envia com SENTRY_AUTH_TOKEN (bloco sentry {}).
             // O debug (dev e e2e) segue sem R8.
             isMinifyEnabled = true
@@ -91,6 +96,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // Tabela de símbolos nativos no AAB (BUNDLE-METADATA/...debugsymbols) para o Play Console
+            // (ADR 0028). Os .so de sherpa/ORT/Sentry já vêm stripped dos AARs: só o JNI Java do ORT
+            // (libonnxruntime4j_jni.so) contribui (~200 KB, fora do download do aparelho).
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
         }
     }
 

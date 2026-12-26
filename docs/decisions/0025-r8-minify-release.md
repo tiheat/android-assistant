@@ -22,7 +22,8 @@ para o artifact. Decisão do usuário: ligar o R8 em PR separado, antes da produ
 ## Decisão
 
 1. **Release com `isMinifyEnabled = true` e `isShrinkResources = true`**, sobre
-   `proguard-android-optimize.txt`. O AGP 8.13 já usa o **R8 em full mode** por padrão (não há
+   `proguard-android-optimize.txt` (o arquivo padrão que o AGP 9 aceita;
+   [ADR 0028](0028-agp-9-r8-otimizado.md)). O AGP 8.13 já usa o **R8 em full mode** por padrão (não há
    `android.enableR8.fullMode=false` no `gradle.properties`). O **debug não muda** (sem R8): dev,
    testes JVM e e2e instrumentados seguem no debug.
 2. **Regras próprias mínimas** em `proguard-rules.pro`, cada uma com o porquê no arquivo:
@@ -55,8 +56,12 @@ para o artifact. Decisão do usuário: ligar o R8 em PR separado, antes da produ
      perfil com Macrobenchmark num módulo próprio; fica para quando houver medição de startup.
    - `android.r8.optimizedResourceShrinking`: experimental no AGP 8.13 e o ganho restante é
      pequeno (recursos já caíram de 84 para 41 arquivos); reavaliar no AGP 9 (padrão lá).
+     **Atualização:** ligado (padrão) com o reempacotamento de classes no upgrade para o AGP 9.5.3,
+     [ADR 0028](0028-agp-9-r8-otimizado.md).
    - Símbolos nativos (`ndk.debugSymbolLevel`, upload ao Sentry): continua pendência do
-     [ADR 0019](0019-build-de-release.md); os `.so` vêm prontos do sherpa/ORT.
+     [ADR 0019](0019-build-de-release.md); os `.so` vêm prontos do sherpa/ORT. **Atualização:**
+     a tabela de símbolos no AAB entrou no [ADR 0028](0028-agp-9-r8-otimizado.md) (só o JNI Java do
+     ORT contribui); upload ao Sentry segue pendente.
    - Regras mais estreitas para sherpa/ORT (`-keepclassmembers` só nas classes usadas): ganho de
      dezenas de KB contra risco de crash de JNI só no aparelho; não compensa agora.
 

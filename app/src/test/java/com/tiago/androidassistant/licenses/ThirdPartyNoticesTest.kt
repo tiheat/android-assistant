@@ -159,8 +159,8 @@ class ThirdPartyNoticesTest {
             "releaseRuntimeClasspath",
             "AndroidX Test",
             "Gradle",
-            "8.14.3",
-            "8.13.0",
+            "9.6.1",
+            "9.5.3",
         )
         resolvedTerms.forEach { term ->
             assertTrue("inventário/versão ausente em THIRD_PARTY_NOTICES.md: $term", noticesText.contains(term))

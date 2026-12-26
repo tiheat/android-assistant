@@ -1,6 +1,6 @@
 [tools]
 java = "17"
-gradle = "8.14.3"
+gradle = "9.6.1"
 
 [tasks.deps]
 description = "Baixa o AAR do sherpa-onnx (variante com ORT estático) em app/libs (com SHA-256 verificado)"

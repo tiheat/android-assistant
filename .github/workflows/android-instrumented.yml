@@ -109,7 +109,7 @@ jobs:
           disable-animations: false
           script: echo "AVD criado para cache."
 
-      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 9.6.1)
         uses: jdx/mise-action@v5
 
       - name: Cache do Gradle
@@ -224,7 +224,7 @@ jobs:
           disable-animations: false
           script: echo "AVD criado para cache."
 
-      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 9.6.1)
         uses: jdx/mise-action@v5
 
       - name: Cache do Gradle

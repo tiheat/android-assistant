@@ -4,7 +4,7 @@
   [PR #34](https://github.com/tiheat/lume-android-assistant/pull/34); versionamento por
   `version.properties`, release por tag, upload ao internal e promoção manual neste PR; primeiro run
   no GitHub, upload key, service account e primeiro AAB manual pendentes; R8 ligado no
-  [ADR 0025](0025-r8-minify-release.md), símbolos nativos pendentes)
+  [ADR 0025](0025-r8-minify-release.md); tabela de símbolos nativos no AAB pelo [ADR 0028](0028-agp-9-r8-otimizado.md), upload ao Sentry pendente)
 - **Registrado em:** 23/12/2026 (atualizado em 24/12/2026, incl. quantum-ready hybrid signing)
 - **Evidências:** [.github/workflows/release.yml](../../.github/workflows/release.yml),
   [.github/workflows/promote.yml](../../.github/workflows/promote.yml),
@@ -264,8 +264,9 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
 - **Pendências antes da produção:** o **R8** foi ligado com regras de keep para sherpa-onnx/ONNX
   Runtime/JNI e o plugin do Sentry envia o mapping ([ADR 0025](0025-r8-minify-release.md); os
   builds de internal até o 0.1.3 saíram sem ofuscação; o R8 entra no 0.1.4). Falta conferir o
-  upload do mapping no primeiro run e gerar/enviar **símbolos nativos** (`ndk.debugSymbolLevel` para
-  os `.so` do sherpa/ORT, no AAB e no Sentry). O `promote.yml` não bloqueia `production` por isso
+  upload do mapping no primeiro run e enviar **símbolos nativos** ao Sentry. No AAB, o release passou a
+  levar a tabela de símbolos (`ndk.debugSymbolLevel = SYMBOL_TABLE`, [ADR 0028](0028-agp-9-r8-otimizado.md)),
+  mas só o `libonnxruntime4j_jni.so` contribui: os `.so` do sherpa/ORT/Sentry já vêm stripped. O `promote.yml` não bloqueia `production` por isso
   (revisar na [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29)).
 - **Mudanças de plataforma Play fora do escopo:** closed track com testadores, declarações
   (Data safety, política de privacidade) e release notes por idioma são manuais no Console.
