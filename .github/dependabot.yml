@@ -1,0 +1,31 @@
+# Atualizações de versão do Dependabot (ADR 0033). Os alertas e os PRs de segurança vêm dos
+# toggles do repositório e do grafo enviado por .github/workflows/dependencies.yml.
+# O mise.toml (JDK, Gradle) não é suportado pelo Dependabot e segue manual.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    groups:
+      androidx:
+        patterns: ["androidx.*"]
+      kotlin-e-kotlinx:
+        patterns: ["org.jetbrains.kotlin*", "org.jetbrains.kotlinx*"]
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Sao_Paulo
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(ci)"

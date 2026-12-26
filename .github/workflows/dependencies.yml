@@ -1,0 +1,58 @@
+name: Dependências
+
+# O GitHub não lê o Gradle sozinho: este workflow resolve as dependências com o mesmo ambiente do
+# CI (mise) e envia o grafo (diretas e transitivas) para os Dependabot alerts. Em PR, a
+# dependency review compara o grafo da base com o do PR e falha se entrar vulnerabilidade
+# high/critical. ADR 0033.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deps-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submit:
+    name: Envia o grafo do Gradle
+    # PR de fork não recebe token com escrita; o envio falharia.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instala ferramentas do mise (JDK e Gradle)
+        uses: jdx/mise-action@v5
+
+      - name: Instala componentes do Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
+
+      - name: Resolve e envia as dependências
+        uses: gradle/actions/dependency-submission@v6
+
+  review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    needs: submit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Compara as dependências da base e do PR
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 300

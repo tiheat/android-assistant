@@ -1,0 +1,69 @@
+name: CodeQL
+
+# Code scanning em setup avançado (ADR 0033): o Kotlin do app precisa de compilação real, então
+# java-kotlin compila o debug pelo mise; actions e python (scripts de .github/scripts) não compilam.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: java-kotlin
+            build-mode: manual
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Inicializa o CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - name: Instala ferramentas do mise (JDK e Gradle)
+        if: matrix.build-mode == 'manual'
+        uses: jdx/mise-action@v5
+
+      - name: Instala componentes do Android SDK
+        if: matrix.build-mode == 'manual'
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
+
+      # Sem cache de build e sem daemon: o CodeQL só extrai o que o compilador realmente compila.
+      - name: Compila o debug para a extração
+        if: matrix.build-mode == 'manual'
+        run: mise run build -- --no-build-cache --no-daemon --rerun-tasks -Pkotlin.compiler.execution.strategy=in-process
+
+      - name: Analisa
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
