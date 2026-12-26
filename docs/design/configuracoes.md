@@ -336,9 +336,10 @@ Pedido do usuário em 26/12/2026, no comentário da #86: em vez de digitar o nom
   em altura total) e a lista em `LumeOptionList` (id, selo do tipo, “atual” com Check). **Sem chips
   de filtro** (feedback do usuário na #86): cada campo já exige uma categoria fixa, então a folha
   abre **pré-filtrada** por ela (Conexão e perfis = Conversa; Voz = TTS; Transcrição = STT). Modelos
-  de tipo desconhecido aparecem na lista com o selo “sem tipo informado”. Rodapé discreto, em
-  ações de texto: **Mostrar todos** (tira o pré-filtro), **Digitar outro nome** e **Atualizar
-  lista**. Tocar numa linha escolhe e fecha. O valor entra no
+  de tipo desconhecido aparecem na lista com o selo “sem tipo informado”. Rodapé discreto, com uma
+  só ação de texto: **Mostrar todos** (tira o pré-filtro). **Não há** “Digitar outro nome” nem
+  “Atualizar lista” (decidido pelo usuário): só se escolhe o que o servidor oferece, e a lista
+  recarrega sozinha (ver “Quando buscar”). Tocar numa linha escolhe e fecha. O valor entra no
   rascunho e o hub mostra `Não salvo`.
 - Em tablet e duas colunas, a folha ocupa no máximo 560 dp (`panelSheetMaxWidth`), centralizada. Em
   altura compacta, abre em altura total.
@@ -348,24 +349,25 @@ Pedido do usuário em 26/12/2026, no comentário da #86: em vez de digitar o nom
   (`surfaceContainer`). Com “remover animações”, ficam paradas.
 - **Lista:** valor atual no topo. Se ele não estiver na lista, aparece com o selo “não encontrado
   no servidor” (aviso), sem ser apagado.
-- **Vazio** (pré-filtro sem itens): “Nenhum modelo de voz nesta chave.” com **Mostrar todos** e
-  **Digitar nome**.
+- **Vazio** (pré-filtro sem itens): “Nenhum modelo de voz nesta chave.” com **Mostrar todos**.
 - **Erro:** a mesma `LumeActionFeedback` de §5.1, **dentro da folha** (“Não foi possível listar os
   modelos.” com Detalhes: endpoint, tipo do erro, tempo; nunca a chave), a frase “O modelo atual
-  (medio) continua valendo.” e as ações **Tentar de novo** e **Digitar nome**. O valor atual
+  (medio) continua valendo.” e a ação **Tentar de novo** (repete a busca da abertura, não é um atualizar manual). O valor atual
   **nunca** muda por falha.
-- **Digitar nome:** troca a lista pelo campo de texto livre de hoje, com a validação de hoje.
-  Servidor sem `/v1/models` ou modelo fora da lista continuam funcionando.
+- **Sem digitação manual:** o campo de modelo só muda pelo seletor. Um valor já salvo que não está
+  na lista continua valendo e aparece com o selo “não encontrado no servidor”. Servidor sem
+  `/v1/models`: o seletor mostra o erro e o valor atual segue em uso (ver Q12).
 
 **Quando buscar e cache**
-- A busca é **preguiçosa**: ao abrir o seletor pela primeira vez. Um **Testar conexão** que dá certo
-  também pré-carrega a lista em segundo plano, sem mensagem a mais.
+- A lista **recarrega ao abrir o seletor** (toda vez; se houver cache, aparece na hora e é
+  atualizada em segundo plano) e **após um Testar conexão** que dá certo, em segundo plano e sem
+  mensagem a mais. Não há botão de atualizar.
 - O cache fica **em memória** no `SettingsViewModel`, com a chave *URL base normalizada +
   identificador da chave*. O identificador é um hash local da chave, que nunca é persistido nem
-  enviado. A lista vale enquanto Configurações estiver aberta; **Atualizar lista** força a busca.
+  enviado. O cache só evita tela vazia enquanto a nova busca roda.
   Nada vai para o DataStore.
 - **Mudou a URL ou a chave no rascunho:** o cache daquela conexão é descartado. Na próxima abertura
-  o seletor busca de novo. Se a folha estiver aberta, aparece “A conexão mudou.” com **Atualizar**.
+  o seletor busca de novo. Se a folha estiver aberta, ela refaz a busca sozinha.
 - A rede segue as regras do Testar conexão: HTTPS em release, pedido de ACCESS_LOCAL_NETWORK quando
   o host é da LAN, timeout de 10 s.
 - **Privacidade:** a URL, a chave e a lista não vão para logs nem para o Sentry (`SentryScrubber`).
@@ -489,7 +491,7 @@ Seções, cartões, campos, segmentados, listas de opção, avisos, selos e bot�
 
 **Já decidido pelo usuário (26/12/2026, #86):** resultado de salvar/testar sempre acima do rodapé
 fixo; mensagens curtas e específicas; detalhes técnicos em “Detalhes” recolhível (§5.1); seletor de
-modelos do servidor em todos os campos de modelo, com digitação manual como reserva (§5.2), sem chips de filtro (pré-filtro pelo campo, busca por nome e “Mostrar todos” no rodapé); controles de escuta fora da tela principal, em Sistema e permissões (§5.3, #95).
+modelos do servidor em todos os campos de modelo, sem chips de filtro (pré-filtro pelo campo, busca por nome e “Mostrar todos” no rodapé), sem “Digitar outro nome” nem “Atualizar lista” (recarrega ao abrir e após Testar conexão); controles de escuta fora da tela principal, em Sistema e permissões (§5.3, #95).
 
 ## 11. Depois da aprovação
 

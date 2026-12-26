@@ -361,11 +361,11 @@ def model_sheet(context: str, filt: int, rows: list[tuple[str, str, bool]], stat
                          "<b>Ação:</b> Listar modelos\n<b>Erro:</b> tempo esgotado (10 s) · LlmException.Timeout\n"
                          "<b>Servidor:</b> litellm.casa.lan · GET /v1/models\n<b>Chave:</b> a do rascunho (não exibida)", open_=True)
                 + '<div class="small muted">O modelo atual (medio) continua valendo.</div>'
-                + actions(btn("Tentar de novo", "soft"), btn("Digitar nome")))
+                + actions(btn("Tentar de novo", "soft")))
     elif state == "empty":
         body = ('<div class="small muted" style="padding:12px 0">Nenhum modelo de voz nesta chave. '
                 'O servidor não informou outros tipos.</div>'
-                + actions(btn("Mostrar todos", "soft"), btn("Digitar nome")))
+                + actions(btn("Mostrar todos", "soft")))
     else:
         items = "".join(
             f'<div class="mrow{" sel" if cur else ""}"><div class="grow"><div class="id">{mid}</div>'
@@ -373,8 +373,7 @@ def model_sheet(context: str, filt: int, rows: list[tuple[str, str, bool]], stat
             for mid, tag, cur in rows)
         body = f'<div class="opts">{items}</div>'
     foot = ('<div class="sheetfoot"><span class="textaction" style="color:var(--primary)">Mostrar todos</span>'
-            '<span class="textaction" style="color:var(--primary)">Digitar outro nome</span>'
-            '<span class="textaction" style="color:var(--muted)">Atualizar lista</span></div>') if state not in ("error", "empty") else ""
+            '</div>') if state not in ("error", "empty") else ""
     return (f'<div class="scrim"></div><div class="sheet"><div class="handle"></div>'
             f'<div><div class="h-title">Escolher modelo</div><div class="summary">{context}</div></div>'
             f'{search}{body}{foot}</div>')
@@ -735,7 +734,7 @@ SCREENS = [
     ("seletor-tts-creme-claro", lambda: screen_voz_sheet("Creme", False, "tts"), 360, 800, "Seletor · modelo de voz (TTS)"),
     ("seletor-stt-mare-escuro", lambda: screen_voz_sheet("Mare", True, "stt"), 360, 800, "Seletor · modelo de transcrição (STT)"),
     ("seletor-tts-mare-escuro", lambda: screen_voz_sheet("Mare", True, "tts"), 360, 800, "Seletor · modelo de voz (TTS)"),
-    ("seletor-vazio-creme-claro", lambda: screen_voz_sheet("Creme", False, "tts-vazio"), 360, 800, "Seletor · vazio (Mostrar todos / Digitar nome)"),
+    ("seletor-vazio-creme-claro", lambda: screen_voz_sheet("Creme", False, "tts-vazio"), 360, 800, "Seletor · vazio (Mostrar todos)"),
     ("seletor-stt-creme-claro", lambda: screen_voz_sheet("Creme", False, "stt"), 360, 800, "Seletor · modelo de transcrição (STT)"),
     ("voz-creme-claro", lambda: screen_voz("Creme", False, False), 360, 1180, "Voz · fala LiteLLM, transcrição no aparelho"),
     ("voz-mare-escuro", lambda: screen_voz("Mare", True, True), 360, 1420, "Voz · fala e transcrição no LiteLLM"),
