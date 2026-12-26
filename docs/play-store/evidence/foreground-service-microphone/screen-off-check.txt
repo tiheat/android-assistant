@@ -1,0 +1,4 @@
+== tela apagada: serviço em primeiro plano ==
+  mWakefulness=Asleep
+isForeground=true foregroundId=1001 types=0x00000080
+Uid mode: RECORD_AUDIO: foreground
