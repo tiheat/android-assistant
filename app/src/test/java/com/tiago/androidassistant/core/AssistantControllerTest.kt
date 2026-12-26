@@ -3112,6 +3112,13 @@ class AssistantControllerTest {
     fun `telemetria - cancelar o turno fecha voice_turn como cancelled`() = runTest {
         val t = RecordingTelemetry()
         val h = Harness(this, telemetry = t)
+        // Resposta ainda chegando (com o texto completo o turno já fechou e Parar só cala a cauda).
+        h.chat.reply = {
+            flow {
+                emit(ChatChunk("Deixa eu ver. "))
+                awaitCancellation()
+            }
+        }
         h.start()
         runCurrent()
         h.speakCommand()

@@ -1483,11 +1483,17 @@ class AssistantController(
                         if (!releasedToTail && ttsError == null) ttsError = e.message
                     }
                 }
+                var audioStarted = false
+                fun onFirstAudio() {
+                    if (audioStarted) return
+                    audioStarted = true
+                    tts.set(Attr.FIRST_AUDIO_MS, clock() - ttsStartedAt)
+                    trace.firstAudio()
+                }
                 coroutineScope {
                     val watchers = launch(start = CoroutineStart.UNDISPATCHED) {
                         synthesizer.isSpeaking.first { it }
-                        tts.set(Attr.FIRST_AUDIO_MS, clock() - ttsStartedAt)
-                        trace.firstAudio()
+                        onFirstAudio()
                         if (_state.value == AssistantState.Thinking) _state.value = AssistantState.Speaking
                     }
                     val extra = spoken.receiveAsFlow().map { item ->
@@ -1507,7 +1513,9 @@ class AssistantController(
                                 ttsError = null
                                 val echoRisk = config.wakeEchoTerms.any { reply.contains(it, ignoreCase = true) }
                                 beginTail(speech, echoRisk, errors, watch)
-                                // O span do TTS cobre a fala até o texto completar; a cauda segue fora do turno.
+                                // O span do TTS cobre a fala até o texto completar; a cauda segue fora do turno
+                                // (1º áudio depois disso não é medido).
+                                if (synthesizer.isSpeaking.value) onFirstAudio()
                                 tts.set(Attr.TTS_ERROR, false)
                                 tts.set(Attr.RESULT, StageResult.OK)
                                 tts.finish(SpanResult.OK)
