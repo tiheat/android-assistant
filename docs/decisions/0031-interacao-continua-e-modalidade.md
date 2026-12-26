@@ -1,6 +1,6 @@
 # ADR 0031 — Interação contínua: escuta liberada após o texto, Parar, modalidade da entrada e orelhas
 
-- **Status:** em andamento (implementado; JVM e e2e no emulador; eco real do alto-falante, fone/Bluetooth e teclado no aparelho `verificar`)
+- **Status:** em andamento (implementado no [PR #92](https://github.com/tiheat/lume-android-assistant/pull/92); JVM e e2e no emulador verdes; eco real do alto-falante, fone/Bluetooth e teclado no aparelho `verificar`)
 - **Registrado em:** 26/12/2026
 - **Issues:** [#84](https://github.com/tiheat/lume-android-assistant/issues/84) (liberar wake word/envio após o
   texto e Parar), [#85](https://github.com/tiheat/lume-android-assistant/issues/85) (falar só quando a entrada
@@ -108,9 +108,9 @@ contínua, texto digitado (`Trigger.Text`) era respondido em voz alta (`speak = 
 
 | Item | Estado |
 | --- | --- |
-| JVM (`AssistantControllerTest`, `AssistantPresentationTest`), `mise run check` | verde no PR |
-| e2e smoke no emulador próprio (V-01, L-01 e demais `@Smoke`) | ver PR |
-| e2e Full novos/alterados (V-09, V-15, S-02, S-06, S-07, L-15, L-16) | `verificar` (rodar `mise run e2e-full` com `TEST_CLASS`) |
+| JVM (`AssistantControllerTest`, `AssistantPresentationTest`), `mise run check` | verde (26/12/2026) |
+| e2e smoke no emulador próprio API 30 (12 testes + passe de permissão negada) | verde (26/12/2026) |
+| e2e Full novos/alterados (V-01, V-09 com KWS real, V-15, S-02, S-06, S-07, L-04, L-15, L-16) no emulador API 30 | verde (26/12/2026, `TEST_CLASS`) |
 | Eco real: wake word não dispara com a própria fala no alto-falante do A32 (volume alto e médio) | `verificar` |
 | "oi, Lume" falado durante a cauda interrompe e captura o comando sem pegar o eco | `verificar` |
 | Fone com fio/Bluetooth: cauda + KWS (rota de áudio, foco, atraso do BT) | `verificar` |

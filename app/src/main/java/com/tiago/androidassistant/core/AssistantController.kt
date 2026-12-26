@@ -426,7 +426,7 @@ class AssistantController(
             val current = turn
             if (current?.isActive == true) {
                 current.cancel()
-            } else if (stopTail() && _state.value == AssistantState.SpeakingListening) {
+            } else if (stopTail() && _state.value == AssistantState.SpeakingListening && micOpen) {
                 _state.value = AssistantState.Listening
             }
         }
@@ -450,7 +450,9 @@ class AssistantController(
         if (tail !== ended) return
         tail = null
         audioFocus.release()
-        if (_state.value == AssistantState.SpeakingListening) _state.value = AssistantState.Listening
+        // Listening só com o KWS de fato ouvindo; com o microfone ainda fechado, o laço da sessão
+        // passa a Listening quando reabrir.
+        if (_state.value == AssistantState.SpeakingListening && micOpen) _state.value = AssistantState.Listening
     }
 
     /**

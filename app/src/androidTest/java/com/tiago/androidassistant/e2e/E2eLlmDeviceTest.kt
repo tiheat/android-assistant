@@ -92,7 +92,8 @@ class E2eLlmDeviceTest {
     }
 
     /**
-     * L-04..L-08: HTTP de erro com aviso amigável (sem corpo), tom e volta a escutar. 429/5xx têm
+     * L-04..L-08: HTTP de erro com aviso amigável (sem corpo) e volta a escutar; pedido digitado não
+     * toca tom nem fala (ADR 0031: o tom/aviso falado do caminho de voz fica no JVM). 429/5xx têm
      * 1 retry do app (ADR 0020), então o servidor recebe 2 pedidos nesses casos (a fila repete o
      * erro); 401 e 422 `budget_exceeded` nunca repetem.
      */
@@ -113,18 +114,13 @@ class E2eLlmDeviceTest {
             val requestsBefore = h.llm.requestCount
             val errorsBefore = h.cues.errors.get()
             assertEquals("caso ${i + 1}", expected, h.ask("pergunta ${i + 1}"))
-            assertTrue("tom de erro no caso ${i + 1}", h.cues.errors.get() > errorsBefore)
+            assertEquals("texto digitado sem tom no caso ${i + 1}", errorsBefore, h.cues.errors.get())
             assertFalse("corpo vazou na tela", h.controller.notice.value.orEmpty().contains("Budget has been exceeded"))
             assertEquals("pedidos no caso ${i + 1}", requests, h.llm.requestCount - requestsBefore)
         }
         assertEquals("1 retry só em 429/5xx", cases.sumOf { it.third }, h.llm.requestCount)
-        // Só o orçamento esgotado (422, não passa com o tempo) é falado (ADR 0024); os demais erros
-        // ficam no aviso na tela + tom.
-        assertEquals(
-            "só o aviso de orçamento é falado",
-            AssistantController.SPOKEN_BUDGET_EXCEEDED,
-            h.tts.spoken.joinToString(" "),
-        )
+        // Pedido digitado: nem o aviso de orçamento (falado só no caminho de voz, ADR 0024) é falado.
+        assertTrue("texto digitado não fala: ${h.tts.spoken}", h.tts.spoken.isEmpty())
     }
 
     /** L-09: LLM travado: teto da resposta corta, avisa e volta a escutar (sem esperar o readTimeout de 60 s). */
