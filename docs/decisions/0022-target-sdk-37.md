@@ -29,9 +29,9 @@ plataformas 36.1 e 37.0 (Android 17) e `build-tools` 37.0.0; o AGP é o 8.13.0.
 - **CI:** `platforms;android-37.0` e `build-tools;37.0.0` nos workflows `ci`, `android-instrumented`,
   `design-guardrails` e `release` (inclusive o `apksigner`/`aapt2` do passo de conferência). A matriz e2e
   continua em emuladores API 35/30/26 (o app com target 37 roda neles; só a imagem do emulador não muda).
-- **`versionName` 0.1.1 (`versionCode` 101), depois 0.1.2 (`versionCode` 102), 0.1.3 (`versionCode` 103) e 0.1.4 (`versionCode` 104):** a tag `v0.1.0` já existe e a Play
+- **`versionName` 0.1.1 (`versionCode` 101), depois 0.1.2 (`versionCode` 102), 0.1.3 (`versionCode` 103), 0.1.4 (`versionCode` 104) e 0.1.5 (`versionCode` 105):** a tag `v0.1.0` já existe e a Play
   recusou aquele AAB; a `v0.1.1` ficou como tag intermediária não publicada (target 37, sem os PRs #46 e #50) e o
-  release seguinte usou `v0.1.2`; a `v0.1.3` reúne os PRs #60 a #65; a `v0.1.4` traz o R8 (PR #67, [ADR 0025](0025-r8-minify-release.md)) (ver [ADR 0019](0019-build-de-release.md)).
+  release seguinte usou `v0.1.2`; a `v0.1.3` reúne os PRs #60 a #65; a `v0.1.4` traz o R8 (PR #67, [ADR 0025](0025-r8-minify-release.md)); a `v0.1.5` traz as fases 3 e 4 do modo agêntico (PR #69, [ADR 0026](0026-ferramentas-agente-fases-3-4.md): desbloqueio com pedido pendente, escrita por risco e confirmação por voz) (ver [ADR 0019](0019-build-de-release.md)).
 
 ## Mudanças de comportamento avaliadas (targetSdk 36 e 37)
 
