@@ -68,6 +68,13 @@ interface VoiceEngineLoader {
 
     /** Whisper (~100 MB nativos) para transcrever um comando. */
     suspend fun loadRecognizer(): SpeechRecognizer
+
+    /**
+     * Reconhecedor **do aparelho**, mesmo com a transcrição pelo servidor ligada: o "sim"/"não" da
+     * confirmação por voz é reconhecido localmente (ADR 0026). Padrão: [loadRecognizer] (o loader
+     * on-device); quem roteia para o servidor delega ao loader do aparelho.
+     */
+    suspend fun loadLocalRecognizer(): SpeechRecognizer = loadRecognizer()
 }
 
 /** Foco de áudio durante a interação (abaixa música/vídeo de outros apps). */

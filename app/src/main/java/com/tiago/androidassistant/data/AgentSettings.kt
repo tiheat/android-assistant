@@ -17,6 +17,12 @@ data class AgentSettings(
     val lockedModel: String = DEFAULT_LOCKED_MODEL,
     val mcpServers: List<String> = DEFAULT_MCP_SERVERS,
     val webSearch: Boolean = true,
+    /**
+     * Escrita reversível (luz, clima, mídia, aspirador, timers) também com o celular bloqueado
+     * (ADR 0026). Padrão desligado: o modo bloqueado é só leitura e o resto pede desbloqueio.
+     * Ações sensíveis nunca rodam bloqueado.
+     */
+    val lockedReversibleWrites: Boolean = false,
     val separateProfiles: Boolean = false,
     val lockedProfile: AgentProfileSettings = AgentProfileSettings(DEFAULT_LOCKED_MODEL, mcpServers = DEFAULT_LOCKED_PROFILE_SERVERS),
     val unlockedProfile: AgentProfileSettings = AgentProfileSettings(DEFAULT_UNLOCKED_MODEL, mcpServers = DEFAULT_MCP_SERVERS),

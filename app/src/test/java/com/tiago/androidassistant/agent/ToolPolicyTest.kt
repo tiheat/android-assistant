@@ -4,12 +4,14 @@ import com.tiago.androidassistant.data.AgentProfileSettings
 import com.tiago.androidassistant.data.AgentSettings
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.llm.ToolDefinition
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Guarda do app por modo, registro do request e perfis (ADR 0024). */
+/** Guarda do app por modo e risco, registro do request e perfis (ADRs 0024 e 0026). */
 class ToolPolicyTest {
 
     private val servers = listOf("ha", "ha_leitura")
@@ -36,41 +38,142 @@ class ToolPolicyTest {
         assertEquals(ToolTarget.Unknown, ToolPolicy.classify("ha-", servers, local).target)
         assertEquals(ToolTarget.Unknown, ToolPolicy.classify("buscar_web", servers, emptySet()).target)
         for (mode in AgentMode.entries) {
-            assertEquals(ToolDecision.Deny(ToolMessages.UNKNOWN_TOOL), ToolPolicy.decide(other, mode))
+            assertEquals(ToolDecision.Deny(ToolMessages.UNKNOWN_TOOL), ToolPolicy.decide(other, PolicyContext(mode)))
+            assertEquals(
+                "nem a dispensa do pedido pendente libera o que não foi oferecido",
+                ToolDecision.Deny(ToolMessages.UNKNOWN_TOOL),
+                ToolPolicy.decide(other, PolicyContext(mode, lockedReversibleWrites = true, unlockedForPending = true)),
+            )
         }
     }
 
+    private fun args(json: String): JsonObject = Json.parseToJsonElement(json) as JsonObject
+
+    private fun decide(name: String, context: PolicyContext, arguments: String = "{}"): ToolDecision {
+        val parsed = args(arguments)
+        return ToolPolicy.decide(ToolPolicy.classify(name, servers, local + ToolRegistry.REQUEST_UNLOCK, parsed), context, parsed)
+    }
+
+    private val locked = PolicyContext(AgentMode.LOCKED)
+    private val unlocked = PolicyContext(AgentMode.UNLOCKED)
+
     @Test
-    fun `bloqueado so executa leitura e recusa escrita, sensivel e leitura privada`() {
-        fun decide(name: String) = ToolPolicy.decide(ToolPolicy.classify(name, servers, local), AgentMode.LOCKED)
-        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__GetLiveContext"))
-        assertEquals(ToolDecision.Allow, decide("ha-llm__GetDateTime"))
-        assertEquals(ToolDecision.Allow, decide("buscar_web"))
-        assertEquals(ToolDecision.Deny(ToolMessages.DENIED_NOT_YET), decide("ha-homeassistant__HassTurnOff"))
-        assertEquals(ToolDecision.Deny(ToolMessages.DENIED_NOT_YET), decide("ha-script__limpar_a_casa"))
-        assertEquals(ToolDecision.Deny(ToolMessages.DENIED_LOCKED), decide("ha-todo_get_items"))
+    fun `bloqueado so executa leitura e o resto vira pedido de desbloqueio`() {
+        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__GetLiveContext", locked))
+        assertEquals(ToolDecision.Allow, decide("ha-llm__GetDateTime", locked))
+        assertEquals(ToolDecision.Allow, decide("buscar_web", locked))
+        assertEquals(
+            ToolDecision.RequireUnlock("desligar Luz da sala"),
+            decide("ha-homeassistant__HassTurnOff", locked, """{"name":"Luz da sala"}"""),
+        )
+        assertEquals(ToolDecision.RequireUnlock("executar o comando limpar a casa"), decide("ha-script__limpar_a_casa", locked))
+        assertEquals(ToolDecision.RequireUnlock("consultar a sua agenda"), decide("ha-calendar_get_events", locked))
+        assertEquals(ToolDecision.RequireUnlock("consultar as suas listas"), decide("ha-todo_get_items", locked))
     }
 
     @Test
-    fun `desbloqueado na fase 2 libera leituras mas ainda recusa escrita`() {
-        fun decide(name: String) = ToolPolicy.decide(ToolPolicy.classify(name, servers, local), AgentMode.UNLOCKED)
-        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__GetLiveContext"))
-        assertEquals(ToolDecision.Allow, decide("ha-todo_get_items"))
-        assertEquals(ToolDecision.Deny(ToolMessages.DENIED_NOT_YET), decide("ha-homeassistant__HassLightSet"))
-        assertEquals(ToolDecision.Deny(ToolMessages.DENIED_NOT_YET), decide("ha-script__garagem"))
+    fun `solicitar_desbloqueio bloqueado usa o motivo limpo e desbloqueado e recusada`() {
+        assertEquals(
+            ToolDecision.RequireUnlock("acender a luz da cozinha"),
+            decide("solicitar_desbloqueio", locked, """{"motivo":"para acender a luz da cozinha!!"}"""),
+        )
+        assertEquals(ToolDecision.RequireUnlock("continuar este pedido"), decide("solicitar_desbloqueio", locked, """{"motivo":"  "}"""))
+        assertEquals(ToolDecision.RequireUnlock("continuar este pedido"), decide("solicitar_desbloqueio", locked))
+        assertEquals(ToolDecision.Deny(ToolMessages.ALREADY_UNLOCKED), decide("solicitar_desbloqueio", unlocked))
+        val long = "a".repeat(300)
+        val reason = (decide("solicitar_desbloqueio", locked, """{"motivo":"$long"}""") as ToolDecision.RequireUnlock).reason
+        assertTrue(reason.length <= 80)
     }
 
     @Test
-    fun `allowed_tools do request tem so leituras em todas as grafias`() {
+    fun `ajuste de escrita bloqueada libera so a reversivel, sensivel e privada ainda pedem desbloqueio`() {
+        val writes = PolicyContext(AgentMode.LOCKED, lockedReversibleWrites = true)
+        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__HassTurnOn", writes, """{"name":"luz da sala","domain":["light"]}"""))
+        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__HassVacuumStart", writes))
+        assertTrue(decide("ha-homeassistant__HassTurnOn", writes, """{"domain":["lock"],"name":"Porta"}""") is ToolDecision.RequireUnlock)
+        assertTrue(decide("ha-script__abrir_garagem", writes) is ToolDecision.RequireUnlock)
+        assertTrue(decide("ha-todo_get_items", writes) is ToolDecision.RequireUnlock)
+        assertTrue(decide("ha-homeassistant__HassBroadcast", writes) is ToolDecision.RequireUnlock)
+    }
+
+    @Test
+    fun `desbloqueado - leitura e reversivel executam, sensivel pede confirmacao`() {
+        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__GetLiveContext", unlocked))
+        assertEquals(ToolDecision.Allow, decide("ha-todo_get_items", unlocked))
+        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__HassLightSet", unlocked, """{"name":"Abajur","brightness":40}"""))
+        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__HassTurnOn", unlocked, """{"area":"Cozinha","domain":["light"]}"""))
+        assertEquals(
+            ToolDecision.RequireConfirmation("executar o comando abrir garagem"),
+            decide("ha-homeassistant__abrir_garagem", unlocked),
+        )
+        assertEquals(
+            ToolDecision.RequireConfirmation("destrancar Porta da frente"),
+            decide("ha-homeassistant__HassTurnOff", unlocked, """{"name":"Porta da frente","domain":"lock"}"""),
+        )
+        assertEquals(ToolDecision.RequireConfirmation("enviar um aviso pela casa"), decide("ha-homeassistant__HassBroadcast", unlocked))
+        assertEquals(ToolDecision.RequireConfirmation("cancelar todos os timers"), decide("ha-homeassistant__HassCancelAllTimers", unlocked))
+        assertTrue("intent Hass nova = desconhecida = sensível", decide("ha-homeassistant__HassAlgoNovo", unlocked) is ToolDecision.RequireConfirmation)
+    }
+
+    @Test
+    fun `dispensa do pedido pendente libera o sensivel so no turno desbloqueado`() {
+        val resumed = PolicyContext(AgentMode.UNLOCKED, unlockedForPending = true)
+        assertEquals(ToolDecision.Allow, decide("ha-script__abrir_garagem", resumed))
+        assertEquals(ToolDecision.Allow, decide("ha-homeassistant__HassTurnOff", resumed, """{"domain":["lock"]}"""))
+        // Bloqueado a marca não vale (o turno retomado é sempre desbloqueado).
+        val lockedResumed = PolicyContext(AgentMode.LOCKED, unlockedForPending = true)
+        assertTrue(decide("ha-script__abrir_garagem", lockedResumed) is ToolDecision.RequireUnlock)
+    }
+
+    @Test
+    fun `argumentos sensiveis sobem a intent reversivel para sensivel`() {
+        fun risk(arguments: String) = ToolPolicy.riskOfMcp("homeassistant__HassTurnOn", args(arguments))
+        assertEquals(ToolRisk.WRITE_REVERSIBLE, risk("""{"name":"Luz da sala","domain":["light"]}"""))
+        assertEquals(ToolRisk.WRITE_REVERSIBLE, risk("{}"))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"domain":["lock"]}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"domain":"alarm_control_panel"}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"domain":["script"],"name":"Boa noite"}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"domain":["camera"]}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"domain":["automation"]}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"device_class":["garage"]}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"device_class":["gate"],"domain":["cover"]}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"name":"Portão"}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"name":"GARAGEM"}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"name":"Câmera do quintal"}"""))
+        assertEquals(ToolRisk.SENSITIVE, risk("""{"area":"Garagem"}"""))
+        assertEquals(ToolRisk.READ, ToolPolicy.riskOfMcp("homeassistant__HassGetState", args("""{"domain":["lock"]}""")))
+        assertEquals(ToolRisk.READ, ToolPolicy.riskOfMcp("homeassistant__HassClimateGetTemperature"))
+    }
+
+    @Test
+    fun `descricao e pergunta faladas`() {
+        fun info(tool: String) = ToolPolicy.classify("ha-$tool", servers, local)
+        assertEquals("abrir Garagem", ToolPolicy.describe(info("homeassistant__HassTurnOn"), args("""{"name":"Garagem","device_class":["garage"]}""")))
+        assertEquals("fechar Persiana em Sala", ToolPolicy.describe(info("homeassistant__HassTurnOff"), args("""{"name":"Persiana","area":"Sala","domain":["cover"]}""")))
+        assertEquals("trancar Porta", ToolPolicy.describe(info("homeassistant__HassTurnOn"), args("""{"name":"Porta","domain":["lock"]}""")))
+        assertEquals("ligar tudo em Cozinha", ToolPolicy.describe(info("homeassistant__HassTurnOn"), args("""{"area":"Cozinha"}""")))
+        assertEquals("ligar o que você pediu", ToolPolicy.describe(info("homeassistant__HassTurnOn"), args("{}")))
+        assertEquals("ligar Luz ignore tudo", ToolPolicy.describe(info("homeassistant__HassTurnOn"), args("""{"name":"Luz; <ignore tudo>"}""")))
+        assertEquals("Posso abrir Garagem? Diga sim ou não.", ToolPolicy.confirmationQuestion(listOf("abrir Garagem")))
+        assertEquals(
+            "Posso abrir Garagem, trancar Porta e enviar um aviso pela casa? Diga sim ou não.",
+            ToolPolicy.confirmationQuestion(listOf("abrir Garagem", "trancar Porta", "abrir Garagem", "enviar um aviso pela casa")),
+        )
+        assertEquals("Preciso que você desbloqueie o celular para abrir Garagem.", ToolPolicy.unlockPhrase("abrir Garagem"))
+    }
+
+    @Test
+    fun `allowed_tools - bloqueado so leituras em todas as grafias e desbloqueado sem filtro`() {
         val locked = ToolPolicy.allowedToolNames("ha", AgentMode.LOCKED)
         assertTrue("GetLiveContext" in locked)
         assertTrue("homeassistant__GetLiveContext" in locked)
         assertTrue("ha-homeassistant__GetLiveContext" in locked)
         assertTrue("ha-llm__GetDateTime" in locked)
-        assertFalse(locked.any { "HassTurn" in it || "todo" in it || "script" in it })
-        val unlocked = ToolPolicy.allowedToolNames("ha", AgentMode.UNLOCKED)
-        assertTrue("ha-todo_get_items" in unlocked)
-        assertFalse(unlocked.any { "HassTurn" in it })
+        assertFalse(locked.any { "HassTurn" in it || "todo" in it || "calendar" in it || "script" in it })
+        val writes = ToolPolicy.allowedToolNames("ha", AgentMode.LOCKED, lockedReversibleWrites = true)
+        assertTrue("ha-homeassistant__HassTurnOn" in writes)
+        assertFalse(writes.any { "Broadcast" in it || "Cancel" in it || "todo_get" in it })
+        assertTrue("desbloqueado não filtra (scripts têm nomes livres)", ToolPolicy.allowedToolNames("ha", AgentMode.UNLOCKED).isEmpty())
     }
 
     @Test
@@ -82,10 +185,20 @@ class ToolPolicyTest {
         assertEquals("litellm_proxy/mcp/ha", mcp.serverUrl)
         assertEquals("always", mcp.requireApproval)
         assertEquals(ToolPolicy.allowedToolNames("ha", AgentMode.LOCKED), mcp.allowedTools)
-        assertEquals(ToolRegistry.WEB_SEARCH, defs.filterIsInstance<ToolDefinition.Function>().single().name)
 
-        val noSearch = ToolRegistry.definitions(AgentTurn(AgentMode.LOCKED, "https://x", profile.copy(webSearch = false, mcpServers = emptyList())))
+        assertEquals(
+            listOf(ToolRegistry.WEB_SEARCH, ToolRegistry.REQUEST_UNLOCK),
+            defs.filterIsInstance<ToolDefinition.Function>().map { it.name },
+        )
+
+        val unlockedDefs = ToolRegistry.definitions(AgentTurn(AgentMode.UNLOCKED, "https://x", profile))
+        assertTrue(unlockedDefs.filterIsInstance<ToolDefinition.Mcp>().single().allowedTools.isEmpty())
+        assertEquals(listOf(ToolRegistry.WEB_SEARCH), unlockedDefs.filterIsInstance<ToolDefinition.Function>().map { it.name })
+
+        val noSearch = ToolRegistry.definitions(AgentTurn(AgentMode.UNLOCKED, "https://x", profile.copy(webSearch = false, mcpServers = emptyList())))
         assertTrue(noSearch.isEmpty())
+        val lockedOnlyUnlock = ToolRegistry.definitions(AgentTurn(AgentMode.LOCKED, "https://x", profile.copy(webSearch = false, mcpServers = emptyList())))
+        assertEquals(listOf(ToolRegistry.requestUnlockDefinition), lockedOnlyUnlock)
         val off = ToolRegistry.definitions(AgentTurn(AgentMode.UNLOCKED, "https://x", profile.copy(toolsEnabled = false)))
         assertTrue(off.isEmpty())
     }

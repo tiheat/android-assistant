@@ -40,6 +40,7 @@ data class AgentForm(
     val lockedModel: String = AgentSettings.DEFAULT_LOCKED_MODEL,
     val servers: String = AgentSettings.formatServers(AgentSettings.DEFAULT_MCP_SERVERS),
     val webSearch: Boolean = true,
+    val lockedReversibleWrites: Boolean = false,
     val separateProfiles: Boolean = false,
     val lockedProfile: AgentProfileForm = AgentProfileForm(
         AgentSettings.DEFAULT_LOCKED_MODEL,
@@ -58,6 +59,7 @@ data class AgentForm(
         lockedModel = lockedModel.trim().ifEmpty { AgentSettings.DEFAULT_LOCKED_MODEL },
         mcpServers = AgentSettings.parseServers(servers),
         webSearch = webSearch,
+        lockedReversibleWrites = lockedReversibleWrites,
         separateProfiles = separateProfiles,
         lockedProfile = AgentProfileSettings(lockedProfile.model.trim(), mcpServers = AgentSettings.parseServers(lockedProfile.servers)),
         unlockedProfile = AgentProfileSettings(unlockedProfile.model.trim(), mcpServers = AgentSettings.parseServers(unlockedProfile.servers)),
@@ -69,6 +71,7 @@ data class AgentForm(
             lockedModel = settings.lockedModel,
             servers = AgentSettings.formatServers(settings.mcpServers),
             webSearch = settings.webSearch,
+            lockedReversibleWrites = settings.lockedReversibleWrites,
             separateProfiles = settings.separateProfiles,
             lockedProfile = settings.lockedProfile.toForm(),
             unlockedProfile = settings.unlockedProfile.toForm(),
@@ -117,6 +120,14 @@ fun AgentSettingsSection(
                         checked = form.webSearch,
                         onCheckedChange = { if (!form.busy) onChange(form.copy(webSearch = it, feedback = null)) },
                         icon = LumeIcons.Send,
+                        tone = LumeTone.SECONDARY,
+                    )
+                    LumeSwitchRow(
+                        title = stringResource(R.string.settings_agent_locked_writes),
+                        description = stringResource(R.string.settings_agent_locked_writes_hint),
+                        checked = form.lockedReversibleWrites,
+                        onCheckedChange = { if (!form.busy) onChange(form.copy(lockedReversibleWrites = it, feedback = null)) },
+                        icon = LumeIcons.Lock,
                         tone = LumeTone.SECONDARY,
                     )
                     if (!form.separateProfiles) {

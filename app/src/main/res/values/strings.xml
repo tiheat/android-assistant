@@ -128,6 +128,9 @@
     <string name="assistant_hint_loading">Carregando os modelos de voz no aparelho.</string>
     <string name="assistant_title_listening">Tô te esperando!</string>
     <string name="assistant_title_capturing">Pode falar!</string>
+    <string name="assistant_status_confirming">Esperando sua confirmação…</string>
+    <string name="assistant_title_confirming">Confirma?</string>
+    <string name="assistant_hint_confirming">Diga “sim” para fazer ou “não” para cancelar.</string>
     <string name="assistant_title_transcribing">Só um instante… já vou responder.</string>
     <string name="assistant_hint_transcribing">Tudo acontece aqui no aparelho.</string>
     <string name="assistant_title_thinking">Pensando na resposta</string>
@@ -164,6 +167,15 @@
     <string name="assist_error_body">Verifique a conexão ou as configurações no app. Feche e chame novamente para tentar.</string>
     <string name="assist_note_privacy_capture">Sua fala fica só neste aparelho até virar texto.</string>
     <string name="assist_note_privacy_transcribe">Tudo acontece aqui no aparelho.</string>
+    <string name="assist_status_confirming">Confirmando…</string>
+    <string name="assist_hint_confirming">Diga “sim” para fazer ou “não” para cancelar.</string>
+    <string name="assist_note_confirming">Só um “sim” curto confirma; silêncio ou dúvida cancela.</string>
+    <string name="assist_status_awaiting_unlock">Esperando o desbloqueio</string>
+    <string name="assist_hint_awaiting_unlock">Use a digital, o rosto ou o PIN para eu continuar.</string>
+    <string name="assist_note_awaiting_unlock">Desbloqueie o celular para eu continuar o pedido. Ele expira em 2 minutos.</string>
+    <string name="assist_note_unlock_expired">O pedido que esperava o desbloqueio expirou. Repita se ainda quiser.</string>
+    <string name="assist_note_unlock_discarded">A tela apagou e o pedido que esperava o desbloqueio foi descartado. Repita se ainda quiser.</string>
+    <string name="assist_note_unlock_not_confirmed">Não consegui confirmar o desbloqueio. Repita o pedido.</string>
     <string name="assist_note_speaking">“Fechar” ou tocar fora interrompe a fala e fecha o painel.</string>
     <string name="assist_drag_hint">Deslize para cima para abrir</string>
     <string name="assist_drag_release">Solte para abrir o app</string>
@@ -203,7 +215,9 @@
     <string name="settings_agent_title">Ferramentas do agente</string>
     <string name="settings_agent_tools">Usar ferramentas</string>
     <string name="settings_agent_tools_hint">Consultar a casa (Home Assistant) e buscar na web durante a conversa.</string>
-    <string name="settings_agent_readonly_note">Nesta versão o agente só consulta. Com o celular bloqueado, vale só o que é de leitura; pedidos de ação são recusados.</string>
+    <string name="settings_agent_readonly_note">Desbloqueado, o agente consulta e controla a casa; ações sensíveis (fechadura, garagem, alarme, câmeras, scripts) pedem um “sim” por voz. Com o celular bloqueado ele só consulta e, para o resto, pede que você desbloqueie e retoma o pedido.</string>
+    <string name="settings_agent_locked_writes">Ações simples com o celular bloqueado</string>
+    <string name="settings_agent_locked_writes_hint">Luzes, clima, mídia e aspirador sem desbloquear. Ações sensíveis e dados pessoais continuam pedindo desbloqueio.</string>
     <string name="settings_agent_locked_model_label">Modelo com o celular bloqueado</string>
     <string name="settings_agent_locked_model_supporting">Desbloqueado, vale o modelo da Conexão. A chave precisa ter acesso aos dois.</string>
     <string name="settings_agent_servers_label">Servidores MCP</string>

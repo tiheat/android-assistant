@@ -288,6 +288,7 @@ class AssistantService : Service() {
         AssistantState.Transcribing -> getString(R.string.assistant_service_transcribing)
         AssistantState.Thinking -> getString(R.string.assistant_service_thinking)
         AssistantState.Speaking -> getString(R.string.assistant_service_speaking)
+        is AssistantState.Confirming -> getString(R.string.assistant_service_confirming)
         is AssistantState.Error -> getString(R.string.assistant_service_error, state.message)
         AssistantState.Stopped -> null
     }

@@ -221,6 +221,7 @@ class SettingsRepository(
             prefs[Keys.AGENT_LOCKED_MODEL] = agent.lockedModel.trim()
             prefs[Keys.AGENT_MCP_SERVERS] = AgentSettings.formatServers(agent.mcpServers)
             prefs[Keys.AGENT_WEB_SEARCH] = agent.webSearch
+            prefs[Keys.AGENT_LOCKED_WRITES] = agent.lockedReversibleWrites
             prefs[Keys.AGENT_SEPARATE_PROFILES] = agent.separateProfiles
             prefs[Keys.PROFILE_LOCKED_MODEL] = agent.lockedProfile.model.trim()
             prefs[Keys.PROFILE_LOCKED_SERVERS] = AgentSettings.formatServers(agent.lockedProfile.mcpServers)
@@ -279,6 +280,7 @@ class SettingsRepository(
             lockedModel = this[Keys.AGENT_LOCKED_MODEL]?.takeIf { it.isNotBlank() } ?: defaults.lockedModel,
             mcpServers = this[Keys.AGENT_MCP_SERVERS]?.let(AgentSettings::parseServers) ?: defaults.mcpServers,
             webSearch = this[Keys.AGENT_WEB_SEARCH] ?: defaults.webSearch,
+            lockedReversibleWrites = this[Keys.AGENT_LOCKED_WRITES] ?: defaults.lockedReversibleWrites,
             separateProfiles = this[Keys.AGENT_SEPARATE_PROFILES] ?: defaults.separateProfiles,
             lockedProfile = AgentProfileSettings(
                 model = this[Keys.PROFILE_LOCKED_MODEL]?.takeIf { it.isNotBlank() } ?: defaults.lockedProfile.model,
@@ -314,6 +316,7 @@ class SettingsRepository(
         val AGENT_LOCKED_MODEL = stringPreferencesKey("agent_locked_model")
         val AGENT_MCP_SERVERS = stringPreferencesKey("agent_mcp_servers")
         val AGENT_WEB_SEARCH = booleanPreferencesKey("agent_web_search")
+        val AGENT_LOCKED_WRITES = booleanPreferencesKey("agent_locked_reversible_writes")
         val AGENT_SEPARATE_PROFILES = booleanPreferencesKey("agent_separate_profiles")
         val PROFILE_LOCKED_MODEL = stringPreferencesKey("agent_profile_locked_model")
         val PROFILE_LOCKED_SERVERS = stringPreferencesKey("agent_profile_locked_servers")

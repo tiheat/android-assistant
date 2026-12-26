@@ -33,6 +33,12 @@ sealed interface AssistantState {
     /** TTS falando a resposta (o LLM pode ainda estar transmitindo). */
     data object Speaking : AssistantState
 
+    /**
+     * Pergunta de confirmação de uma ação sensível já falada: microfone reaberto (sem wake word)
+     * por [AssistantConfig.confirmWindowMs] esperando "sim" ou "não" (ADR 0026).
+     */
+    data class Confirming(val speechDetected: Boolean = false) : AssistantState
+
     /** A sessão parou por uma falha; [AssistantController.start] tenta de novo. */
     data class Error(val message: String) : AssistantState
 }
@@ -40,7 +46,7 @@ sealed interface AssistantState {
 /** `true` nas fases de uma interação em curso, que [AssistantController.cancelTurn] interrompe. */
 val AssistantState.isTurnActive: Boolean
     get() = this is AssistantState.Capturing || this == AssistantState.Transcribing ||
-        this == AssistantState.Thinking || this == AssistantState.Speaking
+        this == AssistantState.Thinking || this == AssistantState.Speaking || this is AssistantState.Confirming
 
 /** `true` enquanto há sessão de escuta (do preparo até parar). */
 val AssistantState.isSessionActive: Boolean
@@ -91,4 +97,12 @@ data class AssistantConfig(
     val maxToolRounds: Int = 4,
     /** Teto de cada execução de ferramenta: estourou, volta ao modelo como erro de tempo. */
     val toolTimeoutMs: Long = 8_000,
+    /** Confirmação por voz: janela para começar a responder, depois da cauda do TTS (ADR 0026). */
+    val confirmWindowMs: Long = 5_000,
+    /** Teto da resposta de confirmação depois que a fala começou (resposta curta). */
+    val confirmMaxAnswerMs: Long = 3_000,
+    /** Validade do pedido que espera o desbloqueio (Fase 3). */
+    val pendingUnlockTtlMs: Long = 2 * 60_000,
+    /** Depois do aviso de desbloqueio, quanto esperar o aparelho constar desbloqueado. */
+    val unlockSettleMs: Long = 2_000,
 )

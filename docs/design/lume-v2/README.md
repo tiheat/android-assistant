@@ -106,6 +106,30 @@ MCP. Desligado “Usar ferramentas”, só a linha do switch aparece. O resultad
 de perfil também). Prints: `settings-agent-default`, `settings-agent-profiles` e
 `settings-agent-off` do catálogo ([`previews/settings-agent-*.webp`](previews/)).
 
+Fases 3/4 (ADR 0026): a nota em `bodySmall` passou a explicar o que vale em cada estado
+(desbloqueado consulta e controla, sensível pede “sim” por voz; bloqueado só consulta e pede
+desbloqueio) e entrou um `LumeSwitchRow` **Ações simples com o celular bloqueado** (`Lock`,
+`SECONDARY`; desligado por padrão) logo depois da Busca na web. Print:
+`settings-agent-locked-writes`.
+
+### Confirmação e desbloqueio
+
+Estados das Fases 3/4 (ADR 0026), só com tokens/componentes existentes (nenhum componente novo):
+
+- **Confirmando** (`AssistantState.Confirming`): mesma fase visual da captura (`LumeOrbPhase.CAPTURE`,
+  mini ondas em movimento). Tela principal: selo “Esperando sua confirmação…”, título “Confirma?”,
+  subtítulo “Diga “sim” para fazer ou “não” para cancelar.”. Painel: selo “Confirmando…”, o mesmo
+  subtítulo e `LumeNote` (`Mic`) “Só um “sim” curto confirma; silêncio ou dúvida cancela.”. A
+  pergunta (“Posso …? Diga sim ou não.”) aparece na bolha da resposta.
+- **Esperando o desbloqueio** (há pedido pendente, painel parado): selo “Esperando o desbloqueio”,
+  subtítulo “Use a digital, o rosto ou o PIN para eu continuar.” e `LumeNote` (`Lock`) com o prazo de
+  2 minutos; o bouncer do sistema aparece por cima. Com a escuta contínua o cabeçalho segue “Ouvindo”
+  e só a nota aparece.
+- **Pedido expirado / descartado / desbloqueio não confirmado:** `LumeNote` (`Lock`) informativa em
+  vez do cartão de erro do painel.
+- Prints: `confirm`, `panel-confirming`, `panel-awaiting-unlock`, `panel-unlock-expired` e
+  `settings-agent-locked-writes` ([`previews/fases-3-4/`](previews/fases-3-4/)).
+
 ## Prints
 
 Gerados com o catálogo [`LumePreviewCatalog`](../../../app/src/main/java/com/tiago/androidassistant/ui/preview/LumePreviewCatalog.kt)
@@ -123,4 +147,5 @@ Telas: `idle`, `download`, `listen`, `capture`, `transcribe`, `think`, `speak`, 
 `settings-appearance`, `settings-system`, `settings-voice-device`, `settings-voice-litellm`,
 `settings-voice-custom` (PR #10), `settings-stt-device`, `settings-stt-litellm`, `settings-stt-testing`,
 `settings-stt-error` (PR #12), `settings-connection`, `settings-agent-default`, `settings-agent-profiles`,
-`settings-agent-off` (ADR 0024), `ds-gallery`.
+`settings-agent-off` (ADR 0024), `confirm`, `panel-confirming`, `panel-awaiting-unlock`,
+`panel-unlock-expired`, `settings-agent-locked-writes` (ADR 0026), `ds-gallery`.

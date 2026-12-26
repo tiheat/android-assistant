@@ -16,10 +16,15 @@ import com.tiago.androidassistant.agent.LiteLlmAgentTools
 import com.tiago.androidassistant.agent.McpCallResult
 import com.tiago.androidassistant.agent.RemoteToolClient
 import com.tiago.androidassistant.agent.SearchResult
+import com.tiago.androidassistant.agent.ToolAssessment
+import com.tiago.androidassistant.agent.ToolDecision
+import com.tiago.androidassistant.agent.ToolInfo
 import com.tiago.androidassistant.agent.ToolMessages
 import com.tiago.androidassistant.agent.ToolOutcome
 import com.tiago.androidassistant.agent.ToolPolicy
 import com.tiago.androidassistant.agent.ToolRegistry
+import com.tiago.androidassistant.agent.ToolRisk
+import com.tiago.androidassistant.agent.ToolTarget
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.llm.ChatChunk
 import com.tiago.androidassistant.llm.ChatClient
@@ -292,11 +297,17 @@ class AssistantControllerTest {
     private class FakeAgentTools(
         var defs: List<ToolDefinition> = listOf(ToolDefinition.Mcp("ha"), ToolRegistry.webSearchDefinition),
         var result: suspend (ToolCall) -> ToolOutcome = { ToolOutcome("São 10:00.") },
+        /** `null` = tudo permitido (os testes do laço da Fase 2 não dependem da guarda). */
+        var assessment: ((ToolCall, AgentTurn) -> ToolAssessment)? = null,
     ) : AgentTools {
         val runs = mutableListOf<Pair<ToolCall, AgentTurn>>()
+        val confirmed = mutableListOf<Boolean>()
         override fun definitions(turn: AgentTurn): List<ToolDefinition> = defs
-        override suspend fun run(call: ToolCall, turn: AgentTurn): ToolOutcome {
+        override fun assess(call: ToolCall, turn: AgentTurn): ToolAssessment =
+            assessment?.invoke(call, turn) ?: ToolAssessment(ToolInfo(call.name, ToolTarget.Local(call.name), ToolRisk.READ), ToolDecision.Allow)
+        override suspend fun run(call: ToolCall, turn: AgentTurn, confirmed: Boolean): ToolOutcome {
             runs += call to turn
+            this.confirmed += confirmed
             return result(call)
         }
     }
@@ -324,6 +335,7 @@ class AssistantControllerTest {
         var vadLoads = 0
         var recognizerLoads = 0
         var recognizerGate: CompletableDeferred<Unit>? = null
+        var localRecognizerLoads = 0
         var sessionEnds = 0
         val cues = FakeCues()
         val wakeLock = FakeWakeLock()
@@ -367,6 +379,12 @@ class AssistantControllerTest {
                     recognizer.closed = false
                     return recognizer
                 }
+
+                override suspend fun loadLocalRecognizer(): SpeechRecognizer {
+                    localRecognizerLoads++
+                    recognizer.closed = false
+                    return recognizer
+                }
             },
             microphone = mic,
             chatClient = chat,
@@ -385,6 +403,7 @@ class AssistantControllerTest {
                 override fun lockPeriod() = lockPeriod
             },
             agentTools = agentTools,
+            clock = { scope.testScheduler.currentTime },
         )
 
         fun start() = controller.start(onSessionEnd = { sessionEnds++ })
@@ -2068,25 +2087,29 @@ class AssistantControllerTest {
     }
 
     @Test
-    fun `bloqueado - guarda real recusa escrita, nao chama o servidor e avisa`() = runTest {
+    fun `bloqueado - escrita vira pedido de desbloqueio sem chamar o servidor nem o modelo de novo`() = runTest {
         val remote = RecordingRemoteTools()
         val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
         h.locked = true
+        h.lockPeriod = 7
         h.chat.events = toolCallThen(
-            "Preciso que você desbloqueie o celular.",
+            "não chega",
             ToolCall("c1", "ha-homeassistant__HassTurnOn", """{"name":"luz da sala"}"""),
         )
         h.controller.submitText("acende a luz")
         runCurrent()
 
         assertTrue("nada executado no servidor", remote.calls.isEmpty())
-        val toolMessage = h.chat.requests[1].second.last()
-        assertEquals(ChatMessage.ROLE_TOOL, toolMessage.role)
-        assertEquals(ToolMessages.DENIED_NOT_YET, toolMessage.content)
-        assertEquals(AssistantController.NOTICE_TOOL_DENIED_LOCKED, h.controller.notice.value)
-        assertEquals("Preciso que você desbloqueie o celular.", h.controller.messages.value.last().text)
-        val offered = h.chat.toolsSeen.first().filterIsInstance<ToolDefinition.Mcp>().single()
-        assertEquals("request bloqueado só com leituras", ToolPolicy.allowedToolNames("ha", AgentMode.LOCKED), offered.allowedTools)
+        assertEquals("o turno termina sem nova volta ao modelo", 1, h.chat.requests.size)
+        assertEquals("Preciso que você desbloqueie o celular para ligar luz da sala.", h.controller.messages.value.last().text)
+        val pending = h.controller.pendingUnlock.value!!
+        assertEquals("acende a luz", pending.text)
+        assertEquals("ligar luz da sala", pending.reason)
+        assertEquals(7L, pending.lockPeriod)
+        assertNull(h.controller.notice.value)
+        val offered = h.chat.toolsSeen.first()
+        assertEquals("request bloqueado só com leituras", ToolPolicy.allowedToolNames("ha", AgentMode.LOCKED), offered.filterIsInstance<ToolDefinition.Mcp>().single().allowedTools)
+        assertTrue(offered.any { it is ToolDefinition.Function && it.name == ToolRegistry.REQUEST_UNLOCK })
     }
 
     @Test
@@ -2235,6 +2258,443 @@ class AssistantControllerTest {
         assertEquals("Vou ver.", last.text)
         assertEquals(MessageStatus.INTERRUPTED, last.status)
         assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    // ------------------------------------------------------------ desbloqueio e confirmação (ADR 0026)
+
+    /** Como [toolCallThen], contando a partir do próximo pedido ao modelo (turnos seguintes). */
+    private fun nextToolCallThen(h: Harness, answer: String, vararg calls: ToolCall): (Int, List<ChatMessage>) -> Flow<ChatEvent> {
+        val first = h.chat.requests.size
+        return { index, _ -> flow { if (index == first) emit(ChatEvent.ToolCalls(calls.toList())) else emit(ChatEvent.Text(answer)) } }
+    }
+
+    /** Turno bloqueado que pede desbloqueio por `solicitar_desbloqueio`; deixa o pedido pendente. */
+    private fun TestScope.lockedRequest(h: Harness, text: String = "abre a garagem") {
+        h.locked = true
+        h.lockPeriod = 3
+        h.chat.events = { index, _ ->
+            flow {
+                if (index == 0) {
+                    emit(ChatEvent.ToolCalls(listOf(ToolCall("u1", ToolRegistry.REQUEST_UNLOCK, """{"motivo":"abrir a garagem"}"""))))
+                } else {
+                    emit(ChatEvent.ToolCalls(listOf(ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))))
+                }
+            }
+        }
+        h.controller.submitText(text)
+        runCurrent()
+    }
+
+    @Test
+    fun `solicitar_desbloqueio fala a frase e guarda o pedido pendente com prazo e periodo`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        lockedRequest(h)
+        assertEquals(1, h.chat.requests.size)
+        assertEquals("leve", h.chat.requests[0].first.model)
+        assertTrue(h.chat.requests[0].first.systemPrompt!!.contains(VoiceSystemPrompt.LOCKED_REQUEST_UNLOCK))
+        assertEquals("Preciso que você desbloqueie o celular para abrir a garagem.", h.controller.messages.value.last().text)
+        val pending = h.controller.pendingUnlock.value!!
+        assertEquals("abre a garagem", pending.text)
+        assertEquals("abrir a garagem", pending.reason)
+        assertEquals(3L, pending.lockPeriod)
+        assertEquals(AssistantConfig().pendingUnlockTtlMs, pending.expiresAtMs - pending.createdAtMs)
+        assertTrue(remote.calls.isEmpty())
+    }
+
+    @Test
+    fun `desbloqueio retoma o texto original desbloqueado e dispensa a confirmacao so desse pedido`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        lockedRequest(h)
+
+        h.locked = false
+        h.lockPeriod = 4 // o ACTION_USER_PRESENT encerra o período
+        h.chat.events = nextToolCallThen(h, "Pronto, abri a garagem.", ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))
+        h.controller.onDeviceUnlocked(UnlockSource.USER_PRESENT)
+        runCurrent()
+
+        assertNull(h.controller.pendingUnlock.value)
+        val (config, messages) = h.chat.requests[1]
+        assertEquals("modelo da Conexão (desbloqueado)", "modelo", config.model)
+        assertTrue(config.systemPrompt!!.contains(VoiceSystemPrompt.RESUMED_AFTER_UNLOCK))
+        assertEquals(ChatMessage("user", "abre a garagem"), messages.last())
+        assertTrue(
+            "a troca bloqueada segue no contexto desbloqueado",
+            messages.contains(ChatMessage("assistant", "Preciso que você desbloqueie o celular para abrir a garagem.")),
+        )
+        assertEquals("sensível sem confirmação extra", listOf("ha" to "homeassistant__abrir_garagem"), remote.calls)
+        assertFalse(h.controller.state.value is AssistantState.Confirming)
+        assertEquals("Pronto, abri a garagem.", h.controller.messages.value.last().text)
+        assertTrue(h.chat.toolsSeen[1].filterIsInstance<ToolDefinition.Mcp>().single().allowedTools.isEmpty())
+
+        h.synth.finish()
+        runCurrent()
+        assertEquals(AssistantState.Stopped, h.state)
+
+        // Pedido novo depois do desbloqueio: a dispensa não vale mais (pede confirmação).
+        h.chat.events = nextToolCallThen(h, "não chega", ToolCall("g2", "ha-homeassistant__abrir_garagem", "{}"))
+        h.controller.submitText("abre a garagem de novo")
+        runCurrent()
+        assertTrue(h.controller.messages.value.last().text.contains("Posso executar o comando abrir garagem?"))
+        assertEquals(AssistantState.Confirming(), h.state.let { advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1); runCurrent(); h.state })
+        assertEquals(1, remote.calls.size)
+        // Microfone sem áudio: o prazo do relógio encerra a janela (silêncio = não).
+        advanceTimeBy(AssistantConfig().confirmWindowMs + AssistantConfig().confirmMaxAnswerMs + 1_100)
+        runCurrent()
+        assertEquals("silêncio = não", 1, remote.calls.size)
+        assertTrue(h.controller.messages.value.last().text.endsWith(AssistantController.REPLY_NOT_CONFIRMED))
+    }
+
+    @Test
+    fun `callback do painel e USER_PRESENT do mesmo desbloqueio retomam uma vez so`() = runTest {
+        val h = Harness(this, agentTools = LiteLlmAgentTools(RecordingRemoteTools()))
+        lockedRequest(h)
+        h.locked = false
+        h.chat.events = { _, _ -> flow { emit(ChatEvent.Text("Feito.")) } }
+        h.controller.onDeviceUnlocked(UnlockSource.KEYGUARD_CALLBACK) // ainda no mesmo período
+        h.lockPeriod = 4
+        h.controller.onDeviceUnlocked(UnlockSource.USER_PRESENT)
+        runCurrent()
+        assertEquals(2, h.chat.requests.size)
+    }
+
+    @Test
+    fun `pedido pendente expira em 2 minutos com aviso e o desbloqueio depois nao retoma`() = runTest {
+        val h = Harness(this, agentTools = LiteLlmAgentTools(RecordingRemoteTools()))
+        lockedRequest(h)
+        advanceTimeBy(AssistantConfig().pendingUnlockTtlMs - 1)
+        runCurrent()
+        assertNotNull(h.controller.pendingUnlock.value)
+        advanceTimeBy(2)
+        runCurrent()
+        assertNull(h.controller.pendingUnlock.value)
+        assertEquals(AssistantController.NOTICE_UNLOCK_EXPIRED, h.controller.notice.value)
+        h.locked = false
+        h.lockPeriod = 4
+        h.controller.onDeviceUnlocked(UnlockSource.USER_PRESENT)
+        runCurrent()
+        assertEquals(1, h.chat.requests.size)
+        assertTrue(h.synth.spoken.isEmpty())
+    }
+
+    @Test
+    fun `tela apagada descarta o pendente e outro periodo de bloqueio nao vale`() = runTest {
+        val h = Harness(this, agentTools = LiteLlmAgentTools(RecordingRemoteTools()))
+        lockedRequest(h)
+        h.controller.onScreenOff()
+        runCurrent()
+        assertNull(h.controller.pendingUnlock.value)
+        assertEquals(AssistantController.NOTICE_UNLOCK_DISCARDED, h.controller.notice.value)
+
+        lockedRequest(h)
+        h.locked = false
+        h.lockPeriod = 5 // apagou e desbloqueou sem o aviso de tela apagada: dois períodos depois
+        h.controller.onDeviceUnlocked(UnlockSource.USER_PRESENT)
+        runCurrent()
+        assertNull(h.controller.pendingUnlock.value)
+        assertEquals(AssistantController.NOTICE_UNLOCK_DISCARDED, h.controller.notice.value)
+        assertEquals(2, h.chat.requests.size)
+    }
+
+    @Test
+    fun `desbloqueio cancelado fala tudo bem e descarta`() = runTest {
+        val h = Harness(this, agentTools = LiteLlmAgentTools(RecordingRemoteTools()))
+        h.synth.autoFinish = true
+        lockedRequest(h)
+        h.controller.onUnlockCancelled()
+        runCurrent()
+        assertNull(h.controller.pendingUnlock.value)
+        assertEquals(listOf(AssistantController.REPLY_UNLOCK_CANCELLED), h.synth.spoken)
+        assertEquals(AssistantController.REPLY_UNLOCK_CANCELLED, h.controller.messages.value.last().text)
+        assertFalse(h.focus.held)
+        // Um desbloqueio depois não retoma nada.
+        h.locked = false
+        h.lockPeriod = 4
+        h.controller.onDeviceUnlocked(UnlockSource.USER_PRESENT)
+        runCurrent()
+        assertEquals(1, h.chat.requests.size)
+    }
+
+    @Test
+    fun `pedido novo descarta o pendente antigo e retomada sem desbloqueio real nao roda`() = runTest {
+        val h = Harness(this, agentTools = LiteLlmAgentTools(RecordingRemoteTools()))
+        lockedRequest(h)
+        h.chat.events = { _, _ -> flow { emit(ChatEvent.Text("São dez horas.")) } }
+        h.controller.submitText("que horas são")
+        runCurrent()
+        assertNull(h.controller.pendingUnlock.value)
+
+        lockedRequest(h)
+        h.lockPeriod = 4 // aviso chegou, mas o aparelho segue constando bloqueado
+        h.controller.onDeviceUnlocked(UnlockSource.USER_PRESENT)
+        advanceTimeBy(AssistantConfig().unlockSettleMs + 200)
+        runCurrent()
+        assertEquals(AssistantController.NOTICE_UNLOCK_NOT_CONFIRMED, h.controller.notice.value)
+        assertEquals(3, h.chat.requests.size)
+    }
+
+    @Test
+    fun `keyguard saindo - espera o aparelho constar desbloqueado antes de retomar`() = runTest {
+        val h = Harness(this, agentTools = LiteLlmAgentTools(RecordingRemoteTools()))
+        lockedRequest(h)
+        h.lockPeriod = 4
+        h.chat.events = { _, _ -> flow { emit(ChatEvent.Text("Feito.")) } }
+        h.controller.onDeviceUnlocked(UnlockSource.KEYGUARD_CALLBACK)
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(1, h.chat.requests.size)
+        h.locked = false
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(2, h.chat.requests.size)
+        assertEquals("modelo", h.chat.requests[1].first.model)
+    }
+
+    @Test
+    fun `escuta continua - desbloqueio retoma com voz pela sessao`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.locked = true
+        h.lockPeriod = 3
+        h.chat.events = { _, _ -> flow { emit(ChatEvent.ToolCalls(listOf(ToolCall("u1", ToolRegistry.REQUEST_UNLOCK, """{"motivo":"abrir a garagem"}""")))) } }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(listOf("Preciso que você desbloqueie o celular para abrir a garagem."), h.synth.spoken)
+        assertNull("pendente só depois da frase falada", h.controller.pendingUnlock.value)
+        h.synth.finish()
+        runCurrent()
+        assertNotNull(h.controller.pendingUnlock.value)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
+
+        h.locked = false
+        h.lockPeriod = 4
+        h.chat.events = nextToolCallThen(h, "Abri a garagem.", ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))
+        h.controller.onDeviceUnlocked(UnlockSource.USER_PRESENT)
+        runCurrent()
+        assertEquals(listOf("ha" to "homeassistant__abrir_garagem"), remote.calls)
+        assertEquals("Abri a garagem.", h.synth.spoken.last())
+        assertEquals("que horas são", h.chat.requests.last().second.last { it.role == "user" }.content)
+        assertTrue(h.surfaceShows >= 2)
+    }
+
+    @Test
+    fun `invocacao bloqueada - sessao termina e a retomada roda sem sessao com voz`() = runTest {
+        val h = Harness(this, agentTools = LiteLlmAgentTools(RecordingRemoteTools()))
+        h.locked = true
+        h.lockPeriod = 3
+        h.chat.events = { _, _ -> flow { emit(ChatEvent.ToolCalls(listOf(ToolCall("u1", ToolRegistry.REQUEST_UNLOCK, """{"motivo":"ligar a luz"}""")))) } }
+        h.controller.invoke(onSessionEnd = { h.sessionEnds++ })
+        runCurrent()
+        h.mic.emit(SPEECH, times = 3)
+        h.mic.emit(SILENCE, times = 2)
+        runCurrent()
+        h.synth.finish()
+        runCurrent()
+        assertEquals(1, h.sessionEnds)
+        assertNotNull(h.controller.pendingUnlock.value)
+
+        h.locked = false
+        h.lockPeriod = 4
+        h.chat.events = { _, _ -> flow { emit(ChatEvent.Text("Luz acesa.")) } }
+        h.controller.onDeviceUnlocked(UnlockSource.KEYGUARD_CALLBACK)
+        runCurrent()
+        assertEquals("Luz acesa.", h.synth.spoken.last())
+        assertTrue(h.focus.held)
+        h.synth.finish()
+        runCurrent()
+        assertFalse(h.focus.held)
+        assertFalse(h.wakeLock.held)
+        assertEquals(AssistantState.Stopped, h.state)
+        assertFalse("retomada não abre microfone", h.mic.isOpen)
+    }
+
+    /** Sessão de voz desbloqueada com a guarda real: o modelo pede o script sensível e depois responde. */
+    private fun TestScope.sensitiveVoiceTurn(h: Harness, answer: String) {
+        h.chat.events = toolCallThen("Pronto, abri.", ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(listOf("Posso executar o comando abrir garagem?", "Diga sim ou não."), h.synth.spoken)
+        assertFalse("microfone fechado enquanto fala a pergunta", h.mic.isOpen)
+        h.synth.finish()
+        runCurrent()
+        assertFalse("espera a cauda do TTS", h.mic.isOpen)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertTrue(h.mic.isOpen)
+        assertEquals(AssistantState.Confirming(), h.state)
+        assertEquals("bipe ao reabrir", 2, h.cues.wakes)
+        assertEquals("pergunta sem \"recebendo…\"", MessageStatus.DONE, h.controller.messages.value.last().status)
+        h.recognizer.result = answer
+        h.mic.emit(SPEECH, times = 3)
+        h.mic.emit(SILENCE, times = 2)
+        runCurrent()
+    }
+
+    @Test
+    fun `confirmacao por voz - sim executa a volta e o modelo responde`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        sensitiveVoiceTurn(h, "Sim, pode.")
+        assertEquals(listOf("ha" to "homeassistant__abrir_garagem"), remote.calls)
+        assertEquals("Pronto, abri.", h.synth.spoken.last())
+        assertEquals("Posso executar o comando abrir garagem? Diga sim ou não.\nPronto, abri.", h.controller.messages.value.last().text)
+        assertEquals("sim/não reconhecido pelo Whisper do aparelho", 1, h.localRecognizerLoads)
+        assertEquals(2, h.chat.requests.size)
+        assertEquals(ChatMessage.ROLE_TOOL, h.chat.requests[1].second.last().role)
+        h.synth.finish()
+        runCurrent()
+        assertEquals(MessageStatus.DONE, h.controller.messages.value.last().status)
+    }
+
+    @Test
+    fun `confirmacao por voz - nao, ambiguo e eco nao executam`() = runTest {
+        for (answer in listOf("Não.", "sim não", "Posso executar o comando abrir garagem? Diga sim ou não.", "Diga sim ou não", "Obrigado.")) {
+            val remote = RecordingRemoteTools()
+            val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+            sensitiveVoiceTurn(h, answer)
+            assertTrue(answer, remote.calls.isEmpty())
+            assertEquals(answer, AssistantController.REPLY_NOT_CONFIRMED, h.synth.spoken.last())
+            assertEquals(answer, 1, h.chat.requests.size)
+            h.controller.stop()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `confirmacao por voz - silencio na janela de 5 s conta como nao`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.chat.events = toolCallThen("não chega", ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        h.synth.finish()
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        h.mic.emit(SILENCE, times = 49)
+        runCurrent()
+        assertTrue(h.state is AssistantState.Confirming)
+        h.mic.emit(SILENCE, times = 2)
+        runCurrent()
+        assertTrue(remote.calls.isEmpty())
+        assertEquals(AssistantController.REPLY_NOT_CONFIRMED, h.synth.spoken.last())
+        assertEquals("só o comando foi transcrito", 1, h.recognizer.inputs.size)
+    }
+
+    @Test
+    fun `desbloqueado - reversivel executa direto e leitura privada tambem`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.chat.events = toolCallThen(
+            "Feito.",
+            ToolCall("c1", "ha-homeassistant__HassTurnOn", """{"name":"Luz da sala","domain":["light"]}"""),
+            ToolCall("c2", "ha-todo_get_items", "{}"),
+        )
+        h.controller.submitText("acende a luz e lê a lista")
+        runCurrent()
+        assertEquals(listOf("ha" to "homeassistant__HassTurnOn", "ha" to "todo_get_items"), remote.calls)
+        assertEquals("Feito.", h.controller.messages.value.last().text)
+        assertNull(h.controller.pendingUnlock.value)
+    }
+
+    @Test
+    fun `bloqueado com escrita reversivel ligada - luz executa e fechadura pede desbloqueio`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.settings = h.settings.copy(agent = com.tiago.androidassistant.data.AgentSettings(lockedReversibleWrites = true))
+        h.locked = true
+        h.chat.events = toolCallThen("Luz acesa.", ToolCall("c1", "ha-homeassistant__HassTurnOn", """{"name":"Luz","domain":["light"]}"""))
+        h.controller.submitText("acende a luz")
+        runCurrent()
+        assertEquals(listOf("ha" to "homeassistant__HassTurnOn"), remote.calls)
+        assertTrue(h.chat.requests[0].first.systemPrompt!!.contains(VoiceSystemPrompt.MODE_LOCKED_WRITES))
+        assertTrue("ha-homeassistant__HassTurnOn" in h.chat.toolsSeen[0].filterIsInstance<ToolDefinition.Mcp>().single().allowedTools)
+
+        h.chat.events = nextToolCallThen(h, "não chega", ToolCall("c2", "ha-homeassistant__HassTurnOff", """{"name":"Porta","domain":["lock"]}"""))
+        h.controller.submitText("destranca a porta")
+        runCurrent()
+        assertEquals(1, remote.calls.size)
+        assertEquals("destrancar Porta", h.controller.pendingUnlock.value?.reason)
+    }
+
+    @Test
+    fun `texto sem sessao - confirmacao abre o microfone so na janela`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.chat.events = toolCallThen("Pronto.", ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))
+        h.controller.submitText("abre a garagem")
+        runCurrent()
+        assertFalse(h.mic.isOpen)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertTrue(h.mic.isOpen)
+        assertEquals(AssistantState.Confirming(), h.state)
+        assertEquals("sem voz, sem bipe", 0, h.cues.wakes)
+        h.recognizer.result = "sim"
+        h.mic.emit(SPEECH, times = 3)
+        h.mic.emit(SILENCE, times = 2)
+        runCurrent()
+        assertFalse(h.mic.isOpen)
+        assertEquals(1, remote.calls.size)
+        assertEquals(AssistantState.Stopped, h.state)
+        assertTrue(h.controller.messages.value.last().text.endsWith("Pronto."))
+    }
+
+    @Test
+    fun `sem foco de audio na sessao a confirmacao nao abre o microfone e cancela`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.focus.grant = false
+        h.chat.events = toolCallThen("não chega", ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertTrue(remote.calls.isEmpty())
+        assertTrue(h.controller.messages.value.last().text.endsWith(AssistantController.REPLY_NOT_CONFIRMED))
+        assertEquals(0, h.localRecognizerLoads)
+    }
+
+    @Test
+    fun `microfone que falha na confirmacao conta como nao`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.chat.events = toolCallThen("não chega", ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))
+        h.mic.failNextStart = "sem permissão"
+        h.controller.submitText("abre a garagem")
+        runCurrent()
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertTrue(remote.calls.isEmpty())
+        assertTrue(h.controller.messages.value.last().text.endsWith(AssistantController.REPLY_NOT_CONFIRMED))
+        assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    @Test
+    fun `cancelar durante a confirmacao interrompe sem executar`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.chat.events = toolCallThen("não chega", ToolCall("g1", "ha-homeassistant__abrir_garagem", "{}"))
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        h.synth.finish()
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertTrue(h.state is AssistantState.Confirming)
+        h.controller.cancelTurn()
+        runCurrent()
+        assertTrue(remote.calls.isEmpty())
+        assertEquals(MessageStatus.INTERRUPTED, h.controller.messages.value.last().status)
     }
 
     /** [RemoteToolClient] que só registra e responde fixo (sem rede). */

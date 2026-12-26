@@ -70,6 +70,12 @@ object LumePreviewCatalog {
     private val streaming = ConversationMessage(2, MessageRole.ASSISTANT, "Agora em Tóquio são 21h", MessageStatus.STREAMING)
     private val answered = ConversationMessage(2, MessageRole.ASSISTANT, "Agora em Tóquio são 21h42.")
 
+    // Fases 3/4 (ADR 0026): ação sensível e pedido que espera o desbloqueio (dados fictícios).
+    private val garage = ConversationMessage(1, MessageRole.USER, "Abre a garagem")
+    private val confirmQuestion = ConversationMessage(2, MessageRole.ASSISTANT, "Posso executar o comando abrir garagem? Diga sim ou não.")
+    private val lightRequest = ConversationMessage(1, MessageRole.USER, "Acende a luz da cozinha")
+    private val unlockAsk = ConversationMessage(2, MessageRole.ASSISTANT, "Preciso que você desbloqueie o celular para acender a luz da cozinha.")
+
     /** Estados da tela principal (nome → estado). */
     val mainStates: Map<String, AssistantUiState> = linkedMapOf(
         "idle" to AssistantUiState(configured = true),
@@ -79,6 +85,7 @@ object LumePreviewCatalog {
         "transcribe" to AssistantUiState(status = AssistantState.Transcribing, configured = true),
         "think" to AssistantUiState(status = AssistantState.Thinking, configured = true, messages = listOf(question, streaming)),
         "speak" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(question, answered)),
+        "confirm" to AssistantUiState(status = AssistantState.Confirming(), configured = true, messages = listOf(garage, confirmQuestion)),
         "error" to AssistantUiState(status = AssistantState.Error("Falha ao baixar modelo: timeout"), configured = true),
         "denied" to AssistantUiState(configured = true, micPermissionDenied = true, notice = "Permissão de microfone negada."),
     )
@@ -90,6 +97,12 @@ object LumePreviewCatalog {
         "panel-thinking" to AssistantUiState(status = AssistantState.Thinking, messages = listOf(question, streaming)),
         "panel-speaking" to AssistantUiState(status = AssistantState.Speaking, messages = listOf(question, answered)),
         "panel-error" to AssistantUiState(status = AssistantState.Listening, messages = listOf(question), notice = "Erro do LLM: HTTP 502"),
+        "panel-confirming" to AssistantUiState(status = AssistantState.Confirming(), messages = listOf(garage, confirmQuestion)),
+        "panel-awaiting-unlock" to AssistantUiState(messages = listOf(lightRequest, unlockAsk), awaitingUnlock = true),
+        "panel-unlock-expired" to AssistantUiState(
+            messages = listOf(lightRequest, unlockAsk),
+            notice = com.tiago.androidassistant.core.AssistantController.NOTICE_UNLOCK_EXPIRED,
+        ),
     )
 
     /** Estados do cartão *Transcrição da fala* (nome → formulário). */
@@ -110,6 +123,7 @@ object LumePreviewCatalog {
     /** Estados de Configurações → Agente (nome → formulário; dados fictícios, ADR 0024). */
     val agentStates: Map<String, AgentForm> = linkedMapOf(
         "settings-agent-default" to AgentForm(feedback = Feedback("Agente salvo.", isError = false)),
+        "settings-agent-locked-writes" to AgentForm(lockedReversibleWrites = true),
         "settings-agent-profiles" to AgentForm(
             separateProfiles = true,
             lockedProfile = AgentProfileForm("leve", "ha_leitura", hasStoredKey = true),
@@ -418,6 +432,36 @@ private fun PreviewAgentProfilesDark() = LumePreviewCatalog.Render("settings-age
 @Preview(name = "Configurações · agente · desligado · Lavanda claro", widthDp = 360, heightDp = 800)
 @Composable
 private fun PreviewAgentOff() = LumePreviewCatalog.Render("settings-agent-off", LumeThemeId.LAVANDA, dark = false)
+
+// Fases 3/4 (ADR 0026): confirmação por voz, espera do desbloqueio e escrita bloqueada.
+
+@Preview(name = "Principal · confirmando · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewConfirm() = LumePreviewCatalog.Render("confirm", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Painel · confirmando · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelConfirming() = LumePreviewCatalog.Render("panel-confirming", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Painel · confirmando · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelConfirmingDark() = LumePreviewCatalog.Render("panel-confirming", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Painel · esperando o desbloqueio · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelAwaitingUnlock() = LumePreviewCatalog.Render("panel-awaiting-unlock", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Painel · esperando o desbloqueio · Floresta escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelAwaitingUnlockDark() = LumePreviewCatalog.Render("panel-awaiting-unlock", LumeThemeId.FLORESTA, dark = true)
+
+@Preview(name = "Painel · pedido expirado · Lavanda claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelUnlockExpired() = LumePreviewCatalog.Render("panel-unlock-expired", LumeThemeId.LAVANDA, dark = false)
+
+@Preview(name = "Configurações · agente · ações simples bloqueado · Creme claro", widthDp = 360, heightDp = 1100)
+@Composable
+private fun PreviewAgentLockedWrites() = LumePreviewCatalog.Render("settings-agent-locked-writes", LumeThemeId.CREME, dark = false)
 
 @Preview(name = "Design System · galeria · Creme claro", widthDp = 360, heightDp = 1000)
 @Composable
