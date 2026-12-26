@@ -410,10 +410,16 @@ Decisões e limitações no [ADR 0019](docs/decisions/0019-build-de-release.md).
    `versionCode` é maior que o das outras tags; depois o job `release` espera a aprovação do
    environment **`release`**, compila e assina APK + AAB com a *upload key*, confere
    versionName/versionCode no APK e publica o artifact (14 dias).
-3. **Envio ao internal testing:** com `PLAY_SERVICE_ACCOUNT_JSON` no environment, o último passo envia o AAB
-   à faixa `internal` pela Play Developer API (e antes confere que o `versionCode` é maior que o
-   maior já conhecido pela Play). Sem o secret, o run avisa e deixa só o artifact (`play_upload=yes`
-   falha em vez de avisar).
+3. **Envio ao internal testing (sempre, em toda tag):** o último passo envia o AAB à faixa `internal`
+   pela Play Developer API, depois de conferir que o `versionCode` é maior que o maior já conhecido
+   pela Play. Não há opção de pular: sem o secret `PLAY_SERVICE_ACCOUNT_JSON` (ou com credencial
+   inválida, sem acesso ao app ou `versionCode` repetido) o run **falha antes do build**, e tag com
+   `artifact=apk` ou `signing=debug` é recusada. Builds ad-hoc nunca vão à Play.
+   **Confirmar o envio:** o run termina verde, o passo "Envia o AAB ao internal da Play" imprime
+   `enviado X.Y.Z (código) à faixa internal`, o resumo do run diz "Enviado ao internal da Play: sim" e
+   a versão aparece em *Play Console → Testes → Teste interno*. **Se a Play recusar** o upload, o run
+   fica vermelho (sem GitHub Release), mas o AAB assinado continua no artifact (14 dias): baixe e
+   envie manualmente no Console, ou corrija a causa e faça o re-run.
    Depois que tudo isso deu certo (inclusive o upload à Play, quando havia envio), o job
    **`github-release`** cria a **GitHub Release** da tag (título `vX.Y.Z`, notas com versionName,
    versionCode, commit e link do run, mais as notas geradas pelo GitHub). A release **não tem
@@ -431,13 +437,17 @@ O app é **privado por enquanto** (internal/closed testing); produção só depo
 ([abaixo](#limitações)).
 
 ```sh
-# Release normal
+# Release normal (envia sempre ao internal; aprove o environment `release` quando o run pedir)
 git tag v0.1.0 && git push origin v0.1.0
 gh run watch --repo tiheat/lume-android-assistant
 
-# Build ad-hoc (só commit já na main; nunca vai à Play) ou refazer uma tag sem enviar
+# Validar a credencial da Play SEM subir versão: dry_run de uma tag existente (compila, valida credencial,
+# acesso ao app e versionCode; nada é enviado). Numa tag já publicada, o log mostra
+# "credencial e acesso ao app ok" e depois recusa o versionCode repetido: isso já prova o acesso.
+gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main -f ref=v0.1.2 -f dry_run=true
+
+# Build ad-hoc (só commit já na main; nunca vai à Play)
 gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main -f artifact=both -f dry_run=true
-gh workflow run release.yml --repo tiheat/lume-android-assistant --ref main -f ref=v0.1.0 -f play_upload=no
 gh run download --repo tiheat/lume-android-assistant <run-id>   # artifact release-<formato>-<versão>-<sha>-<assinatura>
 
 # Promoção (closed testing padrão = alpha; production exige user_fraction)
@@ -449,9 +459,10 @@ gh workflow run promote.yml --repo tiheat/lume-android-assistant --ref main \
 
 O workflow roda em `push` de tag e `workflow_dispatch`; nunca em PR (nem de fork). Inputs do
 `release.yml` (dispatch): `ref` (tag `vX.Y.Z` = modo release; branch/SHA = build ad-hoc),
-`artifact`, `signing` (`auto`/`release`/`debug`), `play_upload` (`auto`/`yes`/`no`),
+`artifact`, `signing` (`auto`/`release`/`debug`),
 `version_name`/`version_code` (só ad-hoc) e `dry_run` (compila e valida, inclusive
-credencial e `versionCode` na Play quando há secret, sem publicar artifact, mapping nem enviar à Play).
+credencial e `versionCode` na Play em tag, sem publicar artifact, mapping nem enviar à Play).
+Não existe input para pular o envio: toda tag vai ao internal.
 Num push de tag, `artifact=both` e `signing=release` são fixos: sem a upload key o run falha.
 
 ### Environments (configuração no GitHub)
@@ -530,8 +541,8 @@ do Sentry com o escopo mínimo de upload de debug files/releases do projeto.
 1. **Primeiro AAB, à mão:** a Play só aceita envio pela API depois que o app existe e tem a primeira
    release criada pelo Console. O app `com.tiago.lume` já está com o Play App Signing configurado
    (chaves geradas pela Play, quantum-ready; *Assinatura de apps* não tem campo de upload key antes do
-   primeiro envio). Gere o AAB assinado com a nossa upload key pelo workflow (tag `v0.1.0` ou
-   `gh workflow run release.yml -f ref=v0.1.0 -f play_upload=no`), baixe o artifact e envie
+   primeiro envio). Gere o AAB assinado com a nossa upload key por um build ad-hoc
+   (`gh workflow run release.yml --ref main -f artifact=aab`, nunca vai à Play; tags sempre enviam), baixe o artifact e envie
    `app-release.aab` em *Testar e lançar → Testes → Teste interno → Criar release*. **Essa primeira
    release define a nossa chave como upload key**; não há passo separado de registrar o certificado de
    upload antes. O `versionCode` desse primeiro AAB conta: os próximos precisam ser maiores (use tags novas).

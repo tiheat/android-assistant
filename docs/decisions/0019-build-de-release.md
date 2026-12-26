@@ -48,9 +48,27 @@ Aprovado pelo usuário; o restante desta seção ("Build manual…") descreve o 
   do artifact (o AAB assinado sobrevive a uma recusa da Play). Antes de enviar, o script abre um
   *edit*, lê todos os `versionCode` das faixas e dos bundles e exige que o novo seja maior; só então
   sobe o AAB, confere o `versionCode` do bundle, atribui à faixa `internal` e faz commit. Com
-  `dry_run`, faz as mesmas conferências e **descarta o edit**. Sem credencial: `play_upload=auto`
-  gera o artifact e avisa que **não** enviou; `play_upload=yes` falha antes do build com mensagem
-  clara; `no` nunca envia. Builds ad-hoc (ref que não é tag) nunca vão à Play.
+  `dry_run`, faz as mesmas conferências e **descarta o edit**. Builds ad-hoc (ref que não é tag)
+  nunca vão à Play.
+- **Toda tag envia ao internal, sempre (25/12/2026):** o input `play_upload` (`auto`/`yes`/`no`) foi
+  **removido**. Em tag (push ou `workflow_dispatch` com `ref` = `vX.Y.Z`) o `plan` fixa
+  `play_upload=yes`: não há como pular nem "avisar e seguir". Sem o secret `PLAY_SERVICE_ACCOUNT_JSON`
+  o job `release` **falha antes do build** (também em `dry_run`, que valida a credencial); tag com
+  `artifact=apk` ou `signing=debug` falha no `plan`, porque não haveria o que enviar (a Play recusa a
+  chave de debug). Antes do build, o passo "Valida a credencial da Play antes do build" roda
+  `play-publish.py check --version-code N`: obtém o token, abre e descarta um *edit* (prova que a
+  service account enxerga o app) e exige o `versionCode` inédito; sem AAB, sem enviar nada. Se a Play
+  recusar o upload final, o AAB assinado segue no artifact para envio manual no Console e o re-run
+  (após corrigir) conclui o envio e cria a GitHub Release. A criação da tag continua **manual** na
+  `main` (nenhum workflow cria tag ao mudar `version.properties`) e a promoção para
+  closed/produção continua em `promote.yml`; o app segue privado (internal/closed).
+- **Validar a credencial sem subir versão:** `gh workflow run release.yml --ref main -f ref=v0.1.2
+  -f dry_run=true` (precisa da aprovação do environment `release`). Compila, roda o `check` e valida o
+  AAB com `upload --dry-run`; nada é enviado, publicado ou criado. Como a `v0.1.2` já está na Play, o
+  run acusa "versionCode 102 não é maior que o maior já conhecido (102)": a linha anterior
+  `credencial e acesso ao app ok` no log do passo já prova que o JWT/OAuth e a permissão no app
+  funcionam. O envio automático pelo CI nunca rodou (a v0.1.2 foi enviada à mão): o primeiro envio
+  real será o da próxima tag (`verificar`).
 - **GitHub Release por tag, sem assets (24/12/2026):** job `github-release` (`needs: [plan,
   release]`), só em modo tag, nunca em ad-hoc nem `dry_run`, e só quando o job `release` terminou com
   sucesso (build assinado e, havendo envio, upload ao internal). **Se a Play recusar, não sai
@@ -159,9 +177,10 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
 - **Inputs:** `ref` (tag `vX.Y.Z` = modo release; branch/SHA = build ad-hoc, validado por regex),
   `artifact` (`apk`, `aab` ou `both`), `version_name` e `version_code` (só ad-hoc; validados e
   repassados como `-PversionName`/`-PversionCode`; vazios, valem os derivados de
-  `version.properties`), `signing` (`auto`, `release`, `debug`), `play_upload` e
+  `version.properties`), `signing` (`auto`, `release`, `debug`) e
   `dry_run` (compila e valida sem enviar mapping ao Sentry, sem publicar artefato e sem enviar à Play).
-  Em tag, a Play é consultada no upload (e no `dry_run`, se houver credencial).
+  Em tag, a Play é consultada antes do build (`check`), no upload e, no `dry_run`, no `upload --dry-run`;
+  não há input `play_upload` (veja "Toda tag envia ao internal, sempre").
 - **Ad-hoc só na `main` (24/12/2026, revisão do PR #39):** o environment `release` avalia a ref do
   disparo (`main`), não o input `ref`; sem trava, um ad-hoc de branch arbitrária compilaria código não
   revisado com os secrets. O `plan` (sem secrets) recusa, com a mensagem, todo ref cujo commit não
@@ -279,7 +298,10 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   upload, promoção closed/produção gradual, JWT RS256 verificado com `openssl`);
   o passo `plan` do `release.yml` foi extraído do YAML e executado num repositório descartável (push de
   tag válida, tag ≠ `version.properties`, tag fora da `main`, tag menor que outra existente, build
-  ad-hoc com `play_upload=yes` recusado, `version_name` em tag recusado);
+  `version_name` em tag recusado); `test_workflow_play.py` (25/12/2026) executa o `plan` para
+  push de tag, dispatch com `ref` = tag e `dry_run` (sempre `play_upload=yes`), tag com `apk`/`debug`
+  (falha) e ad-hoc (sempre `no`), e confere no YAML a ausência do input, a falha sem secret e a
+  validação da credencial antes do build; `check` coberto em `test_play_publish.py`;
   `RELEASE_ARTIFACT=both RELEASE_DEBUG_SIGNING=true mise run release` gerou APK/AAB com
   `versionCode='100' versionName='0.1.0'`, e `RELEASE_VERSION_NAME=0.1.1-ci` gerou `versionCode='101'`.
 - **Não testado (depende do GitHub/Play, `verificar`):** o job `github-release` e a permissão `contents: write` reais (só o script, com `gh` falso), push de tag real, política de deployment de

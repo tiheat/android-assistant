@@ -1,7 +1,7 @@
 """Garante que as options de inputs choice dos workflows são strings (mise run release-version-test).
 
 Em YAML 1.1 (o que o GitHub usa) yes/no/on/off/y/n sem aspas viram booleanos: `options: [auto, yes, no]`
-foi registrado como auto/true/false, o dispatch com `no` deu 422 e `false` passou como "diferente de no".
+foi registrado como auto/true/false (o antigo input play_upload do release.yml; hoje removido).
 Sem dependências: lê as linhas `options:` (lista em fluxo ou em bloco) e exige aspas nesses valores.
 """
 import pathlib
@@ -12,7 +12,6 @@ sys.dont_write_bytecode = True
 RISKY = {"y", "n", "yes", "no", "on", "off", "true", "false", "null", "~"}
 root = pathlib.Path(__file__).resolve().parents[2] / ".github" / "workflows"
 errors: list[str] = []
-seen_play_upload = False
 
 for wf in sorted(root.glob("*.yml")):
     lines = wf.read_text().splitlines()
@@ -33,14 +32,7 @@ for wf in sorted(root.glob("*.yml")):
         for it in items:
             if it.lower() in RISKY:
                 errors.append(f"{wf.name}:{i + 1}: option '{it}' sem aspas vira booleano/null em YAML 1.1; use \"{it}\"")
-        if any('"yes"' in it or "'yes'" in it for it in items):
-            seen_play_upload = True
-            wanted = {'"yes"', '"no"'}
-            if not wanted <= {it.replace("'", '"') for it in items}:
-                errors.append(f"{wf.name}:{i + 1}: choice com yes/no precisa de \"yes\" e \"no\" entre aspas")
 
-if not seen_play_upload:
-    errors.append("release.yml: choice play_upload com \"yes\"/\"no\" entre aspas não encontrado")
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)

@@ -3,6 +3,7 @@
 
   play-publish.py upload  --aab ARQ --version-code N --version-name V [--track internal] [--status completed] [--dry-run]
   play-publish.py promote --version-code N --from-track internal --to-track alpha|production [--user-fraction F] [--replace-rollout] [--dry-run]
+  play-publish.py check   [--version-code N]   # só credencial/acesso (e versionCode, se dado); sem AAB, nada é enviado
 
 Ambiente:
   PLAY_SERVICE_ACCOUNT_JSON  JSON da service account (nunca é impresso; vai a um arquivo 0600 só para assinar o JWT)
@@ -187,6 +188,20 @@ def cmd_upload(args, edit_factory) -> None:
             edit.delete()
 
 
+def cmd_check(args, edit_factory) -> None:
+    """Valida credencial e acesso ao app (abre e descarta um edit); não envia nada, não precisa de AAB."""
+    edit = edit_factory()
+    try:
+        top = max(known_codes(edit), default=0)
+        print(f"credencial e acesso ao app ok (maior versionCode na Play: {top or 'nenhum'})")
+        if args.version_code is not None:
+            if args.version_code <= top:
+                raise PlayError(f"versionCode {args.version_code} não é maior que o maior já conhecido pela Play ({top})")
+            print(f"versionCode {args.version_code} > {top}: ok")
+    finally:
+        edit.delete()
+
+
 def cmd_promote(args, edit_factory) -> None:
     for t in (args.from_track, args.to_track):
         if not TRACK_RE.match(t):
@@ -245,6 +260,8 @@ def main(argv=None) -> int:
     pr.add_argument("--user-fraction", type=float)
     pr.add_argument("--replace-rollout", action="store_true")
     pr.add_argument("--dry-run", action="store_true")
+    ck = sub.add_parser("check")
+    ck.add_argument("--version-code", type=int)
     args = ap.parse_args(argv)
     try:
         if args.cmd == "upload" and not os.path.isfile(args.aab):
@@ -252,7 +269,7 @@ def main(argv=None) -> int:
         package = os.environ.get("PLAY_PACKAGE", "com.tiago.lume")
         token = access_token(load_credentials())
         factory = lambda: Edit(package, token)  # noqa: E731
-        (cmd_upload if args.cmd == "upload" else cmd_promote)(args, factory)
+        {"upload": cmd_upload, "promote": cmd_promote, "check": cmd_check}[args.cmd](args, factory)
     except PlayError as e:
         print(f"::error title=Play::{e}", file=sys.stderr)
         return 1

@@ -161,6 +161,7 @@ bash .github/scripts/test-release-cert-info.sh
 bash .github/scripts/test-release-artifacts.sh
 python3 -I .github/scripts/test_play_publish.py
 python3 -I .github/scripts/test_workflow_choices.py
+python3 -I .github/scripts/test_workflow_play.py
 python3 -I .github/scripts/test_workflow_checkout.py
 python3 -I .github/scripts/test_release_sentry.py
 python3 -I .github/scripts/test_workflow_artifact.py

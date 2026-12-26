@@ -7,11 +7,13 @@
 #   SENTRY_DSN          embutido no app; OBRIGATÓRIO em todo run (tag, ad-hoc e dry_run), ADR 0018
 #   SENTRY_AUTH_TOKEN   upload do mapping R8; OBRIGATÓRIO quando o minify estiver ligado
 # Fluxo: version.properties (versionName) -> tag vX.Y.Z na main -> build assinado (AAB+APK) -> upload
-# ao internal quando há credencial da Play. Promoção a closed/produção: promote.yml (environment
+# ao internal da Play (SEMPRE em tag: sem PLAY_SERVICE_ACCOUNT_JSON o run falha antes do build; não há
+# input para pular; ad-hoc nunca envia). Promoção a closed/produção: promote.yml (environment
 # release-prod). Em tag, o job `github-release` cria a GitHub Release da tag, sem assets.
 # Actions fixadas por SHA (o workflow manipula secrets); o comentário traz a versão.
 # Exemplos:
-#   git tag v0.1.0 && git push origin v0.1.0                       # release normal
+#   git tag v0.1.0 && git push origin v0.1.0                       # release normal (envia ao internal)
+#   gh workflow run release.yml --repo tiheat/lume-android-assistant -f ref=v0.1.2 -f dry_run=true  # valida a Play sem enviar
 #   gh workflow run release.yml --repo tiheat/lume-android-assistant -f artifact=aab -f dry_run=true
 name: Release build
 
@@ -25,7 +27,7 @@ on:
         type: string
         default: ""
       artifact:
-        description: "Formato do artefato (tag vX.Y.Z com envio à Play exige aab ou both)"
+        description: "Formato do artefato (tag vX.Y.Z exige aab ou both: todo release por tag vai ao internal da Play)"
         type: choice
         options: [apk, aab, both]
         default: both
@@ -42,13 +44,8 @@ on:
         type: choice
         options: [auto, release, debug]
         default: auto
-      play_upload:
-        description: "Envio ao internal da Play (só tag vX.Y.Z): auto = envia se PLAY_SERVICE_ACCOUNT_JSON existir; yes = falha sem ele; no = nunca envia"
-        type: choice
-        options: ["auto", "yes", "no"]
-        default: auto
       dry_run:
-        description: "Compila e valida (inclusive credencial e versionCode na Play, se houver), sem enviar mapping, sem publicar artifact e sem enviar à Play"
+        description: "Compila e valida (em tag, exige e valida a credencial e o versionCode na Play), sem enviar mapping, sem publicar artifact e sem enviar à Play"
         type: boolean
         default: false
 
@@ -114,7 +111,6 @@ jobs:
           IN_VERSION_NAME: ${{ inputs.version_name }}
           IN_VERSION_CODE: ${{ inputs.version_code }}
           IN_SIGNING: ${{ inputs.signing }}
-          IN_PLAY_UPLOAD: ${{ inputs.play_upload }}
           IN_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
@@ -128,17 +124,13 @@ jobs:
           elif [[ "$IN_REF" =~ $semver_tag ]]; then
             tag="$IN_REF"
           fi
-          artifact="${IN_ARTIFACT:-both}" signing="${IN_SIGNING:-auto}" play_upload="${IN_PLAY_UPLOAD:-auto}"
-          # Defesa: um choice com yes/no sem aspas já foi registrado como true/false (YAML 1.1).
-          case "$play_upload" in
-            true) play_upload=yes ;;
-            false) play_upload=no ;;
-            auto|yes|no) ;;
-            *) fail "play_upload inválido: $play_upload (use auto, yes ou no)" ;;
-          esac
+          artifact="${IN_ARTIFACT:-both}" signing="${IN_SIGNING:-auto}"
+          # Regra fixa (ADR 0019): toda release por tag vX.Y.Z vai ao internal da Play; build ad-hoc nunca.
+          # Não há input para pular/automatizar: em tag, play_upload é sempre yes.
+          play_upload=no
           version_name="$IN_VERSION_NAME" version_code="$IN_VERSION_CODE"
           if [ -n "$tag" ]; then
-            mode=tag
+            mode=tag play_upload=yes
             [ "$EVENT" != "push" ] || { signing=release; artifact=both; }
             [ -z "$IN_VERSION_NAME$IN_VERSION_CODE" ] || fail "version_name/version_code só valem em build ad-hoc: em tag a versão vem de version.properties"
             [ "$(git rev-parse "refs/tags/$tag^{commit}")" = "$sha" ] || fail "a tag $tag não aponta para o commit compilado"
@@ -148,20 +140,12 @@ jobs:
             fi
             version_name=$(sed -n 's/^version_name=//p' <<<"$out")
             version_code=$(sed -n 's/^version_code=//p' <<<"$out")
-            if [ "$play_upload" != "no" ] && [ "$artifact" = "apk" ]; then
-              [ "$play_upload" != "yes" ] || fail "play_upload=yes exige artifact aab ou both"
-              play_upload=no
-            fi
-            if [ "$play_upload" != "no" ] && [ "$signing" = "debug" ]; then
-              [ "$play_upload" != "yes" ] || fail "play_upload=yes exige signing=release (a Play recusa a chave de debug)"
-              play_upload=no
-            fi
+            [ "$artifact" != "apk" ] || fail "release por tag sempre envia o AAB ao internal da Play: use artifact aab ou both (apk não tem o que enviar)"
+            [ "$signing" != "debug" ] || fail "release por tag sempre envia à Play, que recusa a chave de debug: use signing auto ou release"
           else
             # O environment `release` olha a ref do disparo (main), não o input ref: sem esta checagem,
             # um ad-hoc de branch arbitrária compilaria código não revisado com os secrets. Recusa.
             git merge-base --is-ancestor "$sha" origin/main || fail "build ad-hoc recusado: o commit $sha (ref '${IN_REF:-$GH_REF_NAME}') não está na main. O job de release recebe secrets, então só compila código já mergeado; para testar uma branch use o CI de PR ou mergeie antes"
-            [ "$play_upload" != "yes" ] || fail "play_upload=yes só vale para tag vX.Y.Z: builds ad-hoc nunca vão à Play"
-            play_upload=no
             if [ -z "$version_name" ]; then version_name=$(bash .github/scripts/release-version.sh name); fi
             if [ -z "$version_code" ]; then version_code=$(bash .github/scripts/release-version.sh code "${version_name%%[-+]*}" 2>/dev/null || echo ""); fi
           fi
@@ -188,7 +172,7 @@ jobs:
             echo "| Artefato | $artifact |"
             echo "| versionName / versionCode | ${version_name:-?} / ${version_code:-padrão} |"
             echo "| signing | $signing |"
-            echo "| Envio à Play (internal) | $play_upload |"
+            echo "| Envio ao internal da Play | $([ "$play_upload" = yes ] && { [ "${IN_DRY_RUN:-false}" = true ] && echo 'obrigatório em tag (dry_run: só valida credencial e versionCode)' || echo 'obrigatório em tag (sempre enviado)'; } || echo 'não (ad-hoc nunca vai à Play)') |"
             echo "| Sentry | obrigatório (SENTRY_DSN; SENTRY_AUTH_TOKEN com minify) |"
             echo "| dry_run | ${IN_DRY_RUN:-false} |"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -241,19 +225,14 @@ jobs:
           if [ "$IN_MODE" = "tag" ] && [ "$signing" != "release" ]; then
             fail "Release por tag exige a upload key: cadastre ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS e KEY_PASSWORD no environment release (ou use um build ad-hoc para testar com a chave de debug)"
           fi
-          # Envio à Play: yes falha sem credencial; auto só envia quando ela existe.
+          # Envio à Play: em tag é obrigatório (play_upload=yes vem do plan) e a credencial tem de existir,
+          # inclusive em dry_run (que a valida sem enviar). Ad-hoc nunca envia.
           play=no
-          if [ "$IN_PLAY_UPLOAD" = "yes" ] && [ "$IN_DRY_RUN" = "true" ] && [ "$HAS_PLAY" != "true" ]; then
-            fail "play_upload=yes com dry_run, mas o secret PLAY_SERVICE_ACCOUNT_JSON não existe no environment release: não há o que validar na Play"
-          fi
-          if [ "$IN_PLAY_UPLOAD" != "no" ] && [ "$IN_DRY_RUN" != "true" ]; then
-            if [ "$HAS_PLAY" = "true" ]; then
-              play=yes
-            elif [ "$IN_PLAY_UPLOAD" = "yes" ]; then
-              fail "play_upload=yes, mas o secret PLAY_SERVICE_ACCOUNT_JSON não existe no environment release (service account da Play Developer API; veja docs/decisions/0019-build-de-release.md)"
-            else
-              echo "::warning title=Play::PLAY_SERVICE_ACCOUNT_JSON não existe: o artefato será gerado, mas NÃO enviado à Play (envie o AAB manualmente no Console ou cadastre o secret)"
+          if [ "$IN_PLAY_UPLOAD" = "yes" ]; then
+            if [ "$HAS_PLAY" != "true" ]; then
+              fail "release por tag sempre envia o AAB ao internal da Play, mas o secret PLAY_SERVICE_ACCOUNT_JSON não existe no environment release (service account da Play Developer API; veja docs/decisions/0019-build-de-release.md)"
             fi
+            [ "$IN_DRY_RUN" = "true" ] || play=yes
           fi
           echo "play=$play" >> "$GITHUB_OUTPUT"
           if [ "$signing" = "debug" ]; then
@@ -277,6 +256,15 @@ jobs:
           path: workflow-tools
           sparse-checkout: .github/scripts
           persist-credentials: false
+
+      # Antes do build (que leva minutos): em tag, confere que a credencial da Play é válida, que a service
+      # account enxerga o app e que o versionCode ainda é inédito. Não envia nada (edit descartado).
+      - name: Valida a credencial da Play antes do build
+        if: needs.plan.outputs.play_upload == 'yes'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION_CODE: ${{ needs.plan.outputs.version_code }}
+        run: python3 -I workflow-tools/.github/scripts/play-publish.py check --version-code "$VERSION_CODE"
 
       - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
@@ -465,18 +453,14 @@ jobs:
             --aab app/build/outputs/release-artifact/app-release.aab \
             --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --track internal
 
-      # dry_run: valida credencial e versionCode contra a Play sem enviar nada (edit descartado).
+      # dry_run em tag: valida também o AAB gerado contra a Play (credencial, versionCode) sem enviar nada.
       - name: Valida a Play (dry_run)
-        if: inputs.dry_run && needs.plan.outputs.mode == 'tag' && needs.plan.outputs.play_upload != 'no' && needs.plan.outputs.artifact != 'apk'
+        if: inputs.dry_run && needs.plan.outputs.play_upload == 'yes'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           VERSION_NAME: ${{ needs.plan.outputs.version_name }}
           VERSION_CODE: ${{ needs.plan.outputs.version_code }}
         run: |
-          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
-            echo "::notice title=Play::dry_run sem PLAY_SERVICE_ACCOUNT_JSON: validação da Play pulada"
-            exit 0
-          fi
           python3 -I workflow-tools/.github/scripts/play-publish.py upload --dry-run \
             --aab app/build/outputs/release-artifact/app-release.aab \
             --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --track internal
