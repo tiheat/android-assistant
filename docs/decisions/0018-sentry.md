@@ -14,6 +14,9 @@
   e [`SentrySetupTest`](../../app/src/test/java/com/tiago/androidassistant/observability/SentrySetupTest.kt)
   (taxas, Replay desligado, Data Collection desligada, callbacks),
   guia [docs/sentry.md](../sentry.md)
+- **Atualização (26/12/2026):** telemetria manual do pipeline de voz (spans, logs, erros tratados,
+  sampler com voz a 100% e sessões explícitas) no [ADR 0029](0029-telemetria-pipeline-voz.md); as
+  regras de privacidade deste ADR continuam valendo e o `SentryScrubber` segue a última barreira.
 
 ## Contexto
 
@@ -40,7 +43,8 @@ serviço de monitoramento.
   `<applicationId>@<versionName>+<versionCode>`, hoje `com.tiago.lume@...` (até o rebrand,
   `com.tiago.androidassistant@...`; [ADR 0021](0021-rebrand-lume.md)).
 - **Sinais:** erros e crashes (`sampleRate` 1.0), crashes nativos, ANR (padrão do SDK), tracing
-  automático (app start, Activities) com `tracesSampleRate` **1.0 em debug e 0.1 em release**,
+  automático (app start, Activities) com `tracesSampleRate` **1.0 em debug e 0.1 em release**
+  (desde o [ADR 0029](0029-telemetria-pipeline-voz.md), as transações do pipeline de voz a 100% pelo `tracesSampler`),
   logs só pela API `Sentry.logger()`. `tracePropagationTargets` vazio: nenhum header de trace sai
   para o LiteLLM.
 - **Privacidade:**
@@ -102,7 +106,7 @@ serviço de monitoramento.
   (OkHttp, Timber) que coletam URL e texto de log.
 - **Instrumentação do OkHttp com scrubbing de URL:** descartada por ora; o ganho (spans de rede)
   não compensa o risco de vazar a URL do LiteLLM. Spans manuais do pipeline de voz (STT/LLM/TTS,
-  só durações e estados) ficam como evolução possível.
+  só durações e estados) entraram no [ADR 0029](0029-telemetria-pipeline-voz.md).
 
 ## Consequências
 

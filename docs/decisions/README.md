@@ -68,6 +68,7 @@ versionado junto do código.
 | [0026](0026-ferramentas-agente-fases-3-4.md) | Ferramentas do agente, fases 3 e 4: `solicitar_desbloqueio` e pedido pendente (2 min, mesmo período de bloqueio, `requestDismissKeyguard` + `ACTION_USER_PRESENT`, retomada desbloqueada sem confirmação extra), escrita por risco (reversível × sensível pelos argumentos; desconhecida = sensível) e confirmação por voz no aparelho (5 s após a cauda de 300 ms; silêncio/ambíguo = não) | em andamento (JVM e emulador; LiteLLM/HA reais, bouncer e voz no A32/S23 `verificar`) |
 | [0027](0027-wake-word-oi-lume-microwakeword.md) | Wake word "oi, lume" com microWakeWord (modelo próprio Apache-2.0, dados permissivos, treino no Mac) | em andamento — etapa 1 concluída: pipeline em `tools/wakeword/`; candidato v3 (61 KB) ainda abaixo do `hey_jarvis` no teste com voz desconhecida; motor padrão inalterado; integração e A32 pendentes |
 | [0028](0028-agp-9-r8-otimizado.md) | AGP 9.5.3 + Gradle 9.6.1 (Kotlin embutido, sem suppress do `compileSdk` 37); R8 com redução de recursos otimizada e reempacotamento de classes (padrões do AGP 9, sem opt-out); tabela de símbolos nativos no AAB (`SYMBOL_TABLE`, NDK 30.0 fixado; só o JNI Java do ORT contribui) | em andamento (check, `release-inspect` e smokes no emulador API 37; dex −3,4%; Play Console da próxima versão e A32 `verificar`) |
+| [0029](0029-telemetria-pipeline-voz.md) | Telemetria do pipeline de voz no Sentry: porta `Telemetry` com vocabulário fechado (enums/números/booleanos), spans `voice.turn`/`voice.prepare` a 100%, logs e erros tratados com teto, Release Health explícito, dashboards/alertas especificados | em andamento (JVM e `check` verdes; dados reais no Sentry e dashboards/alertas `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -154,6 +155,14 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   11 arquivos, 34 testes executados, 3 pulados permitidos e 0 falhas.
 
 ### Em andamento
+
+- **Telemetria do pipeline de voz no Sentry** (`openchamber/feat-observabilidade-sentry`): porta
+  `Telemetry` em `observability/` (no-op sem DSN, `safe()` nunca quebra o fluxo) com spans
+  `voice.turn` (filhos capture/stt/llm/tool/confirm/tts) e `voice.prepare` a 100%, logs
+  estruturados de ciclo de vida, erros inesperados como `HandledError` sem mensagem original, tetos
+  de volume e sessões explícitas. Dados reais no Sentry e dashboards/alertas de
+  [docs/sentry.md](../sentry.md#dashboards-e-alertas-recomendados) `verificar`.
+  [ADR 0029](0029-telemetria-pipeline-voz.md).
 
 - **AGP 9 e R8 otimizado** (`openchamber/chore-agp-9-r8-otimizado`): AGP 9.5.3 + Gradle 9.6.1 com
   Kotlin embutido, sem o suppress do `compileSdk` 37; o R8 passa a usar a redução de recursos

@@ -36,6 +36,15 @@ import com.tiago.androidassistant.llm.RetryNotice
 import com.tiago.androidassistant.llm.ToolCall
 import com.tiago.androidassistant.llm.ToolDefinition
 import com.tiago.androidassistant.llm.VoiceSystemPrompt
+import com.tiago.androidassistant.observability.Attr
+import com.tiago.androidassistant.observability.ErrorCategory
+import com.tiago.androidassistant.observability.RecordingTelemetry
+import com.tiago.androidassistant.observability.SpanOp
+import com.tiago.androidassistant.observability.SpanResult
+import com.tiago.androidassistant.observability.Telemetry
+import com.tiago.androidassistant.observability.TelemetryAttrs
+import com.tiago.androidassistant.observability.TelemetryEvent
+import com.tiago.androidassistant.observability.TelemetrySpan
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -318,6 +327,7 @@ class AssistantControllerTest {
         logLlmDiagnostics: Boolean = true,
         diagnostics: AudioDiagnostics = AudioDiagnostics.None,
         agentTools: AgentTools = AgentTools.None,
+        telemetry: Telemetry = Telemetry.None,
     ) {
         val mic = FakeMicrophone()
         val wake = FakeWake()
@@ -404,6 +414,7 @@ class AssistantControllerTest {
             },
             agentTools = agentTools,
             clock = { scope.testScheduler.currentTime },
+            telemetry = telemetry,
         )
 
         fun start() = controller.start(onSessionEnd = { sessionEnds++ })
@@ -2695,6 +2706,192 @@ class AssistantControllerTest {
         runCurrent()
         assertTrue(remote.calls.isEmpty())
         assertEquals(MessageStatus.INTERRUPTED, h.controller.messages.value.last().status)
+    }
+
+
+    // ------------------------------------------------------------ telemetria (ADR 0029)
+
+    /** Nenhum valor enviado à telemetria carrega texto do usuário, da resposta ou das Configurações. */
+    private fun assertNoSensitiveValues(t: RecordingTelemetry, vararg forbidden: String) {
+        val texts = t.allValues().filterIsInstance<String>()
+        for (text in texts) {
+            assertTrue("valor fora do vocabulário: $text", Regex("^[a-z0-9_]+$").matches(text))
+            for (f in forbidden) assertFalse("'$f' vazou em '$text'", text.contains(f, ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun `telemetria - turno de voz feliz gera voice_turn com captura, STT, LLM e TTS`() = runTest {
+        val t = RecordingTelemetry()
+        val h = Harness(this, telemetry = t)
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        h.synth.finish()
+        runCurrent()
+
+        val turn = t.turns().single()
+        assertEquals("wake_word", turn[Attr.TRIGGER])
+        assertEquals("completed", turn[Attr.OUTCOME])
+        assertEquals(SpanResult.OK, turn.status)
+        assertEquals(true, turn[Attr.FOCUS_GRANTED])
+        assertEquals(false, turn[Attr.LOCKED])
+        assertEquals(1L, turn[Attr.LLM_REQUESTS])
+        assertEquals(0L, turn[Attr.RETRY_COUNT])
+        assertNotNull(turn[Attr.FIRST_TOKEN_MS])
+        assertNotNull(turn[Attr.FIRST_AUDIO_MS])
+        // O TTS abre junto com o stream do LLM (a fala consome os deltas): os dois se sobrepõem.
+        assertEquals(setOf(SpanOp.CAPTURE, SpanOp.STT, SpanOp.LLM, SpanOp.TTS), turn.children.map { it.op }.toSet())
+        assertEquals(4, turn.children.size)
+        assertTrue(turn.children.all { it.status == SpanResult.OK })
+        assertEquals(true, turn.one(SpanOp.CAPTURE)[Attr.SPEECH_DETECTED])
+        assertEquals("on_device", turn.one(SpanOp.STT)[Attr.STT_ENGINE])
+        assertEquals(false, turn.one(SpanOp.STT)[Attr.STT_FALLBACK])
+        assertEquals("ok", turn.one(SpanOp.LLM)[Attr.RESULT])
+        assertEquals(0L, turn.one(SpanOp.LLM)[Attr.TOOL_CALLS])
+        assertNotNull(turn.one(SpanOp.TTS)[Attr.FIRST_AUDIO_MS])
+        assertEquals(false, turn.one(SpanOp.TTS)[Attr.TTS_ERROR])
+        val prepare = t.transactions.single { it.op == SpanOp.VOICE_PREPARE }
+        assertEquals(SpanResult.OK, prepare.status)
+        assertEquals(true, prepare[Attr.MODELS_DOWNLOADED])
+        assertEquals(1, t.eventsOf(TelemetryEvent.SESSION_STARTED).size)
+        assertTrue(t.errors.isEmpty())
+        assertNoSensitiveValues(t, "que horas", "dez horas", "llm.local", "modelo", "Seja breve")
+    }
+
+    @Test
+    fun `telemetria - nada ouvido fecha o turno como no_speech`() = runTest {
+        val t = RecordingTelemetry()
+        val h = Harness(this, telemetry = t)
+        h.start()
+        runCurrent()
+        h.mic.emit(WAKE)
+        runCurrent()
+        h.mic.emit(SILENCE, times = 200)
+        runCurrent()
+        val turn = t.turns().single()
+        assertEquals("no_speech", turn[Attr.OUTCOME])
+        assertEquals(false, turn.one(SpanOp.CAPTURE)[Attr.SPEECH_DETECTED])
+        assertTrue(turn.all(SpanOp.STT).isEmpty())
+    }
+
+    @Test
+    fun `telemetria - HTTP 500 do LLM vira llm_failed com classe de status, sem corpo e sem erro no Sentry`() = runTest {
+        val t = RecordingTelemetry()
+        val h = Harness(this, telemetry = t)
+        h.chat.reply = { flow { throw LlmException.Http(500, "corpo secreto sk-abc123456 http://llm.local") } }
+        h.controller.submitText("pergunta privada")
+        runCurrent()
+
+        val turn = t.turns().single()
+        assertEquals("text", turn[Attr.TRIGGER])
+        assertEquals("llm_error", turn[Attr.OUTCOME])
+        assertEquals(SpanResult.ERROR, turn.status)
+        val llm = turn.one(SpanOp.LLM)
+        assertEquals(SpanResult.ERROR, llm.status)
+        assertEquals("http", llm[Attr.ERROR_KIND])
+        assertEquals(500L, llm[Attr.HTTP_STATUS])
+        assertEquals("s5xx", llm[Attr.HTTP_STATUS_CLASS])
+        val failed = t.eventsOf(TelemetryEvent.LLM_FAILED).single().values
+        assertEquals("s5xx", failed[Attr.HTTP_STATUS_CLASS.key])
+        assertEquals(false, failed[Attr.BUDGET_EXCEEDED.key])
+        assertTrue("falha esperada não vira erro", t.errors.isEmpty())
+        assertNoSensitiveValues(t, "corpo", "sk-", "llm.local", "pergunta")
+    }
+
+    @Test
+    fun `telemetria - ferramenta que lança erro inesperado vira erro tratado e o turno segue`() = runTest {
+        val t = RecordingTelemetry()
+        val tools = FakeAgentTools(result = { throw IllegalStateException("argumento secreto da luz da sala") })
+        val h = Harness(this, agentTools = tools, telemetry = t)
+        h.chat.events = toolCallThen("Não consegui.", ToolCall("c1", "ha-llm__GetDateTime", """{"name":"luz da sala"}"""))
+        h.controller.submitText("acende a luz")
+        runCurrent()
+
+        assertEquals("Não consegui.", h.controller.messages.value.last().text)
+        val turn = t.turns().single()
+        assertEquals("completed", turn[Attr.OUTCOME])
+        assertEquals(1L, turn[Attr.TOOL_ROUNDS])
+        val tool = turn.one(SpanOp.TOOL)
+        assertEquals("read", tool[Attr.TOOL_RISK])
+        assertEquals("local", tool[Attr.TOOL_TARGET])
+        assertEquals("allow", tool[Attr.TOOL_DECISION])
+        assertEquals("error", tool[Attr.RESULT])
+        assertEquals(SpanResult.ERROR, tool.status)
+        assertEquals(ErrorCategory.TOOL_RUN, t.errors.single().first)
+        assertEquals(1, t.eventsOf(TelemetryEvent.TOOL_FAILED).size)
+        assertEquals(2, turn.all(SpanOp.LLM).size)
+        assertEquals(1L, turn.all(SpanOp.LLM).first()[Attr.TOOL_CALLS])
+        assertNoSensitiveValues(t, "luz", "sala", "GetDateTime", "acende")
+    }
+
+    @Test
+    fun `telemetria - cancelar o turno fecha voice_turn como cancelled`() = runTest {
+        val t = RecordingTelemetry()
+        val h = Harness(this, telemetry = t)
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Speaking, h.state)
+        h.controller.cancelTurn()
+        runCurrent()
+        val turn = t.turns().single()
+        assertEquals("cancelled", turn[Attr.OUTCOME])
+        assertEquals(SpanResult.CANCELLED, turn.status)
+    }
+
+    @Test
+    fun `telemetria - sem configuracao o turno fecha como not_configured`() = runTest {
+        val t = RecordingTelemetry()
+        val h = Harness(this, telemetry = t)
+        h.settings = AppSettings()
+        h.controller.submitText("oi")
+        runCurrent()
+        assertEquals("not_configured", t.turns().single()[Attr.OUTCOME])
+    }
+
+    @Test
+    fun `telemetria que lanca em tudo nao quebra o turno`() = runTest {
+        val throwing = object : Telemetry {
+            override fun startTransaction(op: SpanOp): TelemetrySpan = object : TelemetrySpan {
+                override fun child(op: SpanOp): TelemetrySpan = error("boom")
+                override fun set(attr: Attr, value: Enum<*>) = error("boom")
+                override fun set(attr: Attr, value: Long) = error("boom")
+                override fun set(attr: Attr, value: Boolean) = error("boom")
+                override fun finish(status: SpanResult) = error("boom")
+            }
+
+            override fun event(event: TelemetryEvent, attrs: TelemetryAttrs) = error("boom")
+            override fun error(category: ErrorCategory, error: Throwable) = error("boom")
+        }
+        val h = Harness(this, telemetry = throwing)
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(listOf("São dez horas.", "Algo mais?"), h.synth.spoken)
+        h.synth.finish()
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertEquals(AssistantState.Listening, h.state)
+        assertEquals("São dez horas. Algo mais?", h.controller.messages.value.last().text)
+        assertNull(h.controller.notice.value)
+    }
+
+    @Test
+    fun `telemetria - falha do microfone na sessao vira mic_failed e session_failed, sem erro tratado`() = runTest {
+        val t = RecordingTelemetry()
+        val h = Harness(this, telemetry = t)
+        h.start()
+        runCurrent()
+        h.mic.failureFlow.tryEmit("leitura falhou")
+        runCurrent()
+        assertTrue(h.state is AssistantState.Error)
+        assertEquals("read", t.eventsOf(TelemetryEvent.MIC_FAILED).single().values[Attr.STAGE.key])
+        assertEquals("microphone", t.eventsOf(TelemetryEvent.SESSION_FAILED).single().values[Attr.FAILURE_KIND.key])
+        assertTrue(t.errors.isEmpty())
     }
 
     /** [RemoteToolClient] que só registra e responde fixo (sem rede). */

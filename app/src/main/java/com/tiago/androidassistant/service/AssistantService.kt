@@ -24,6 +24,11 @@ import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ModelDownloadMode
 import com.tiago.androidassistant.core.isTurnActive
+import com.tiago.androidassistant.observability.Attr
+import com.tiago.androidassistant.observability.ServiceReason
+import com.tiago.androidassistant.observability.TelemetryAttrs
+import com.tiago.androidassistant.observability.TelemetryEvent
+import com.tiago.androidassistant.observability.safe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,6 +71,13 @@ class AssistantService : Service() {
     private val controller: AssistantController
         get() = AppContainer.get(this).assistantController
 
+    /** Telemetria (ADR 0029): só motivos fixos ([ServiceReason]); nunca quebra o serviço. */
+    private val telemetry by lazy { AppContainer.get(this).telemetry.safe() }
+
+    private fun track(event: TelemetryEvent, reason: ServiceReason, extra: TelemetryAttrs.Builder.() -> Unit = {}) {
+        telemetry.event(event, TelemetryAttrs.of { put(Attr.REASON, reason); extra() })
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -79,11 +91,13 @@ class AssistantService : Service() {
             ACTION_STOP -> stopByUser()
             ACTION_CANCEL_TURN -> controller.cancelTurn()
             ACTION_INVOKE -> if (enterForeground(restoring = false)) {
+                track(TelemetryEvent.SERVICE_STARTED, ServiceReason.INVOKE)
                 watchState()
                 downloadMode = ModelDownloadMode.ALLOW_METERED
                 controller.invoke(::onSessionEnd, downloadMode = ModelDownloadMode.ALLOW_METERED)
             }
             ACTION_START -> if (enterForeground(restoring = false)) {
+                track(TelemetryEvent.SERVICE_STARTED, ServiceReason.START)
                 stoppedByUser = false
                 retryJob?.cancel()
                 watchState()
@@ -94,6 +108,7 @@ class AssistantService : Service() {
             // Boot/atualização (ACTION_RESTORE) ou reinício sticky depois de o sistema matar
             // o processo (intent nulo): só volta a escutar com o modo "sempre ligada".
             else -> if (enterForeground(restoring = true)) {
+                track(TelemetryEvent.SERVICE_STARTED, ServiceReason.RESTORE)
                 watchState()
                 scope.launch { restoreIfEnabled() }
             }
@@ -113,8 +128,16 @@ class AssistantService : Service() {
             requiresModelDownload = requiresDownload,
             activeNetworkMetered = AppContainer.get(this).networkStatus.isActiveNetworkMetered(),
         )
+        track(
+            TelemetryEvent.SERVICE_RESTORE,
+            when (action) {
+                RestoreAction.SKIP -> ServiceReason.RESTORE_SKIP
+                RestoreAction.WAIT_FOR_UNMETERED_NETWORK -> ServiceReason.RESTORE_WAIT_UNMETERED
+                RestoreAction.START -> ServiceReason.RESTORE_START
+            },
+        )
         when (action) {
-            RestoreAction.SKIP -> shutdown()
+            RestoreAction.SKIP -> shutdown(ServiceReason.RESTORE_SKIP)
             RestoreAction.WAIT_FOR_UNMETERED_NETWORK -> {
                 Log.i(TAG, "Restauração adiada: faltam modelos e a rede ativa é medida")
                 scheduleDeferredRestore()
@@ -141,10 +164,14 @@ class AssistantService : Service() {
             attempt = retryAttempt,
         )
         if (delayMs == null) {
-            shutdown()
+            shutdown(ServiceReason.RESTORE_WAIT_UNMETERED)
             return
         }
         retryAttempt++
+        track(TelemetryEvent.SERVICE_RETRY, ServiceReason.RESTORE_WAIT_UNMETERED) {
+            put(Attr.ATTEMPT, retryAttempt)
+            put(Attr.DELAY_MS, delayMs)
+        }
         Log.i(TAG, "Nova tentativa de restauração em ${delayMs / 1000} s (aguardando rede não medida)")
         updateNotification(getString(R.string.assistant_service_waiting_unmetered, delayMs / 1000), false)
         val next = scope.launch {
@@ -163,7 +190,7 @@ class AssistantService : Service() {
                 Log.i(TAG, "App removido dos recentes: parando a escuta sob demanda")
                 stoppedByUser = true
                 controller.stop()
-                shutdown()
+                shutdown(ServiceReason.TASK_REMOVED)
             }
         }
     }
@@ -175,7 +202,7 @@ class AssistantService : Service() {
         controller.stop()
         scope.launch {
             settings.setAlwaysListening(false)
-            shutdown()
+            shutdown(ServiceReason.STOP_BY_USER)
         }
     }
 
@@ -200,10 +227,14 @@ class AssistantService : Service() {
                 return@launch
             }
             if (delayMs == null) {
-                shutdown()
+                shutdown(ServiceReason.SESSION_ENDED)
                 return@launch
             }
             retryAttempt++
+            track(TelemetryEvent.SERVICE_RETRY, ServiceReason.SESSION_ENDED) {
+                put(Attr.ATTEMPT, retryAttempt)
+                put(Attr.DELAY_MS, delayMs)
+            }
             Log.i(TAG, "Sessão falhou (${(state as AssistantState.Error).message}); nova tentativa em ${delayMs / 1000} s")
             updateNotification(getString(R.string.assistant_service_retrying, state.message, delayMs / 1000), false)
             val next = scope.launch {
@@ -234,6 +265,7 @@ class AssistantService : Service() {
         if (inForeground) return true
         if (!AudioCapture.hasRecordPermission(this)) {
             Log.w(TAG, "Sem RECORD_AUDIO: serviço não sobe")
+            track(TelemetryEvent.SERVICE_FOREGROUND_FAILED, ServiceReason.NO_PERMISSION) { put(Attr.RESTORING, restoring) }
             stopSelf()
             return false
         }
@@ -255,6 +287,10 @@ class AssistantService : Service() {
             // SecurityException (sem permissão) ou ForegroundServiceStartNotAllowedException
             // (iniciado em background no Android 12+/14+).
             Log.w(TAG, "startForeground falhou", e)
+            track(
+                TelemetryEvent.SERVICE_FOREGROUND_FAILED,
+                if (restoring) ServiceReason.RESTORE else ServiceReason.START,
+            ) { put(Attr.RESTORING, restoring) }
             // Restauração sem o usuário recusada (Android 14+ restringe FGS de microfone
             // vindo do background): pede um toque na notificação para reativar.
             if (restoring) ListeningRestoreNotification.post(this, e.message)
@@ -293,7 +329,8 @@ class AssistantService : Service() {
         AssistantState.Stopped -> null
     }
 
-    private fun shutdown() {
+    private fun shutdown(reason: ServiceReason) {
+        track(TelemetryEvent.SERVICE_STOPPED, reason)
         stateJob?.cancel()
         stateJob = null
         if (inForeground) {
