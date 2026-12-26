@@ -3,7 +3,8 @@
 - **Status:** em andamento (workflow, assinatura opcional e environment `release` do
   [PR #34](https://github.com/tiheat/lume-android-assistant/pull/34); versionamento por
   `version.properties`, release por tag, upload ao internal e promoção manual neste PR; primeiro run
-  no GitHub, upload key, service account, primeiro AAB manual e R8 pendentes)
+  no GitHub, upload key, service account e primeiro AAB manual pendentes; R8 ligado no
+  [ADR 0025](0025-r8-minify-release.md), símbolos nativos pendentes)
 - **Registrado em:** 23/12/2026 (atualizado em 24/12/2026, incl. quantum-ready hybrid signing)
 - **Evidências:** [.github/workflows/release.yml](../../.github/workflows/release.yml),
   [.github/workflows/promote.yml](../../.github/workflows/promote.yml),
@@ -210,8 +211,9 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   `release-build.sh` confere. Local/`release-smoke` seguem sem DSN. Antes do build, `mise run release-inspect` vê se existem os tasks
   `minifyReleaseWithR8` (minify ligado) e do plugin do Sentry; `SENTRY_AUTH_TOKEN` só chega ao
   Gradle com minify ligado, plugin aplicado, token presente e sem `dry_run`. Com minify ligado e
-  sem token/plugin, o run falha. `test_release_sentry.py` (em `release-version-test`) trava esse desenho. Hoje o minify está desligado e o
-  plugin não está na `main`: o token nunca é usado.
+  sem token/plugin, o run falha. `test_release_sentry.py` (em `release-version-test`) trava esse desenho. Desde o
+  [ADR 0025](0025-r8-minify-release.md) o minify está ligado (`release-inspect`: `minify=true`,
+  `sentry_plugin=true`): todo run precisa do token.
 - **Artefato:** só APK e/ou AAB e `SHA256SUMS`; o job confere a assinatura (`apksigner verify`, com DN/SHA-256 filtrados por `release-cert-info.sh`, que aceita o formato antigo e o das build-tools 37;
   `jarsigner -verify`) e publica como artifact `release-<formato>-<versão>-<sha>-<assinatura>` com
   **14 dias** de retenção. Resumo no job summary (assinatura, DSN presente/ausente, minify,
@@ -259,12 +261,11 @@ e [Google Security Blog, 25/03/2026 — "Security for the Quantum Era"](https://
   houver necessidade.
 - **Artefatos em repositório público:** o APK leva o DSN do Sentry (como qualquer APK
   distribuído). Não publique ali um build que não possa ser público.
-- **Pendências antes da produção** (registradas aqui, sem mudar o minify neste PR): ligar o **R8**
-  (`isMinifyEnabled = true`, regras de keep para sherpa-onnx/ONNX Runtime/JNI), integrar o **plugin do
-  Sentry** para enviar o mapping (o workflow já só repassa `SENTRY_AUTH_TOKEN` com minify + plugin) e
-  gerar/enviar **símbolos nativos** (`ndk.debugSymbolLevel` para os `.so` do sherpa/ORT, no AAB e no
-  Sentry). Os builds de internal/closed saem **sem ofuscação**; o `promote.yml` não bloqueia
-  `production` por isso, então a promoção para produção depende de esta pendência estar fechada
+- **Pendências antes da produção:** o **R8** foi ligado com regras de keep para sherpa-onnx/ONNX
+  Runtime/JNI e o plugin do Sentry envia o mapping ([ADR 0025](0025-r8-minify-release.md); os
+  builds de internal até o 0.1.3 saíram sem ofuscação; o R8 entra no 0.1.4). Falta conferir o
+  upload do mapping no primeiro run e gerar/enviar **símbolos nativos** (`ndk.debugSymbolLevel` para
+  os `.so` do sherpa/ORT, no AAB e no Sentry). O `promote.yml` não bloqueia `production` por isso
   (revisar na [issue #29](https://github.com/tiheat/lume-android-assistant/issues/29)).
 - **Mudanças de plataforma Play fora do escopo:** closed track com testadores, declarações
   (Data safety, política de privacidade) e release notes por idioma são manuais no Console.

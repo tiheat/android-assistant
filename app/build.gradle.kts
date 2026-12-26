@@ -81,8 +81,12 @@ android {
                 "SENTRY_ENVIRONMENT",
                 buildConfigString(sentryEnvironmentOverride.ifEmpty { "production" }),
             )
-            // Se o minify for ligado, o plugin do Sentry gera e envia o mapping do R8 (bloco sentry {}).
-            isMinifyEnabled = false
+            // R8 em full mode (padrão do AGP 8) com ofuscação e otimização, e remoção de recursos sem
+            // uso (ADR 0025). Regras próprias e o porquê de cada uma em proguard-rules.pro. O plugin
+            // do Sentry gera o UUID do mapping e o envia com SENTRY_AUTH_TOKEN (bloco sentry {}).
+            // O debug (dev e e2e) segue sem R8.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -178,6 +182,21 @@ sentry {
     }
     autoInstallation {
         enabled.set(false)
+    }
+}
+
+// Sem token o build de release local continua (smoke, medição de tamanho), mas avisa: o mapping do
+// R8 não vai ao Sentry e os stack traces desse APK/AAB não serão desofuscados. No pipeline o
+// release.yml falha antes do build sem SENTRY_AUTH_TOKEN (ADR 0019). O mapping fica só em
+// app/build/outputs/mapping/release (nunca no git nem no artifact).
+if (System.getenv("SENTRY_AUTH_TOKEN").isNullOrBlank()) {
+    gradle.taskGraph.whenReady {
+        if (allTasks.any { it.project == project && it.name == "minifyReleaseWithR8" }) {
+            logger.warn(
+                "Sentry: SENTRY_AUTH_TOKEN ausente; o mapping do R8 deste release não será enviado " +
+                    "(build local/teste; não distribuir sem desofuscação, ADR 0019/0025).",
+            )
+        }
     }
 }
 

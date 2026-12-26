@@ -119,10 +119,14 @@ if [ "$SDK" -ge 31 ]; then
   done
   if [ "$invoked" = "true" ]; then
     sleep 10 # captura sem fala até o prazo (6 s): carrega o Silero (sherpa-onnx JNI)
-    if grep -q "UnsatisfiedLinkError" <<<"$(adb_sh logcat -d)"; then
-      result R-04 FAIL "UnsatisfiedLinkError na captura"
+    # Além da lib nativa ausente, os erros que o R8 causa quando uma regra keep falta: o JNI do
+    # sherpa/ORT procura classe, campo ou método por nome (ADR 0025). Só o processo do app.
+    app_pid="$(adb_sh pidof "$PKG" | tr -d '\r')"
+    jni_err="$(adb_sh logcat -d ${app_pid:+--pid="$app_pid"} | grep -oE "UnsatisfiedLinkError|NoSuchFieldError|NoSuchMethodError|ClassNotFoundException|JNI DETECTED ERROR" | sort -u | tr '\n' ' ')"
+    if [ -n "$jni_err" ]; then
+      result R-04 FAIL "erro de JNI/R8 na captura: $jni_err"
     else
-      result R-04 PASS "invocação capturou sem erro de lib nativa"
+      result R-04 PASS "invocação capturou sem erro de lib nativa nem de JNI/R8"
     fi
   else
     result R-04 SKIP "KEYCODE_ASSIST não invocou o app (papel de assistente indisponível na imagem)"
