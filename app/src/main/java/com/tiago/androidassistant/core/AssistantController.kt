@@ -913,7 +913,7 @@ class AssistantController(
 
         /** Fim do turno quando o modelo insiste em ferramentas depois de [AssistantConfig.maxToolRounds] voltas. */
         const val REPLY_TOOL_LIMIT = "Não consegui concluir o pedido com as consultas que fiz."
-        internal const val SPOKEN_BUDGET_EXCEEDED = "O limite de uso do mês acabou. Ajuste o orçamento no servidor."
+        const val SPOKEN_BUDGET_EXCEEDED = "O limite de uso do mês acabou. Ajuste o orçamento no servidor."
         private const val SPOKEN_NOTICE_TIMEOUT_MS = 10_000L
 
         /** Frase curta falada ao receber o primeiro pedido de ferramenta do turno (sem texto antes). */
