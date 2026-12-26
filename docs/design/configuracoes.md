@@ -104,7 +104,7 @@ Configurações (hub)
 | Conexão | ![Conexão, página inteira, Creme claro](configuracoes/mockups/conexao-creme-claro.webp) | ![Conexão com erro de validação, Maré escuro](configuracoes/mockups/conexao-mare-escuro.webp) |
 | Voz | ![Voz, Creme claro](configuracoes/mockups/voz-creme-claro.webp) | ![Voz LiteLLM, Maré escuro](configuracoes/mockups/voz-mare-escuro.webp) |
 | Agente | ![Agente, Creme claro](configuracoes/mockups/agente-creme-claro.webp) | ![Agente, Maré escuro](configuracoes/mockups/agente-mare-escuro.webp) |
-| Sistema e permissões | ![Sistema, Creme claro](configuracoes/mockups/sistema-creme-claro.webp) | ![Sistema sem assistente padrão, Maré escuro](configuracoes/mockups/sistema-mare-escuro.webp) |
+| Sistema e permissões | ![Sistema, Creme claro](configuracoes/mockups/sistema-creme-claro.webp) | ![Sistema com escuta Sempre, Maré escuro](configuracoes/mockups/sistema-mare-escuro.webp) |
 
 Outros estados e temas:
 
