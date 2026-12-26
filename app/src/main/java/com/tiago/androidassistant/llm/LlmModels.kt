@@ -1,10 +1,67 @@
 package com.tiago.androidassistant.llm
 
-/** Mensagem no formato de chat da API OpenAI-compatible. */
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * Mensagem no formato de chat da API OpenAI-compatible.
+ *
+ * Com ferramentas (ADR 0024): a resposta do assistente que pede ferramentas leva [toolCalls]
+ * (o [content] pode ficar vazio) e cada resultado volta como mensagem [ROLE_TOOL] com
+ * [toolCallId] apontando para o pedido. Essas mensagens só existem dentro de um turno; o
+ * histórico entre turnos guarda só o texto (pergunta + resposta final).
+ */
 data class ChatMessage(
     val role: String,
     val content: String,
+    val toolCalls: List<ToolCall> = emptyList(),
+    val toolCallId: String? = null,
+) {
+    companion object {
+        const val ROLE_TOOL = "tool"
+    }
+}
+
+/**
+ * Pedido de ferramenta do modelo, já montado a partir dos pedaços do SSE. [arguments] é o JSON
+ * cru que o modelo escreveu (pode ser inválido: quem executa valida).
+ */
+data class ToolCall(
+    val id: String,
+    val name: String,
+    val arguments: String,
 )
+
+/** Ferramenta oferecida ao modelo no request (`tools`). */
+sealed interface ToolDefinition {
+    /** Função local do app (`type: function`), executada pelo próprio app. */
+    data class Function(
+        val name: String,
+        val description: String,
+        /** JSON Schema dos argumentos. */
+        val parameters: JsonObject,
+    ) : ToolDefinition
+
+    /**
+     * Servidor MCP do LiteLLM (`type: mcp`). Com [requireApproval] `always` o LiteLLM devolve os
+     * `tool_calls` ao app em vez de executar (a guarda do app decide). [allowedTools] vazio = não
+     * filtra no request.
+     */
+    data class Mcp(
+        val serverLabel: String,
+        val serverUrl: String = "litellm_proxy/mcp/$serverLabel",
+        val requireApproval: String = "always",
+        val allowedTools: List<String> = emptyList(),
+    ) : ToolDefinition
+}
+
+/** Evento do streaming com ferramentas ([ChatClient.streamEvents]). */
+sealed interface ChatEvent {
+    /** Fragmento de texto da resposta. */
+    data class Text(val delta: String) : ChatEvent
+
+    /** O modelo encerrou a volta pedindo estas ferramentas (`finish_reason=tool_calls`). */
+    data class ToolCalls(val calls: List<ToolCall>) : ChatEvent
+}
 
 /** Aviso de que o cliente vai esperar [delayMs] e tentar de novo ([attempt] = nº da nova tentativa). */
 data class RetryNotice(val attempt: Int, val delayMs: Long)
@@ -27,6 +84,12 @@ data class LlmConfig(
     val systemPrompt: String? = null,
     /** Teto do turno em ms (ex.: `replyTimeoutMs`): o retry não dorme além dele. Null = padrão da política. */
     val turnBudgetMs: Long? = null,
+    /**
+     * Sessão da conversa no LiteLLM (`litellm_session_id`, ADR 0024): agrupa os pedidos de uma
+     * conversa e vira o cabeçalho de sessão exigido por alguns provedores. Null = o cliente gera
+     * um id avulso para o pedido.
+     */
+    val sessionId: String? = null,
 )
 
 /** Erros tipados do cliente LLM. */

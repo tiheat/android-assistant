@@ -309,4 +309,50 @@ class SettingsRepositoryTest {
         assertTrue(http.usesRemoteStt(CleartextPolicy.AllowCleartext))
         assertEquals(SttMode.ON_DEVICE, SttMode.fromKey("desconhecido"))
     }
+
+    @Test
+    fun `agente vem no padrao out-of-the-box e salva sem mexer na conexao`() = runBlocking {
+        val (dataStore, repository) = newRepository(File(tempFolder.root, "agent.preferences_pb"))
+        repository.save(baseUrl = "https://llm.example", model = "medio", systemPrompt = "", apiKey = "lume-padrao")
+        val fresh = repository.read().agent
+        assertEquals(AgentSettings(), fresh)
+        assertTrue(fresh.enabled)
+        assertEquals("leve", fresh.lockedModel)
+        assertEquals(listOf("ha"), fresh.mcpServers)
+        assertFalse(fresh.separateProfiles)
+
+        repository.saveAgent(fresh.copy(enabled = false, lockedModel = " leve2 ", mcpServers = emptyList(), webSearch = false))
+        val saved = repository.read()
+        assertEquals(AgentSettings(enabled = false, lockedModel = "leve2", mcpServers = emptyList(), webSearch = false), saved.agent)
+        assertEquals("medio", saved.model)
+        assertEquals("lume-padrao", saved.apiKey)
+        assertTrue("nada exige segunda chave", !saved.agent.lockedProfile.hasApiKey && !saved.agent.unlockedProfile.hasApiKey)
+        val prefs = dataStore.data.first().asMap().keys.map { it.name }
+        assertFalse(prefs.any { it.startsWith("agent_profile_") && it.endsWith("_key_encrypted") })
+    }
+
+    @Test
+    fun `perfis separados guardam chaves cifradas e seguem a regra de manter e remover`() = runBlocking {
+        val (dataStore, repository) = newRepository(File(tempFolder.root, "profiles.preferences_pb"))
+        val agent = AgentSettings(
+            separateProfiles = true,
+            lockedProfile = AgentProfileSettings("leve", mcpServers = listOf("ha_leitura")),
+            unlockedProfile = AgentProfileSettings("medio", mcpServers = listOf("ha", "outro")),
+        )
+        repository.saveAgent(agent, lockedApiKey = "sk-bloqueado", unlockedApiKey = "sk-desbloqueado")
+        val raw = dataStore.data.first().asMap().values.joinToString()
+        assertFalse("chave nunca em texto puro", raw.contains("sk-bloqueado") || raw.contains("sk-desbloqueado"))
+
+        val loaded = repository.read().agent
+        assertTrue(loaded.separateProfiles)
+        assertEquals(AgentProfileSettings("leve", "sk-bloqueado", listOf("ha_leitura")), loaded.lockedProfile)
+        assertEquals(AgentProfileSettings("medio", "sk-desbloqueado", listOf("ha", "outro")), loaded.unlockedProfile)
+
+        repository.saveAgent(loaded.copy(lockedProfile = loaded.lockedProfile.copy(model = "leve-b")))
+        assertEquals("sk-bloqueado", repository.read().agent.lockedProfile.apiKey)
+        repository.saveAgent(loaded, lockedApiKey = "")
+        assertEquals("", repository.read().agent.lockedProfile.apiKey)
+        repository.clearAgentProfileKey(locked = false)
+        assertEquals("", repository.read().agent.unlockedProfile.apiKey)
+    }
 }

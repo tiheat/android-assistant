@@ -84,4 +84,11 @@ data class AssistantConfig(
     val wakeLockRefreshMs: Long = 5 * 60_000,
     /** Espera depois do fim do TTS antes de reabrir o microfone (cauda do alto-falante). */
     val reopenMicDelayMs: Long = 300,
+    /**
+     * Voltas de ferramentas por turno (ADR 0024): depois disso, um novo pedido de ferramenta
+     * encerra o turno com aviso. O teto total continua sendo [replyTimeoutMs].
+     */
+    val maxToolRounds: Int = 4,
+    /** Teto de cada execução de ferramenta: estourou, volta ao modelo como erro de tempo. */
+    val toolTimeoutMs: Long = 8_000,
 )

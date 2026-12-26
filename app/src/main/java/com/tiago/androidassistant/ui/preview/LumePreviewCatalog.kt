@@ -37,6 +37,9 @@ import com.tiago.androidassistant.ui.designsystem.LumeStatusChip
 import com.tiago.androidassistant.ui.designsystem.LumeSystemBars
 import com.tiago.androidassistant.ui.designsystem.LumeTheme
 import com.tiago.androidassistant.ui.designsystem.LumeThemeId
+import com.tiago.androidassistant.ui.settings.AgentForm
+import com.tiago.androidassistant.ui.settings.AgentProfileForm
+import com.tiago.androidassistant.ui.settings.AgentSettingsSection
 import com.tiago.androidassistant.ui.settings.AlwaysListeningCard
 import com.tiago.androidassistant.ui.settings.AppearanceSection
 import com.tiago.androidassistant.ui.settings.AssistantRoleCard
@@ -103,11 +106,22 @@ object LumePreviewCatalog {
         ),
     )
 
+    /** Estados de Configurações → Agente (nome → formulário; dados fictícios, ADR 0024). */
+    val agentStates: Map<String, AgentForm> = linkedMapOf(
+        "settings-agent-default" to AgentForm(feedback = Feedback("Agente salvo.", isError = false)),
+        "settings-agent-profiles" to AgentForm(
+            separateProfiles = true,
+            lockedProfile = AgentProfileForm("leve", "ha_leitura", hasStoredKey = true),
+            unlockedProfile = AgentProfileForm("medio", "ha"),
+        ),
+        "settings-agent-off" to AgentForm(enabled = false),
+    )
+
     val screens: List<String> = mainStates.keys.toList() + panelStates.keys +
         listOf(
             "settings-appearance", "settings-system", "settings-voice-device", "settings-voice-litellm",
             "settings-voice-custom",
-        ) + transcriptionStates.keys + listOf("settings-connection", "ds-gallery")
+        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery")
 
     @Composable
     fun Render(screen: String, themeId: LumeThemeId, dark: Boolean) {
@@ -185,6 +199,14 @@ object LumePreviewCatalog {
                     TranscriptionCard(
                         form = checkNotNull(transcriptionStates[screen]),
                         onMode = {}, onModel = {}, onSave = {}, onTest = {},
+                    )
+                }
+            }
+            in agentStates -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
+                LumeSettingsSection("Agente") {
+                    AgentSettingsSection(
+                        form = checkNotNull(agentStates[screen]),
+                        onChange = {}, onRemoveProfileKey = {}, onSave = {},
                     )
                 }
             }
@@ -365,6 +387,26 @@ private fun PreviewSttTesting() = LumePreviewCatalog.Render("settings-stt-testin
 @Preview(name = "Configurações · transcrição erro no teste · Maré escuro", widthDp = 360, heightDp = 800)
 @Composable
 private fun PreviewSttError() = LumePreviewCatalog.Render("settings-stt-error", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Configurações · agente · padrão · Creme claro", widthDp = 360, heightDp = 1100)
+@Composable
+private fun PreviewAgentDefault() = LumePreviewCatalog.Render("settings-agent-default", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · agente · padrão · Maré escuro", widthDp = 360, heightDp = 1100)
+@Composable
+private fun PreviewAgentDefaultDark() = LumePreviewCatalog.Render("settings-agent-default", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Configurações · agente · perfis separados · Creme claro", widthDp = 360, heightDp = 1700)
+@Composable
+private fun PreviewAgentProfiles() = LumePreviewCatalog.Render("settings-agent-profiles", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Configurações · agente · perfis separados · Floresta escuro", widthDp = 360, heightDp = 1700)
+@Composable
+private fun PreviewAgentProfilesDark() = LumePreviewCatalog.Render("settings-agent-profiles", LumeThemeId.FLORESTA, dark = true)
+
+@Preview(name = "Configurações · agente · desligado · Lavanda claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewAgentOff() = LumePreviewCatalog.Render("settings-agent-off", LumeThemeId.LAVANDA, dark = false)
 
 @Preview(name = "Design System · galeria · Creme claro", widthDp = 360, heightDp = 1000)
 @Composable

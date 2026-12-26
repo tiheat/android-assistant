@@ -9,13 +9,27 @@ import com.tiago.androidassistant.audio.vad.VadSegment
 import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
 import com.tiago.androidassistant.audio.wake.WakeWordDetection
 import com.tiago.androidassistant.audio.wake.WakeWordDetector
+import com.tiago.androidassistant.agent.AgentMode
+import com.tiago.androidassistant.agent.AgentTools
+import com.tiago.androidassistant.agent.AgentTurn
+import com.tiago.androidassistant.agent.LiteLlmAgentTools
+import com.tiago.androidassistant.agent.McpCallResult
+import com.tiago.androidassistant.agent.RemoteToolClient
+import com.tiago.androidassistant.agent.SearchResult
+import com.tiago.androidassistant.agent.ToolMessages
+import com.tiago.androidassistant.agent.ToolOutcome
+import com.tiago.androidassistant.agent.ToolPolicy
+import com.tiago.androidassistant.agent.ToolRegistry
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.llm.ChatChunk
 import com.tiago.androidassistant.llm.ChatClient
+import com.tiago.androidassistant.llm.ChatEvent
 import com.tiago.androidassistant.llm.ChatMessage
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
 import com.tiago.androidassistant.llm.RetryNotice
+import com.tiago.androidassistant.llm.ToolCall
+import com.tiago.androidassistant.llm.ToolDefinition
 import com.tiago.androidassistant.llm.VoiceSystemPrompt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,8 +45,11 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -163,6 +180,22 @@ class AssistantControllerTest {
 
         var retryNotice: RetryNotice? = null
 
+        /** Roteiro com ferramentas: (nº do pedido, mensagens) → eventos; null = só o texto de [reply]. */
+        var events: ((Int, List<ChatMessage>) -> Flow<ChatEvent>)? = null
+        val toolsSeen = mutableListOf<List<ToolDefinition>>()
+
+        override fun streamEvents(
+            config: LlmConfig,
+            messages: List<ChatMessage>,
+            tools: List<ToolDefinition>,
+            onRetry: (RetryNotice) -> Unit,
+        ): Flow<ChatEvent> {
+            toolsSeen += tools
+            val script = events ?: return super.streamEvents(config, messages, tools, onRetry)
+            requests += config to messages
+            return script(requests.size - 1, messages)
+        }
+
         override fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk> {
             requests += config to messages
             return reply(messages)
@@ -256,11 +289,24 @@ class AssistantControllerTest {
         }
     }
 
+    private class FakeAgentTools(
+        var defs: List<ToolDefinition> = listOf(ToolDefinition.Mcp("ha"), ToolRegistry.webSearchDefinition),
+        var result: suspend (ToolCall) -> ToolOutcome = { ToolOutcome("São 10:00.") },
+    ) : AgentTools {
+        val runs = mutableListOf<Pair<ToolCall, AgentTurn>>()
+        override fun definitions(turn: AgentTurn): List<ToolDefinition> = defs
+        override suspend fun run(call: ToolCall, turn: AgentTurn): ToolOutcome {
+            runs += call to turn
+            return result(call)
+        }
+    }
+
     private inner class Harness(
         scope: TestScope,
         config: AssistantConfig = AssistantConfig(),
         logLlmDiagnostics: Boolean = true,
         diagnostics: AudioDiagnostics = AudioDiagnostics.None,
+        agentTools: AgentTools = AgentTools.None,
     ) {
         val mic = FakeMicrophone()
         val wake = FakeWake()
@@ -338,6 +384,7 @@ class AssistantControllerTest {
                 override fun isLocked() = locked
                 override fun lockPeriod() = lockPeriod
             },
+            agentTools = agentTools,
         )
 
         fun start() = controller.start(onSessionEnd = { sessionEnds++ })
@@ -398,7 +445,7 @@ class AssistantControllerTest {
         assertTrue(h.recognizer.inputs[0].isNotEmpty())
 
         val (config, request) = h.chat.requests.single()
-        assertEquals(VoiceSystemPrompt.compose("Seja breve."), config.systemPrompt)
+        assertEquals(VoiceSystemPrompt.compose("Seja breve.", UNLOCKED_NO_TOOLS), config.systemPrompt)
         assertEquals("modelo", config.model)
         assertEquals(listOf(ChatMessage("user", "que horas são")), request)
         assertEquals(listOf("São dez horas.", "Algo mais?"), h.synth.spoken)
@@ -445,7 +492,7 @@ class AssistantControllerTest {
         h.settings = AppSettings(baseUrl = "http://llm.local", model = "modelo", systemPrompt = "")
         h.controller.submitText("oi")
         runCurrent()
-        assertEquals(VoiceSystemPrompt.BASE, h.chat.requests.single().first.systemPrompt)
+        assertEquals(VoiceSystemPrompt.compose("", UNLOCKED_NO_TOOLS), h.chat.requests.single().first.systemPrompt)
     }
 
     @Test
@@ -1915,11 +1962,303 @@ class AssistantControllerTest {
         assertEquals(listOf("e agora?"), h.lastRequest())
     }
 
+    // ------------------------------------------------------------ ferramentas (ADR 0024)
+
+    private fun toolCallThen(answer: String, vararg calls: ToolCall): (Int, List<ChatMessage>) -> Flow<ChatEvent> = { index, _ ->
+        flow {
+            if (index == 0) emit(ChatEvent.ToolCalls(calls.toList())) else emit(ChatEvent.Text(answer))
+        }
+    }
+
+    @Test
+    fun `laco de ferramentas - executa, devolve como tool e responde - historico so com texto`() = runTest {
+        val tools = FakeAgentTools()
+        val h = Harness(this, agentTools = tools)
+        val call = ToolCall("c1", "ha-llm__GetDateTime", "{}")
+        h.chat.events = toolCallThen("São dez horas.", call)
+        h.controller.submitText("que horas são?")
+        runCurrent()
+
+        assertEquals(2, h.chat.requests.size)
+        assertEquals(
+            listOf(
+                ChatMessage("user", "que horas são?"),
+                ChatMessage("assistant", "", toolCalls = listOf(call)),
+                ChatMessage(ChatMessage.ROLE_TOOL, "São 10:00.", toolCallId = "c1"),
+            ),
+            h.chat.requests[1].second,
+        )
+        assertEquals(listOf(call), tools.runs.map { it.first })
+        assertEquals(AgentMode.UNLOCKED, tools.runs.single().second.mode)
+        assertEquals("São dez horas.", h.controller.messages.value.last().text)
+        assertEquals(MessageStatus.DONE, h.controller.messages.value.last().status)
+        assertTrue("ferramentas oferecidas em todas as voltas", h.chat.toolsSeen.all { it == tools.defs })
+
+        // Próximo turno: o histórico leva só pergunta e resposta, sem as mensagens de ferramenta.
+        h.chat.events = null
+        h.controller.submitText("e agora?")
+        runCurrent()
+        assertEquals(
+            listOf(
+                ChatMessage("user", "que horas são?"),
+                ChatMessage("assistant", "São dez horas."),
+                ChatMessage("user", "e agora?"),
+            ),
+            h.chat.requests.last().second,
+        )
+    }
+
+    @Test
+    fun `alias, instrucao de modo e sessao mudam com o bloqueio`() = runTest {
+        val tools = FakeAgentTools()
+        val h = Harness(this, agentTools = tools)
+        h.settings = AppSettings(baseUrl = "http://llm.local", model = "medio", apiKey = "k", systemPrompt = "Seja breve.")
+        h.controller.submitText("oi")
+        runCurrent()
+        h.locked = true
+        h.controller.submitText("oi de novo")
+        runCurrent()
+
+        val (unlocked, locked) = h.chat.requests.map { it.first }
+        assertEquals("medio", unlocked.model)
+        assertEquals("leve", locked.model)
+        assertTrue(unlocked.systemPrompt!!.contains(VoiceSystemPrompt.MODE_UNLOCKED))
+        assertTrue(locked.systemPrompt!!.contains(VoiceSystemPrompt.MODE_LOCKED))
+        assertTrue("instruções do usuário seguem no fim", locked.systemPrompt!!.endsWith("Seja breve."))
+        assertTrue(locked.systemPrompt!!.contains("buscar_web"))
+        assertTrue(locked.systemPrompt!!.contains("GetLiveContext"))
+        assertNotNull(unlocked.sessionId)
+        assertNotNull(locked.sessionId)
+        assertNotEquals("contexto bloqueado tem sessão própria", unlocked.sessionId, locked.sessionId)
+    }
+
+    @Test
+    fun `sessao do LiteLLM fica estavel na conversa e muda ao limpar`() = runTest {
+        val h = Harness(this, agentTools = FakeAgentTools())
+        h.controller.submitText("um")
+        runCurrent()
+        h.controller.submitText("dois")
+        runCurrent()
+        h.controller.clearConversation()
+        runCurrent()
+        h.controller.submitText("tres")
+        runCurrent()
+        val ids = h.chat.requests.map { it.first.sessionId }
+        assertEquals(ids[0], ids[1])
+        assertNotEquals(ids[1], ids[2])
+    }
+
+    @Test
+    fun `ferramentas desligadas - sem tools, modelo da Conexao e prompt antigo mesmo bloqueado`() = runTest {
+        val tools = FakeAgentTools()
+        val h = Harness(this, agentTools = tools)
+        h.settings = AppSettings(
+            baseUrl = "http://llm.local",
+            model = "gpt",
+            systemPrompt = "Seja breve.",
+            agent = com.tiago.androidassistant.data.AgentSettings(enabled = false),
+        )
+        h.locked = true
+        h.controller.submitText("oi")
+        runCurrent()
+        val config = h.chat.requests.single().first
+        assertEquals("gpt", config.model)
+        assertEquals(VoiceSystemPrompt.compose("Seja breve."), config.systemPrompt)
+        assertTrue(h.chat.toolsSeen.single().isEmpty())
+    }
+
+    @Test
+    fun `bloqueado - guarda real recusa escrita, nao chama o servidor e avisa`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.locked = true
+        h.chat.events = toolCallThen(
+            "Preciso que você desbloqueie o celular.",
+            ToolCall("c1", "ha-homeassistant__HassTurnOn", """{"name":"luz da sala"}"""),
+        )
+        h.controller.submitText("acende a luz")
+        runCurrent()
+
+        assertTrue("nada executado no servidor", remote.calls.isEmpty())
+        val toolMessage = h.chat.requests[1].second.last()
+        assertEquals(ChatMessage.ROLE_TOOL, toolMessage.role)
+        assertEquals(ToolMessages.DENIED_NOT_YET, toolMessage.content)
+        assertEquals(AssistantController.NOTICE_TOOL_DENIED_LOCKED, h.controller.notice.value)
+        assertEquals("Preciso que você desbloqueie o celular.", h.controller.messages.value.last().text)
+        val offered = h.chat.toolsSeen.first().filterIsInstance<ToolDefinition.Mcp>().single()
+        assertEquals("request bloqueado só com leituras", ToolPolicy.allowedToolNames("ha", AgentMode.LOCKED), offered.allowedTools)
+    }
+
+    @Test
+    fun `bloqueado - leitura passa pela guarda e vai ao servidor`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        h.locked = true
+        h.chat.events = toolCallThen("São dez horas.", ToolCall("c1", "ha-llm__GetDateTime", "{}"))
+        h.controller.submitText("que horas são")
+        runCurrent()
+        assertEquals(listOf("ha" to "llm__GetDateTime"), remote.calls)
+        assertEquals("10:00", h.chat.requests[1].second.last().content)
+        assertNull(h.controller.notice.value)
+    }
+
+    @Test
+    fun `limite de 4 voltas encerra com aviso`() = runTest {
+        val tools = FakeAgentTools()
+        val h = Harness(this, agentTools = tools)
+        h.chat.events = { index, _ -> flow { emit(ChatEvent.ToolCalls(listOf(ToolCall("c$index", "ha-llm__GetDateTime", "{}")))) } }
+        h.controller.submitText("loop")
+        runCurrent()
+        assertEquals(AssistantConfig().maxToolRounds, tools.runs.size)
+        assertEquals(AssistantConfig().maxToolRounds + 1, h.chat.requests.size)
+        assertEquals(AssistantController.REPLY_TOOL_LIMIT, h.controller.messages.value.last().text)
+    }
+
+    @Test
+    fun `ferramenta que passa de 8 s volta como erro de tempo e o turno segue`() = runTest {
+        val tools = FakeAgentTools(result = {
+            kotlinx.coroutines.delay(60_000)
+            ToolOutcome("tarde demais")
+        })
+        val h = Harness(this, agentTools = tools)
+        h.chat.events = toolCallThen("Não consegui consultar agora.", ToolCall("c1", "ha-llm__GetDateTime", "{}"))
+        h.controller.submitText("que horas são")
+        runCurrent()
+        assertEquals(1, h.chat.requests.size)
+        advanceTimeBy(AssistantConfig().toolTimeoutMs + 1)
+        runCurrent()
+        assertEquals(ToolMessages.TIMEOUT, h.chat.requests[1].second.last().content)
+        assertEquals("Não consegui consultar agora.", h.controller.messages.value.last().text)
+    }
+
+    @Test
+    fun `ferramentas em paralelo e excecao vira resultado de erro`() = runTest {
+        val tools = FakeAgentTools(result = { call ->
+            if (call.id == "c2") throw IllegalStateException("boom")
+            ToolOutcome("ok ${call.id}")
+        })
+        val h = Harness(this, agentTools = tools)
+        h.chat.events = toolCallThen(
+            "Pronto.",
+            ToolCall("c1", "ha-llm__GetDateTime", "{}"),
+            ToolCall("c2", "buscar_web", """{"consulta":"x"}"""),
+        )
+        h.controller.submitText("duas coisas")
+        runCurrent()
+        val sent = h.chat.requests[1].second
+        assertEquals(listOf("c1", "c2"), sent.filter { it.role == ChatMessage.ROLE_TOOL }.map { it.toolCallId })
+        assertEquals("ok c1", sent[2].content)
+        assertTrue(sent[3].content.startsWith("Erro"))
+        assertEquals("Pronto.", h.controller.messages.value.last().text)
+    }
+
+    @Test
+    fun `voz - frase de espera falada so uma vez e fora do texto da resposta`() = runTest {
+        val h = Harness(this, agentTools = FakeAgentTools())
+        h.chat.events = { index, _ ->
+            flow {
+                when (index) {
+                    0 -> emit(ChatEvent.ToolCalls(listOf(ToolCall("c1", "ha-llm__GetDateTime", "{}"))))
+                    1 -> emit(ChatEvent.ToolCalls(listOf(ToolCall("c2", "buscar_web", """{"consulta":"x"}"""))))
+                    else -> emit(ChatEvent.Text("São dez horas."))
+                }
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(listOf("Um momento, vou verificar.", "São dez horas."), h.synth.spoken)
+        assertEquals("São dez horas.", h.controller.messages.value.last().text)
+    }
+
+    @Test
+    fun `voz - texto antes da ferramenta dispensa a frase de espera e separa as voltas`() = runTest {
+        val h = Harness(this, agentTools = FakeAgentTools())
+        h.chat.events = { index, _ ->
+            flow {
+                if (index == 0) {
+                    emit(ChatEvent.Text("Vou ver"))
+                    emit(ChatEvent.ToolCalls(listOf(ToolCall("c1", "ha-llm__GetDateTime", "{}"))))
+                } else {
+                    emit(ChatEvent.Text("São dez horas."))
+                }
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(listOf("Vou ver", "São dez horas."), h.synth.spoken)
+        assertEquals("Vou ver\nSão dez horas.", h.controller.messages.value.last().text)
+        assertEquals("Vou ver", h.chat.requests[1].second[1].content)
+    }
+
+    @Test
+    fun `voz - orcamento esgotado (422) e avisado na tela, com tom e falado`() = runTest {
+        val h = Harness(this, agentTools = FakeAgentTools())
+        h.chat.reply = { flow { throw LlmException.Http(422, """{"error":{"type":"budget_exceeded"}}""") } }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals("Erro do LLM: ${LlmException.Http.BUDGET_EXCEEDED_MESSAGE}", h.controller.notice.value)
+        assertEquals(1, h.cues.errors)
+        assertEquals(AssistantController.SPOKEN_BUDGET_EXCEEDED, h.synth.spoken.joinToString(" "))
+    }
+
+    @Test
+    fun `cancelar durante a ferramenta interrompe o turno sem crash`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val tools = FakeAgentTools(result = {
+            gate.await()
+            ToolOutcome("nunca")
+        })
+        val h = Harness(this, agentTools = tools)
+        h.chat.events = { index, _ ->
+            flow {
+                if (index == 0) {
+                    emit(ChatEvent.Text("Vou ver."))
+                    emit(ChatEvent.ToolCalls(listOf(ToolCall("c1", "ha-llm__GetDateTime", "{}"))))
+                } else {
+                    emit(ChatEvent.Text("não chega"))
+                }
+            }
+        }
+        h.controller.submitText("que horas são")
+        runCurrent()
+        assertEquals(1, tools.runs.size)
+        h.controller.cancelTurn()
+        runCurrent()
+        assertEquals(1, h.chat.requests.size)
+        val last = h.controller.messages.value.last()
+        assertEquals("Vou ver.", last.text)
+        assertEquals(MessageStatus.INTERRUPTED, last.status)
+        assertEquals(AssistantState.Stopped, h.state)
+    }
+
+    /** [RemoteToolClient] que só registra e responde fixo (sem rede). */
+    private class RecordingRemoteTools : RemoteToolClient {
+        val calls = mutableListOf<Pair<String, String>>()
+        override suspend fun callMcp(baseUrl: String, apiKey: String, server: String, tool: String, arguments: JsonObject): McpCallResult {
+            calls += server to tool
+            return McpCallResult("10:00", isError = false)
+        }
+
+        override suspend fun search(baseUrl: String, apiKey: String, query: String, maxResults: Int): List<SearchResult> {
+            calls += "search" to query
+            return emptyList()
+        }
+    }
+
     private companion object {
         const val CHUNK = 1_600 // 100 ms
         const val WAKE_LEVEL = 0.9f
         val WAKE = FloatArray(CHUNK) { WAKE_LEVEL }
         val SPEECH = FloatArray(CHUNK) { 0.5f }
         val SILENCE = FloatArray(CHUNK)
+
+        /** Instrução de modo com o aparelho desbloqueado e sem ferramentas oferecidas (AgentTools.None). */
+        val UNLOCKED_NO_TOOLS = VoiceSystemPrompt.AgentContext(locked = false, homeAssistant = false, webSearch = false)
     }
 }

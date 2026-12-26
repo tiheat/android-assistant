@@ -2,6 +2,7 @@ package com.tiago.androidassistant.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -59,6 +60,7 @@ data class AppSettings(
     val voice: VoiceSettings = VoiceSettings(),
     val sttMode: SttMode = SttMode.ON_DEVICE,
     val sttModel: String = DEFAULT_REMOTE_STT_MODEL,
+    val agent: AgentSettings = AgentSettings(),
 ) {
     val hasApiKey: Boolean get() = apiKey.isNotEmpty()
     val isConfigured: Boolean get() = baseUrl.isNotBlank() && model.isNotBlank()
@@ -202,6 +204,51 @@ class SettingsRepository(
         }
     }
 
+    /**
+     * Salva Configurações → Agente (ADR 0024). As chaves dos perfis avançados seguem a regra de
+     * [save]: `null` mantém, vazio remove, outro valor substitui (sempre cifradas pelo
+     * [SecretStore]). As chaves que estiverem em [agent] são ignoradas aqui.
+     */
+    suspend fun saveAgent(
+        agent: AgentSettings,
+        lockedApiKey: String? = null,
+        unlockedApiKey: String? = null,
+    ) {
+        val lockedEncrypted = withContext(ioDispatcher) { lockedApiKey?.trim()?.let { if (it.isEmpty()) "" else secretStore.encrypt(it) } }
+        val unlockedEncrypted = withContext(ioDispatcher) { unlockedApiKey?.trim()?.let { if (it.isEmpty()) "" else secretStore.encrypt(it) } }
+        dataStore.edit { prefs ->
+            prefs[Keys.AGENT_ENABLED] = agent.enabled
+            prefs[Keys.AGENT_LOCKED_MODEL] = agent.lockedModel.trim()
+            prefs[Keys.AGENT_MCP_SERVERS] = AgentSettings.formatServers(agent.mcpServers)
+            prefs[Keys.AGENT_WEB_SEARCH] = agent.webSearch
+            prefs[Keys.AGENT_SEPARATE_PROFILES] = agent.separateProfiles
+            prefs[Keys.PROFILE_LOCKED_MODEL] = agent.lockedProfile.model.trim()
+            prefs[Keys.PROFILE_LOCKED_SERVERS] = AgentSettings.formatServers(agent.lockedProfile.mcpServers)
+            prefs[Keys.PROFILE_UNLOCKED_MODEL] = agent.unlockedProfile.model.trim()
+            prefs[Keys.PROFILE_UNLOCKED_SERVERS] = AgentSettings.formatServers(agent.unlockedProfile.mcpServers)
+            prefs.putSecret(Keys.PROFILE_LOCKED_KEY_ENCRYPTED, lockedEncrypted)
+            prefs.putSecret(Keys.PROFILE_UNLOCKED_KEY_ENCRYPTED, unlockedEncrypted)
+        }
+    }
+
+    private fun MutablePreferences.putSecret(
+        key: Preferences.Key<String>,
+        encrypted: String?,
+    ) {
+        when {
+            encrypted == null -> Unit
+            encrypted.isEmpty() -> remove(key)
+            else -> this[key] = encrypted
+        }
+    }
+
+    /** Remove a chave salva do perfil avançado bloqueado ([locked]) ou desbloqueado. */
+    suspend fun clearAgentProfileKey(locked: Boolean) {
+        dataStore.edit { prefs ->
+            prefs.remove(if (locked) Keys.PROFILE_LOCKED_KEY_ENCRYPTED else Keys.PROFILE_UNLOCKED_KEY_ENCRYPTED)
+        }
+    }
+
     suspend fun clearApiKey() {
         dataStore.edit { prefs -> prefs.remove(Keys.API_KEY_ENCRYPTED) }
     }
@@ -221,7 +268,33 @@ class SettingsRepository(
         ),
         sttMode = SttMode.fromKey(this[Keys.STT_MODE]),
         sttModel = this[Keys.STT_MODEL]?.takeIf { it.isNotBlank() } ?: DEFAULT_REMOTE_STT_MODEL,
+        agent = toAgentSettings(),
     )
+
+    /** Ausente = padrão out-of-the-box ([AgentSettings]); lista de servidores salva vazia vale. */
+    private fun Preferences.toAgentSettings(): AgentSettings {
+        val defaults = AgentSettings()
+        return AgentSettings(
+            enabled = this[Keys.AGENT_ENABLED] ?: defaults.enabled,
+            lockedModel = this[Keys.AGENT_LOCKED_MODEL]?.takeIf { it.isNotBlank() } ?: defaults.lockedModel,
+            mcpServers = this[Keys.AGENT_MCP_SERVERS]?.let(AgentSettings::parseServers) ?: defaults.mcpServers,
+            webSearch = this[Keys.AGENT_WEB_SEARCH] ?: defaults.webSearch,
+            separateProfiles = this[Keys.AGENT_SEPARATE_PROFILES] ?: defaults.separateProfiles,
+            lockedProfile = AgentProfileSettings(
+                model = this[Keys.PROFILE_LOCKED_MODEL]?.takeIf { it.isNotBlank() } ?: defaults.lockedProfile.model,
+                apiKey = decryptOrEmpty(this[Keys.PROFILE_LOCKED_KEY_ENCRYPTED]),
+                mcpServers = this[Keys.PROFILE_LOCKED_SERVERS]?.let(AgentSettings::parseServers) ?: defaults.lockedProfile.mcpServers,
+            ),
+            unlockedProfile = AgentProfileSettings(
+                model = this[Keys.PROFILE_UNLOCKED_MODEL]?.takeIf { it.isNotBlank() } ?: defaults.unlockedProfile.model,
+                apiKey = decryptOrEmpty(this[Keys.PROFILE_UNLOCKED_KEY_ENCRYPTED]),
+                mcpServers = this[Keys.PROFILE_UNLOCKED_SERVERS]?.let(AgentSettings::parseServers) ?: defaults.unlockedProfile.mcpServers,
+            ),
+        )
+    }
+
+    private fun decryptOrEmpty(encrypted: String?): String =
+        encrypted?.let { runCatching { secretStore.decrypt(it) }.getOrNull() }.orEmpty()
 
     private object Keys {
         val BASE_URL = stringPreferencesKey("base_url")
@@ -237,6 +310,17 @@ class SettingsRepository(
         val TTS_INSTRUCTIONS = stringPreferencesKey("tts_instructions")
         val STT_MODE = stringPreferencesKey("stt_mode")
         val STT_MODEL = stringPreferencesKey("stt_model")
+        val AGENT_ENABLED = booleanPreferencesKey("agent_enabled")
+        val AGENT_LOCKED_MODEL = stringPreferencesKey("agent_locked_model")
+        val AGENT_MCP_SERVERS = stringPreferencesKey("agent_mcp_servers")
+        val AGENT_WEB_SEARCH = booleanPreferencesKey("agent_web_search")
+        val AGENT_SEPARATE_PROFILES = booleanPreferencesKey("agent_separate_profiles")
+        val PROFILE_LOCKED_MODEL = stringPreferencesKey("agent_profile_locked_model")
+        val PROFILE_LOCKED_SERVERS = stringPreferencesKey("agent_profile_locked_servers")
+        val PROFILE_LOCKED_KEY_ENCRYPTED = stringPreferencesKey("agent_profile_locked_key_encrypted")
+        val PROFILE_UNLOCKED_MODEL = stringPreferencesKey("agent_profile_unlocked_model")
+        val PROFILE_UNLOCKED_SERVERS = stringPreferencesKey("agent_profile_unlocked_servers")
+        val PROFILE_UNLOCKED_KEY_ENCRYPTED = stringPreferencesKey("agent_profile_unlocked_key_encrypted")
     }
 }
 

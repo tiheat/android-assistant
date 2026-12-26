@@ -15,11 +15,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
@@ -65,11 +67,27 @@ class OpenAiChatClient(
     override fun streamChat(config: LlmConfig, messages: List<ChatMessage>): Flow<ChatChunk> =
         streamChat(config, messages) { }
 
+    /**
+     * Só texto: sem ferramentas no request. Se mesmo assim o servidor encerrar com
+     * `finish_reason=tool_calls`, vira [LlmException.Stream] (contrato anterior ao ADR 0024).
+     */
     override fun streamChat(
         config: LlmConfig,
         messages: List<ChatMessage>,
         onRetry: (RetryNotice) -> Unit,
-    ): Flow<ChatChunk> = flow {
+    ): Flow<ChatChunk> = streamEvents(config, messages, emptyList(), onRetry).map { event ->
+        when (event) {
+            is ChatEvent.Text -> ChatChunk(event.delta)
+            is ChatEvent.ToolCalls -> throw finishReasonError(FINISH_TOOL_CALLS)
+        }
+    }
+
+    override fun streamEvents(
+        config: LlmConfig,
+        messages: List<ChatMessage>,
+        tools: List<ToolDefinition>,
+        onRetry: (RetryNotice) -> Unit,
+    ): Flow<ChatEvent> = flow {
         val url = chatCompletionsUrl(config.baseUrl, cleartextPolicy)
         if (url == null) {
             val parsed = config.baseUrl.trim().trimEnd('/').toHttpUrlOrNull()
@@ -82,7 +100,7 @@ class OpenAiChatClient(
             throw LlmException.Protocol("Modelo não configurado")
         }
 
-        val request = buildRequest(url, config, messages)
+        val request = buildRequest(url, config, messages, tools)
         val current = AtomicReference<Call?>(null)
         // Cancela a chamada HTTP assim que a coroutine coletora for cancelada (teto da resposta,
         // "Cancelar", fechar a sessão), desbloqueando execute()/leituras pendentes no socket. Um
@@ -105,7 +123,7 @@ class OpenAiChatClient(
         }
     }.flowOn(Dispatchers.IO)
 
-    private suspend fun FlowCollector<ChatChunk>.streamResponse(
+    private suspend fun FlowCollector<ChatEvent>.streamResponse(
         request: Request,
         current: AtomicReference<Call?>,
         onRetry: (RetryNotice) -> Unit,
@@ -124,6 +142,7 @@ class OpenAiChatClient(
             }
             val body = resp.body ?: throw LlmException.Protocol("Resposta sem corpo")
             val source = body.source()
+            val toolCalls = ToolCallAssembler()
             while (true) {
                 currentCoroutineContext().ensureActive()
                 val line = try {
@@ -135,11 +154,22 @@ class OpenAiChatClient(
                 val data = extractSseData(line) ?: continue
                 if (data == DONE_MARKER) break
                 val chunk = parseChunk(data)
-                chunk.delta?.takeIf { it.isNotEmpty() }?.let { emit(ChatChunk(delta = it)) }
+                chunk.delta?.takeIf { it.isNotEmpty() }?.let { emit(ChatEvent.Text(it)) }
+                chunk.toolCalls?.forEachIndexed { position, piece -> toolCalls.accept(piece, position) }
                 val finishReason = chunk.finishReason?.takeIf { it.isNotBlank() } ?: continue
-                if (finishReason.equals("stop", ignoreCase = true)) break
-                throw finishReasonError(finishReason)
+                when (finishReason.lowercase()) {
+                    // Alguns gateways encerram com "stop" mesmo depois de pedaços de tool_calls.
+                    FINISH_STOP -> break
+                    FINISH_TOOL_CALLS -> {
+                        if (toolCalls.isEmpty()) {
+                            throw LlmException.Protocol("O servidor pediu ferramentas sem dizer quais.")
+                        }
+                        break
+                    }
+                    else -> throw finishReasonError(finishReason)
+                }
             }
+            if (!toolCalls.isEmpty()) emit(ChatEvent.ToolCalls(toolCalls.build()))
         }
     }
 
@@ -188,20 +218,13 @@ class OpenAiChatClient(
         }
     }
 
-    private fun buildRequest(url: String, config: LlmConfig, messages: List<ChatMessage>): Request {
-        val payloadMessages = buildList {
-            val systemPrompt = config.systemPrompt?.trim().orEmpty()
-            if (systemPrompt.isNotEmpty()) {
-                add(RequestMessage(role = "system", content = systemPrompt))
-            }
-            messages.forEach { add(RequestMessage(role = it.role, content = it.content)) }
-        }
-        val requestBody = ChatRequest(
-            model = config.model.trim(),
-            messages = payloadMessages,
-            stream = true,
-        )
-        val jsonBody = json.encodeToString(ChatRequest.serializer(), requestBody)
+    private fun buildRequest(
+        url: String,
+        config: LlmConfig,
+        messages: List<ChatMessage>,
+        tools: List<ToolDefinition>,
+    ): Request {
+        val jsonBody = json.encodeToString(JsonObject.serializer(), requestJson(config, messages, tools))
             .toRequestBody(JSON_MEDIA_TYPE)
 
         return Request.Builder()
@@ -232,6 +255,7 @@ class OpenAiChatClient(
         return ParsedChunk(
             delta = choice?.delta?.content,
             finishReason = choice?.finishReason,
+            toolCalls = choice?.delta?.toolCalls,
         )
     }
 
@@ -258,16 +282,6 @@ class OpenAiChatClient(
     }
 
     @Serializable
-    private data class RequestMessage(val role: String, val content: String)
-
-    @Serializable
-    private data class ChatRequest(
-        val model: String,
-        val messages: List<RequestMessage>,
-        val stream: Boolean,
-    )
-
-    @Serializable
     private data class StreamResponse(
         val choices: List<StreamChoice> = emptyList(),
         val error: StreamError? = null,
@@ -286,23 +300,28 @@ class OpenAiChatClient(
         @SerialName("finish_reason") val finishReason: String? = null,
     )
 
+    /** `reasoning_content`, `provider_specific_fields` (ex.: `mcp_list_tools`) etc. são ignorados. */
     @Serializable
     private data class Delta(
         val content: String? = null,
+        @SerialName("tool_calls") val toolCalls: List<ToolCallDelta>? = null,
     )
 
     private data class ParsedChunk(
         val delta: String?,
         val finishReason: String?,
+        val toolCalls: List<ToolCallDelta>?,
     )
 
     companion object {
         private const val DONE_MARKER = "[DONE]"
+        private const val FINISH_STOP = "stop"
+        internal const val FINISH_TOOL_CALLS = "tool_calls"
         private const val MAX_ERROR_BODY_CHARS = 500
         private const val MAX_ERROR_MESSAGE_CHARS = 300
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
-        private val json = Json {
+        internal val json = Json {
             ignoreUnknownKeys = true
             explicitNulls = false
             encodeDefaults = true
