@@ -2,6 +2,7 @@ package com.tiago.androidassistant
 
 import android.app.Application
 import com.tiago.androidassistant.launcher.AndroidLauncherComponents
+import com.tiago.androidassistant.launcher.ForegroundTracker
 import com.tiago.androidassistant.launcher.LauncherIconSync
 import com.tiago.androidassistant.observability.SentrySetup
 import kotlinx.coroutines.CoroutineScope
@@ -20,11 +21,14 @@ class AssistantApplication : Application() {
         SentrySetup.init(this)
         // Ícone do launcher acompanha o tema salvo (ADR 0023): sincroniza em todo start de processo
         // (primeiro launch, upgrade, boot) e a cada troca em Configurações > Aparência.
+        // O ícone só troca com o app em segundo plano: desabilitar o alias aberto fecha a task.
+        val tracker = ForegroundTracker()
+        registerActivityLifecycleCallbacks(tracker)
         appScope.launch {
             val themes = AppContainer.get(this@AssistantApplication).settingsRepository.appearance
                 .map { it.themeId }
                 .catch { /* DataStore ilegível: mantém o ícone atual */ }
-            LauncherIconSync(AndroidLauncherComponents(this@AssistantApplication)).follow(themes)
+            LauncherIconSync(AndroidLauncherComponents(this@AssistantApplication)).follow(themes, tracker.foreground)
         }
     }
 }
