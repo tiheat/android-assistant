@@ -61,6 +61,8 @@ import android.content.pm.ApplicationInfo
 import com.tiago.androidassistant.core.AudioDiagnostics
 import com.tiago.androidassistant.core.LevelDiagnostics
 import com.tiago.androidassistant.core.NetworkStatus
+import com.tiago.androidassistant.observability.SentrySetup
+import com.tiago.androidassistant.observability.Telemetry
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -233,7 +235,11 @@ class AppContainer(context: Context) {
             surface = SystemAssistantSurface(appContext),
             deviceLock = TestHooks.deviceLock ?: keyguardDeviceLock,
             agentTools = agentTools,
+            telemetry = telemetry,
         )
+
+    /** Telemetria de produto (ADR 0029): real com o SDK do Sentry ligado (DSN), senão no-op. */
+    val telemetry: Telemetry by lazy { SentrySetup.telemetry() }
 
     /** Ferramentas do agente: MCP e busca web pelo LiteLLM, com a guarda do app (ADR 0024). */
     private val agentTools: AgentTools by lazy {

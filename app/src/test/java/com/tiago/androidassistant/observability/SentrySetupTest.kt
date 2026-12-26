@@ -2,6 +2,8 @@ package com.tiago.androidassistant.observability
 
 import com.tiago.androidassistant.BuildConfig
 import io.sentry.KeyValueCollectionBehavior
+import io.sentry.SamplingContext
+import io.sentry.TransactionContext
 import io.sentry.android.core.SentryAndroidOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,5 +56,31 @@ class SentrySetupTest {
         assertNotNull(options.beforeSendTransaction)
         assertNotNull(options.beforeBreadcrumb)
         assertNotNull(options.logs.beforeSend)
+    }
+
+    private fun rate(name: String, op: String, debug: Boolean, parentSampled: Boolean? = null): Double {
+        val context = TransactionContext(name, op).apply { parentSampled?.let { setParentSampled(it) } }
+        return SentrySetup.sampleRate(SamplingContext(context, null), debug)
+    }
+
+    @Test
+    fun `sampler - pipeline de voz a 100 por cento, automaticas na taxa do build`() {
+        assertNotNull(options.tracesSampler)
+        for (debug in listOf(true, false)) {
+            assertEquals(1.0, rate("voice.turn", "voice.turn", debug), 0.0)
+            assertEquals(1.0, rate("voice.prepare", "voice.prepare", debug), 0.0)
+        }
+        assertEquals(0.1, rate("MainActivity", "ui.load", debug = false), 0.0)
+        assertEquals(1.0, rate("MainActivity", "ui.load", debug = true), 0.0)
+        assertEquals(0.1, rate("app.start", "app.start.cold", debug = false), 0.0)
+        // Filha de trace já decidido segue o pai.
+        assertEquals(1.0, rate("x", "ui.load", debug = false, parentSampled = true), 0.0)
+        assertEquals(0.0, rate("x", "ui.load", debug = false, parentSampled = false), 0.0)
+    }
+
+    @Test
+    fun `release health - sessoes automaticas ligadas`() {
+        assertTrue(options.isEnableAutoSessionTracking)
+        assertNotNull(options.release)
     }
 }

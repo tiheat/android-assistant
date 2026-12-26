@@ -1,6 +1,6 @@
 # Política de Privacidade do Lume - Android Assistant
 
-**Versão 1.0 · Vigência e última atualização: 24 de dezembro de 2026**
+**Versão 1.1 · Vigência e última atualização: 26 de dezembro de 2026**
 
 Esta política explica quais dados o aplicativo **Lume - Android Assistant** ("Lume", "app"; identificador `com.tiago.lume`) trata, para quê, para onde eles vão e quais são os seus direitos, conforme a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018). Ela descreve o que o app faz **hoje**; se isso mudar, esta política é atualizada (seção 13).
 
@@ -68,13 +68,15 @@ Nos builds de release o app usa o Sentry para que o desenvolvedor saiba quando e
 
 - erros e travamentos (crashes) do app e de bibliotecas nativas;
 - ANR (app não responde);
-- tracing de desempenho, com amostragem de 10% (0,1) em release, apenas de eventos automáticos como abertura do app e das telas;
-- logs técnicos, apenas os escritos explicitamente pelo desenvolvedor para diagnóstico, com mensagens fixas.
+- sessões de uso (início, fim e se houve travamento), para medir a proporção de sessões sem falhas;
+- tracing de desempenho de eventos automáticos, como a abertura do app e das telas, com amostragem de 10% (0,1) em release;
+- tracing das etapas de cada interação com o assistente (detecção, captura da fala, transcrição, pedido ao LLM, ferramentas, confirmação por voz e fala), sem amostragem, **apenas com tempos, contagens e códigos fixos** (por exemplo: duração, motor de transcrição do aparelho ou do servidor, "resposta concluída", "erro HTTP 5xx", categoria de risco da ferramenta), nunca com o conteúdo;
+- logs técnicos e avisos de erros tratados, apenas os escritos explicitamente pelo desenvolvedor para diagnóstico, com mensagens e atributos fixos (sem a mensagem original do erro).
 
 Além disso:
 
 - **Não** há Session Replay (gravação de sessão), capturas de tela nem hierarquia de views.
-- **Nunca** são enviados áudio, transcrição, comando, prompt, histórico, respostas do LLM, API key, URL do seu servidor nem qualquer conteúdo das Configurações.
+- **Nunca** são enviados áudio, transcrição, comando, prompt, histórico, respostas do LLM, nomes ou argumentos de ferramentas, API key, URL do seu servidor, nome de modelo nem qualquer conteúdo das Configurações.
 - O app limpa antes do envio URLs, tokens, chaves, endereços IP, nomes de host e e-mails que apareçam em mensagens de erro, e não inclui nome do aparelho, cookies nem cabeçalhos de requisição.
 - O Sentry recebe um **identificador aleatório de instalação** (que não é o seu nome, e-mail nem identificador de publicidade) e dados técnicos do aparelho e do app: modelo, versão do Android, versão do app, estado de memória e bateria, idioma e a pilha de execução do erro. O projeto no Sentry está configurado para **não armazenar endereços IP**; ainda assim, como em qualquer conexão de internet, o Sentry pode processar metadados de conexão (como IP e User-Agent) na recepção, conforme a política dele.
 - Builds de desenvolvimento e de teste automatizado não enviam relatórios.

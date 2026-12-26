@@ -33,6 +33,35 @@ import com.tiago.androidassistant.llm.RetryNotice
 import com.tiago.androidassistant.llm.ToolCall
 import com.tiago.androidassistant.llm.ToolDefinition
 import com.tiago.androidassistant.llm.VoiceSystemPrompt
+import com.tiago.androidassistant.audio.stt.FallbackSpeechRecognizer
+import com.tiago.androidassistant.observability.Attr
+import com.tiago.androidassistant.observability.ConfirmAnswerCode
+import com.tiago.androidassistant.observability.DownloadModeCode
+import com.tiago.androidassistant.observability.ErrorCategory
+import com.tiago.androidassistant.observability.FailureKind
+import com.tiago.androidassistant.observability.SessionStage
+import com.tiago.androidassistant.observability.HttpStatusClass
+import com.tiago.androidassistant.observability.LlmErrorKind
+import com.tiago.androidassistant.observability.MicStage
+import com.tiago.androidassistant.observability.SessionKind
+import com.tiago.androidassistant.observability.SpanOp
+import com.tiago.androidassistant.observability.SpanResult
+import com.tiago.androidassistant.observability.StageResult
+import com.tiago.androidassistant.observability.SttEngine
+import com.tiago.androidassistant.observability.Telemetry
+import com.tiago.androidassistant.observability.TelemetryAttrs
+import com.tiago.androidassistant.observability.TelemetryEvent
+import com.tiago.androidassistant.observability.TelemetrySpan
+import com.tiago.androidassistant.observability.ToolDecisionCode
+import com.tiago.androidassistant.observability.ToolRiskCode
+import com.tiago.androidassistant.observability.ToolTargetCode
+import com.tiago.androidassistant.observability.TurnOutcome
+import com.tiago.androidassistant.observability.TurnTrigger
+import com.tiago.androidassistant.observability.safe
+import com.tiago.androidassistant.observability.spanResultOf
+import com.tiago.androidassistant.observability.stage
+import com.tiago.androidassistant.observability.stageResult
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -137,7 +166,13 @@ class AssistantController(
     private val agentTools: AgentTools = AgentTools.None,
     /** Relógio monotônico (ms) do prazo do pedido pendente; testes passam o tempo virtual. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /**
+     * Telemetria do pipeline (ADR 0029): só códigos fixos, números e booleanos; embrulhada em
+     * [safe], nunca quebra o fluxo. [Telemetry.None] sem DSN e nos testes que não a observam.
+     */
+    telemetry: Telemetry = Telemetry.None,
 ) {
+    private val telemetry: Telemetry = telemetry.safe()
     private val _state = MutableStateFlow<AssistantState>(AssistantState.Stopped)
     val state: StateFlow<AssistantState> = _state.asStateFlow()
 
@@ -196,7 +231,10 @@ class AssistantController(
     // StreamingTts (e é tratada aqui), não exceção solta no escopo do app.
     private val ttsScope = CoroutineScope(
         scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) +
-            CoroutineExceptionHandler { _, e -> log("Fala interrompida por erro", e) },
+            CoroutineExceptionHandler { _, e ->
+                log("Fala interrompida por erro", e)
+                reportFailure(ErrorCategory.TTS, TelemetryEvent.TTS_FAILED, e)
+            },
     )
     private val streamingTts = StreamingTts(synthesizer, ttsScope)
 
@@ -362,15 +400,21 @@ class AssistantController(
             }
             if (turn?.isActive == true) return@launch
             turn = launch {
+                val trace = TurnTrace(TurnTrigger.TEXT)
+                var cause: Throwable? = null
                 try {
                     _notice.value = null
-                    converse(trimmed, speak = false)
+                    trace.span.set(Attr.SPEAK, false)
+                    converse(trimmed, speak = false, trace = trace)
                 } catch (e: CancellationException) {
+                    cause = e
                     throw e
                 } catch (e: Exception) {
                     log("Falha na interação por texto", e)
+                    trace.fail(ErrorCategory.TEXT_TURN, e)
                     _notice.value = e.message ?: e.javaClass.simpleName
                 } finally {
+                    trace.end(cause)
                     if (session?.isActive != true) _state.value = AssistantState.Stopped
                 }
             }
@@ -397,7 +441,9 @@ class AssistantController(
             if (!pending.matches(clock(), period)) {
                 log("Desbloqueio ($source) não vale para o pedido pendente", null)
                 clearPending()
-                _notice.value = if (pending.isExpired(clock())) NOTICE_UNLOCK_EXPIRED else NOTICE_UNLOCK_DISCARDED
+                val expired = pending.isExpired(clock())
+                telemetry.event(if (expired) TelemetryEvent.UNLOCK_EXPIRED else TelemetryEvent.UNLOCK_DISCARDED)
+                _notice.value = if (expired) NOTICE_UNLOCK_EXPIRED else NOTICE_UNLOCK_DISCARDED
                 return@launch
             }
             clearPending()
@@ -408,9 +454,17 @@ class AssistantController(
                 true
             } != null
             if (!unlocked) {
+                telemetry.event(TelemetryEvent.UNLOCK_NOT_CONFIRMED)
                 _notice.value = NOTICE_UNLOCK_NOT_CONFIRMED
                 return@launch
             }
+            telemetry.event(
+                TelemetryEvent.UNLOCK_RESUMED,
+                TelemetryAttrs.of {
+                    put(Attr.PENDING_AGE_MS, (clock() - pending.createdAtMs).coerceAtLeast(0))
+                    put(Attr.SESSION_KIND, if (session?.isActive == true) SessionKind.CONTINUOUS else SessionKind.ONE_SHOT)
+                },
+            )
             if (session?.isActive == true) {
                 resumeQueued = pending
                 requests.trySend(Request.Resume)
@@ -426,6 +480,7 @@ class AssistantController(
         scope.launch {
             if (_pendingUnlock.value == null) return@launch
             clearPending()
+            telemetry.event(TelemetryEvent.UNLOCK_CANCELLED)
             addMessage(MessageRole.ASSISTANT, REPLY_UNLOCK_CANCELLED)
             if (turn?.isActive == true) return@launch // não fala por cima de outro turno
             if (audioFocus.acquire(onLost = {})) {
@@ -443,6 +498,7 @@ class AssistantController(
         scope.launch {
             if (_pendingUnlock.value == null) return@launch
             clearPending()
+            telemetry.event(TelemetryEvent.UNLOCK_DISCARDED)
             _notice.value = NOTICE_UNLOCK_DISCARDED
         }
     }
@@ -460,6 +516,7 @@ class AssistantController(
             delay(config.pendingUnlockTtlMs)
             if (_pendingUnlock.value?.id == pending.id) {
                 log("Pedido pendente expirou sem desbloqueio", null)
+                telemetry.event(TelemetryEvent.UNLOCK_EXPIRED)
                 _pendingUnlock.value = null
                 _notice.value = NOTICE_UNLOCK_EXPIRED
             }
@@ -476,19 +533,25 @@ class AssistantController(
     /** Retomada sem sessão de escuta (a invocação já terminou): turno com voz, sem microfone. */
     private suspend fun runResume(pending: PendingUnlock) {
         var focused = false
+        val trace = TurnTrace(TurnTrigger.UNLOCK_RESUME)
+        var cause: Throwable? = null
         try {
             _notice.value = null
             wakeLock.acquire()
             focused = audioFocus.acquire(onLost = ::cancelTurn)
-            runCatching { surface.showForWake() }.onFailure { log("Painel da retomada falhou", it) }
-            converse(pending.text, speak = focused, audio = null, resume = pending)
+            trace.focus(focused)
+            runCatching { surface.showForWake() }.onFailure { onSurfaceFailure("Painel da retomada falhou", it) }
+            converse(pending.text, speak = focused, audio = null, resume = pending, trace = trace)
             if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
         } catch (e: CancellationException) {
+            cause = e
             throw e
         } catch (e: Exception) {
             log("Retomada do pedido pendente falhou", e)
+            trace.fail(ErrorCategory.RESUME, e)
             warn(e.message ?: e.javaClass.simpleName, tone = focused)
         } finally {
+            trace.end(cause)
             audioFocus.release()
             wakeLock.release()
             if (session?.isActive != true) _state.value = AssistantState.Stopped
@@ -515,7 +578,20 @@ class AssistantController(
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
             onUndeliveredElement = { dropped -> queuedSamples.addAndGet(-dropped.size.toLong()) },
         )
+        val downloadCode = when (downloadMode) {
+            ModelDownloadMode.ALLOW_METERED -> DownloadModeCode.ALLOW_METERED
+            ModelDownloadMode.UNMETERED_ONLY -> DownloadModeCode.UNMETERED_ONLY
+        }
+        var preparing = true
+        var micStage = MicStage.OPEN
         try {
+            telemetry.event(
+                TelemetryEvent.SESSION_STARTED,
+                TelemetryAttrs.of {
+                    put(Attr.SESSION_KIND, if (oneShot) SessionKind.ONE_SHOT else SessionKind.CONTINUOUS)
+                    put(Attr.DOWNLOAD_MODE, downloadCode)
+                },
+            )
             _state.value = AssistantState.Preparing(null)
             // Sessão inteira, inclusive Listening: a escuta contínua precisa seguir com a tela
             // apagada. Renovado em [AssistantConfig.wakeLockRefreshMs] (o lock tem teto).
@@ -523,16 +599,45 @@ class AssistantController(
             // Invocação: o microfone abre já, e o que for dito durante o preparo fica no
             // buffer para o VAD. Se precisar baixar modelos, fecha.
             if (invokePending) openMic(audio)
-            engineLoader.ensureModels(
-                onProgress = { progress ->
-                    _state.value = AssistantState.Preparing(progress)
-                    if (progress != null) closeMic(audio)
-                },
-                downloadMode = downloadMode,
-            )
+            val prepare = telemetry.startTransaction(SpanOp.VOICE_PREPARE)
+            prepare.set(Attr.DOWNLOAD_MODE, downloadCode)
+            var downloaded = false
+            try {
+                engineLoader.ensureModels(
+                    onProgress = { progress ->
+                        _state.value = AssistantState.Preparing(progress)
+                        if (progress != null) {
+                            downloaded = true
+                            closeMic(audio)
+                        }
+                    },
+                    downloadMode = downloadMode,
+                )
+            } catch (e: Throwable) {
+                val result = spanResultOf(e)
+                prepare.set(Attr.MODELS_DOWNLOADED, downloaded)
+                prepare.set(Attr.RESULT, result.stageResult)
+                prepare.finish(result)
+                if (result == SpanResult.ERROR) {
+                    telemetry.event(
+                        TelemetryEvent.MODELS_FAILED,
+                        TelemetryAttrs.of {
+                            put(Attr.DOWNLOAD_MODE, downloadCode)
+                            put(Attr.MODELS_DOWNLOADED, downloaded)
+                        },
+                    )
+                }
+                throw e
+            }
+            prepare.set(Attr.MODELS_DOWNLOADED, downloaded)
+            prepare.set(Attr.RESULT, StageResult.OK)
+            prepare.finish(SpanResult.OK)
+            telemetry.event(TelemetryEvent.MODELS_READY, TelemetryAttrs.of { put(Attr.MODELS_DOWNLOADED, downloaded) })
+            preparing = false
             coroutineScope {
                 val failures = launch {
                     val message = microphone.failures.first()
+                    micStage = MicStage.READ
                     throw MicrophoneException("Microfone: $message")
                 }
                 val keepAwake = launch {
@@ -550,6 +655,18 @@ class AssistantController(
             throw e
         } catch (e: Exception) {
             log("Sessão do assistente falhou", e)
+            if (e is MicrophoneException) {
+                telemetry.event(TelemetryEvent.MIC_FAILED, TelemetryAttrs.of { put(Attr.STAGE, micStage) })
+            } else if (!isExpectedFailure(e)) {
+                telemetry.error(ErrorCategory.SESSION, e)
+            }
+            telemetry.event(
+                TelemetryEvent.SESSION_FAILED,
+                TelemetryAttrs.of {
+                    put(Attr.STAGE, if (preparing) SessionStage.PREPARE else SessionStage.LISTEN)
+                    put(Attr.FAILURE_KIND, failureKind(e))
+                },
+            )
             _state.value = AssistantState.Error(e.message ?: e.javaClass.simpleName)
             cues.onError()
         } finally {
@@ -637,14 +754,24 @@ class AssistantController(
     private suspend fun runInteraction(trigger: Trigger, audio: Channel<FloatArray>) {
         // Sem foco (ex.: ligação em curso) não toca bipe, tom nem fala: responde só na tela.
         var focused = false
+        val trace = TurnTrace(
+            when (trigger) {
+                is Trigger.Wake -> TurnTrigger.WAKE_WORD
+                Trigger.Invoke -> TurnTrigger.INVOKE
+                is Trigger.Text -> TurnTrigger.TEXT
+                is Trigger.Resume -> TurnTrigger.UNLOCK_RESUME
+            },
+        )
+        var cause: Throwable? = null
         try {
             _notice.value = null
             focused = audioFocus.acquire(onLost = ::cancelTurn)
+            trace.focus(focused)
             if (!focused) log("Foco de áudio recusado", null)
             if (trigger is Trigger.Resume) {
                 closeMic(audio)
-                runCatching { surface.showForWake() }.onFailure { log("Painel da retomada falhou", it) }
-                converse(trigger.pending.text, speak = focused, audio = audio, resume = trigger.pending)
+                runCatching { surface.showForWake() }.onFailure { onSurfaceFailure("Painel da retomada falhou", it) }
+                converse(trigger.pending.text, speak = focused, audio = audio, resume = trigger.pending, trace = trace)
                 if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
                 return
             }
@@ -657,20 +784,24 @@ class AssistantController(
                 is Trigger.Wake, Trigger.Invoke -> {
                     if (trigger is Trigger.Wake) {
                         log("Wake word: ${trigger.detection.keyword}", null)
-                        runCatching { surface.showForWake() }.onFailure { log("Painel da wake word falhou", it) }
+                        runCatching { surface.showForWake() }.onFailure { onSurfaceFailure("Painel da wake word falhou", it) }
                     } else {
                         log("Invocação do sistema", null)
                     }
-                    listenForCommand(fromBacklog = trigger == Trigger.Invoke, focused = focused, audio = audio) ?: return
+                    listenForCommand(fromBacklog = trigger == Trigger.Invoke, focused = focused, audio = audio, trace = trace) ?: return
                 }
             }
-            converse(text, speak = focused, audio = audio)
+            converse(text, speak = focused, audio = audio, trace = trace)
             if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
         } catch (e: CancellationException) {
+            cause = e
             throw e
         } catch (e: Exception) {
             log("Interação falhou", e)
+            trace.fail(ErrorCategory.INTERACTION, e)
             warn(e.message ?: e.javaClass.simpleName, tone = focused)
+        } finally {
+            trace.end(cause)
         }
     }
 
@@ -680,32 +811,62 @@ class AssistantController(
      * VAD e Whisper só existem durante esta etapa: o Whisper (~2 s para carregar) começa a
      * carregar junto com a captura e é fechado logo depois da transcrição, antes do LLM.
      */
-    private suspend fun listenForCommand(fromBacklog: Boolean, focused: Boolean, audio: Channel<FloatArray>): String? =
+    private suspend fun listenForCommand(
+        fromBacklog: Boolean,
+        focused: Boolean,
+        audio: Channel<FloatArray>,
+        trace: TurnTrace,
+    ): String? =
         coroutineScope {
             var recognizer: SpeechRecognizer? = null
             val loading = async { runCatching { engineLoader.loadRecognizer().also { recognizer = it } } }
             var vad: VoiceActivityDetector? = null
             try {
-                vad = engineLoader.loadVad()
-                if (focused) cues.onWake()
-                _state.value = AssistantState.Capturing()
-                val utterance = captureCommand(vad, audio, fromBacklog)
-                vad.close()
+                val utterance = trace.span.stage(SpanOp.CAPTURE) { capture ->
+                    vad = engineLoader.loadVad()
+                    if (focused) cues.onWake()
+                    _state.value = AssistantState.Capturing()
+                    captureCommand(vad!!, audio, fromBacklog).also { heard ->
+                        capture.set(Attr.SPEECH_DETECTED, heard != null)
+                        capture.set(Attr.AUDIO_MS, (heard?.size ?: 0).toLong() * 1000 / STT_SAMPLE_RATE)
+                        capture.set(Attr.RESULT, if (heard == null) StageResult.NO_SPEECH else StageResult.OK)
+                    }
+                }
+                vad?.close()
                 vad = null
                 closeMic(audio)
                 if (utterance == null) {
+                    trace.outcome(TurnOutcome.NO_SPEECH)
                     warn(NOTICE_NO_SPEECH, tone = focused)
                     return@coroutineScope null
                 }
                 _state.value = AssistantState.Transcribing
-                val whisper = loading.await().getOrThrow()
-                val transcript = whisper.transcribe(utterance, STT_SAMPLE_RATE).trim()
-                // Ex.: o servidor falhou e valeu a transcrição do aparelho (sem tom: não é erro).
-                whisper.notice?.let { _notice.value = it }
+                val transcript = trace.span.stage(SpanOp.STT) { stt ->
+                    val whisper = loading.await().getOrThrow()
+                    stt.set(Attr.STT_ENGINE, if (whisper is FallbackSpeechRecognizer) SttEngine.LITELLM else SttEngine.ON_DEVICE)
+                    stt.set(Attr.AUDIO_MS, utterance.size.toLong() * 1000 / STT_SAMPLE_RATE)
+                    val text = try {
+                        whisper.transcribe(utterance, STT_SAMPLE_RATE).trim()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        trace.report(ErrorCategory.STT, TelemetryEvent.STT_FAILED, e)
+                        throw e
+                    }
+                    val fellBack = whisper.notice != null
+                    stt.set(Attr.STT_FALLBACK, fellBack)
+                    stt.set(Attr.RESULT, if (text.isEmpty()) StageResult.EMPTY else StageResult.OK)
+                    if (fellBack) telemetry.event(TelemetryEvent.STT_FALLBACK)
+                    // Ex.: o servidor falhou e valeu a transcrição do aparelho (sem tom: não é erro).
+                    whisper.notice?.let { _notice.value = it }
+                    text
+                }
                 if (transcript.isEmpty()) {
+                    trace.outcome(TurnOutcome.EMPTY_TRANSCRIPT)
                     warn(NOTICE_EMPTY_TRANSCRIPT, tone = focused)
                     return@coroutineScope null
                 }
+                trace.commandReady()
                 transcript
             } finally {
                 vad?.close()
@@ -776,12 +937,17 @@ class AssistantController(
         speak: Boolean,
         audio: Channel<FloatArray>? = null,
         resume: PendingUnlock? = null,
+        trace: TurnTrace,
     ) {
         val current = settings()
         addMessage(MessageRole.USER, text)
         if (!current.isConfigured) {
+            trace.outcome(TurnOutcome.NOT_CONFIGURED)
             warn(NOTICE_NOT_CONFIGURED, tone = speak)
             return
+        }
+        if (resume != null) {
+            trace.span.set(Attr.PENDING_AGE_MS, (clock() - resume.createdAtMs).coerceAtLeast(0))
         }
         // Pedido novo: o que esperava desbloqueio perde a vez (nunca é retomado depois de outro).
         if (resume == null) clearPending()
@@ -789,6 +955,8 @@ class AssistantController(
         val locked = runCatching { deviceLock.isLocked() }.getOrDefault(true)
         if (resume != null && locked) {
             // Defesa: a retomada só roda desbloqueada (o modo vem do aparelho, não do aviso).
+            trace.outcome(TurnOutcome.UNLOCK_NOT_CONFIRMED)
+            telemetry.event(TelemetryEvent.UNLOCK_NOT_CONFIRMED)
             warn(NOTICE_UNLOCK_NOT_CONFIRMED, tone = speak)
             return
         }
@@ -818,10 +986,17 @@ class AssistantController(
             unlockedForPending = resume != null,
         )
         val tools = if (turn.profile.toolsEnabled) {
-            runCatching { agentTools.definitions(turn) }.onFailure { log("Ferramentas indisponíveis", it) }.getOrDefault(emptyList())
+            runCatching { agentTools.definitions(turn) }.onFailure {
+                log("Ferramentas indisponíveis", it)
+                telemetry.error(ErrorCategory.TOOL_DEFINITIONS, it)
+            }.getOrDefault(emptyList())
         } else {
             emptyList()
         }
+        trace.span.set(Attr.SPEAK, speak)
+        trace.span.set(Attr.LOCKED, locked)
+        trace.span.set(Attr.TOOLS_ENABLED, turn.profile.toolsEnabled)
+        trace.span.set(Attr.TOOLS_OFFERED, tools.size)
         val agentContext = if (turn.profile.toolsEnabled) {
             VoiceSystemPrompt.AgentContext(
                 locked = locked,
@@ -858,8 +1033,30 @@ class AssistantController(
         var waitSpoken = false
         var separate = false
         var segmentEnd: SegmentEnd = SegmentEnd.Done
+        // Telemetria do turno (contagens e latências; nada de conteúdo).
+        var llmRequests = 0
+        var retries = 0
+        var confirmDenied = false
+        var firstTokenMs: Long? = null
+        val llmStartedAt = clock()
+        val toolTraces = HashMap<String, ToolTrace>()
+
+        fun summarize() {
+            trace.span.set(Attr.LLM_REQUESTS, llmRequests)
+            trace.span.set(Attr.TOOL_ROUNDS, toolRounds)
+            trace.span.set(Attr.RETRY_COUNT, retries)
+            firstTokenMs?.let { trace.span.set(Attr.FIRST_TOKEN_MS, it) }
+        }
 
         fun onRetry(spoken: Channel<String>): (RetryNotice) -> Unit = { retry ->
+            retries++
+            telemetry.event(
+                TelemetryEvent.LLM_RETRY,
+                TelemetryAttrs.of {
+                    put(Attr.ATTEMPT, retry.attempt)
+                    put(Attr.DELAY_MS, retry.delayMs)
+                },
+            )
             // Espera de retry (ADR 0020): avisa na tela só se for perceptível (> 2 s).
             if (retry.delayMs > RETRY_NOTICE_UI_MS) _notice.value = NOTICE_RETRYING
             // Voz: só se a espera for longa (> 4 s).
@@ -872,7 +1069,9 @@ class AssistantController(
         }
 
         suspend fun FlowCollector<String>.runRound(calls: List<ToolCall>, confirmed: Boolean) {
-            val outcomes = coroutineScope { calls.map { call -> async { runTool(call, turn, confirmed) } }.awaitAll() }
+            val outcomes = coroutineScope {
+                calls.map { call -> async { runTool(call, turn, confirmed, trace.span, toolTraces[call.id]) } }.awaitAll()
+            }
             calls.zip(outcomes).forEach { (call, outcome) ->
                 if (outcome.denied) deniedTools = true
                 transcript += ChatMessage(ChatMessage.ROLE_TOOL, outcome.content, toolCallId = call.id)
@@ -897,22 +1096,47 @@ class AssistantController(
             while (true) {
                 val roundText = StringBuilder()
                 var calls: List<ToolCall> = emptyList()
-                chatClient.streamEvents(llmConfig, transcript.toList(), tools, onRetry(spoken)).collect { event ->
-                    when (event) {
-                        is ChatEvent.Text -> {
-                            if (separate && event.delta.isNotEmpty()) {
-                                separate = false
-                                if (reply.isNotEmpty()) emit("\n")
+                llmRequests++
+                val llm = trace.span.child(SpanOp.LLM)
+                llm.set(Attr.ROUND, llmRequests)
+                val requestStartedAt = clock()
+                val retriesBefore = retries
+                var firstToken = false
+                try {
+                    chatClient.streamEvents(llmConfig, transcript.toList(), tools, onRetry(spoken)).collect { event ->
+                        when (event) {
+                            is ChatEvent.Text -> {
+                                if (!firstToken && event.delta.isNotEmpty()) {
+                                    firstToken = true
+                                    llm.set(Attr.FIRST_TOKEN_MS, clock() - requestStartedAt)
+                                    if (firstTokenMs == null) firstTokenMs = clock() - llmStartedAt
+                                }
+                                if (separate && event.delta.isNotEmpty()) {
+                                    separate = false
+                                    if (reply.isNotEmpty()) emit("\n")
+                                }
+                                roundText.append(event.delta)
+                                emit(event.delta)
                             }
-                            roundText.append(event.delta)
-                            emit(event.delta)
+                            is ChatEvent.ToolCalls -> calls = event.calls
                         }
-                        is ChatEvent.ToolCalls -> calls = event.calls
                     }
+                } catch (e: Throwable) {
+                    val result = spanResultOf(e)
+                    llm.set(Attr.RETRY_COUNT, retries - retriesBefore)
+                    llm.set(Attr.RESULT, if (e is LlmException.Http && e.isBudgetExceeded) StageResult.BUDGET else result.stageResult)
+                    if (result == SpanResult.ERROR) describeLlmFailure(llm, e)
+                    llm.finish(result)
+                    throw e
                 }
+                llm.set(Attr.RETRY_COUNT, retries - retriesBefore)
+                llm.set(Attr.TOOL_CALLS, calls.size)
+                llm.set(Attr.RESULT, StageResult.OK)
+                llm.finish(SpanResult.OK)
                 if (calls.isEmpty()) break
                 if (toolRounds >= config.maxToolRounds) {
                     log("Limite de ${config.maxToolRounds} voltas de ferramentas atingido", null)
+                    telemetry.event(TelemetryEvent.TOOL_LIMIT, TelemetryAttrs.of { put(Attr.TOOL_ROUNDS, toolRounds) })
                     line(REPLY_TOOL_LIMIT)
                     break
                 }
@@ -920,14 +1144,16 @@ class AssistantController(
                 val assessments = calls.map { call ->
                     runCatching { agentTools.assess(call, turn) }.getOrElse {
                         log("Avaliação da ferramenta falhou: ${call.name.take(80)}", it)
+                        telemetry.error(ErrorCategory.TOOL_ASSESS, it)
                         ToolAssessment(ToolInfo(call.name, ToolTarget.Unknown, ToolRisk.SENSITIVE), ToolDecision.Deny(ToolMessages.UNKNOWN_TOOL))
-                    }
+                    }.also { assessment -> toolTraces[call.id] = ToolTrace.of(assessment) }
                 }
                 transcript += ChatMessage(ConversationHistory.ROLE_ASSISTANT, roundText.toString(), toolCalls = calls)
                 // Bloqueado e o pedido precisa de mais: nada desta volta executa; vira o pedido pendente.
                 val unlock = assessments.firstNotNullOfOrNull { it.decision as? ToolDecision.RequireUnlock }
                 if (unlock != null) {
                     log("Pedido exige desbloqueio (${assessments.joinToString { it.info.risk.name }})", null)
+                    telemetry.event(TelemetryEvent.UNLOCK_REQUIRED, TelemetryAttrs.of { put(Attr.TOOL_CALLS, calls.size) })
                     line(ToolPolicy.unlockPhrase(unlock.reason))
                     segmentEnd = SegmentEnd.Unlock(unlock.reason)
                     break
@@ -977,10 +1203,15 @@ class AssistantController(
                     }
                 }
             if (speak) {
+                val tts = trace.span.child(SpanOp.TTS)
+                val ttsStartedAt = clock()
+                val ttsErrorBefore = ttsError
                 coroutineScope {
                     val watchers = launch(start = CoroutineStart.UNDISPATCHED) {
                         launch(start = CoroutineStart.UNDISPATCHED) {
                             synthesizer.isSpeaking.first { it }
+                            tts.set(Attr.FIRST_AUDIO_MS, clock() - ttsStartedAt)
+                            trace.firstAudio()
                             if (_state.value == AssistantState.Thinking) _state.value = AssistantState.Speaking
                         }
                         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -999,6 +1230,14 @@ class AssistantController(
                                 ttsError = e.message
                             }
                         }
+                        val failed = ttsError != null && ttsError != ttsErrorBefore
+                        tts.set(Attr.TTS_ERROR, failed)
+                        tts.set(Attr.RESULT, if (failed) StageResult.ERROR else StageResult.OK)
+                        tts.finish(if (failed) SpanResult.ERROR else SpanResult.OK)
+                    } catch (e: Throwable) {
+                        tts.set(Attr.RESULT, spanResultOf(e).stageResult)
+                        tts.finish(spanResultOf(e))
+                        throw e
                     } finally {
                         if (!speech.isCompleted) streamingTts.stop()
                         watchers.cancel()
@@ -1038,12 +1277,13 @@ class AssistantController(
                         is SegmentEnd.Confirm -> {
                             // A pergunta está inteira na tela: sem "recebendo…" enquanto espera o "sim".
                             updateMessage(replyId, reply.toString(), MessageStatus.DONE)
-                            val answer = confirmByVoice(speak, audio)
+                            val answer = confirmByVoice(speak, audio, trace)
                             log("Confirmação por voz: $answer", null)
                             if (answer.approved) {
                                 approved = end.calls
                             } else {
                                 // "Não", silêncio ou ambíguo: nada da volta executa e o turno termina.
+                                confirmDenied = true
                                 approved = null
                                 if (!play(null, notConfirmed = true)) break
                                 completed = true
@@ -1056,6 +1296,7 @@ class AssistantController(
             }
             timedOut = finished == null
         } catch (e: CancellationException) {
+            summarize()
             // Cancelado: se o texto já tinha chegado inteiro, a troca vale para o contexto.
             if (completed) {
                 finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
@@ -1065,8 +1306,11 @@ class AssistantController(
             throw e
         }
 
+        summarize()
         if (timedOut) {
             log("Resposta passou de ${config.replyTimeoutMs} ms", null)
+            trace.outcome(TurnOutcome.TIMEOUT)
+            telemetry.event(TelemetryEvent.LLM_TIMEOUT, TelemetryAttrs.of { put(Attr.LLM_REQUESTS, llmRequests) })
             if (completed) finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
             else endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
             warn(NOTICE_REPLY_TIMEOUT, tone = speak)
@@ -1077,17 +1321,32 @@ class AssistantController(
             error != null -> {
                 endReply(replyId, reply.toString(), MessageStatus.FAILED)
                 logLlmFailure(error)
+                trace.outcome(TurnOutcome.LLM_ERROR)
+                telemetry.event(TelemetryEvent.LLM_FAILED, llmFailureAttrs(error))
+                if (error !is LlmException) trace.report(ErrorCategory.LLM, null, error)
                 warn(llmErrorMessage(error), tone = speak)
                 // Orçamento do mês esgotado (HTTP 422 budget_exceeded): não passa com o tempo,
                 // então o aviso também é falado.
                 if (speak && error is LlmException.Http && error.isBudgetExceeded) speakNotice(SPOKEN_BUDGET_EXCEEDED)
             }
-            !completed -> endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
+            !completed -> {
+                trace.outcome(TurnOutcome.CANCELLED)
+                endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
+            }
             reply.isBlank() -> {
+                trace.outcome(TurnOutcome.EMPTY_REPLY)
                 endReply(replyId, "", MessageStatus.DONE)
                 warn(NOTICE_EMPTY_REPLY, tone = speak)
             }
             else -> {
+                trace.outcome(
+                    when {
+                        unlockReason != null -> TurnOutcome.UNLOCK_REQUIRED
+                        confirmDenied -> TurnOutcome.CONFIRM_DENIED
+                        else -> TurnOutcome.COMPLETED
+                    },
+                )
+                ttsError?.let { telemetry.event(TelemetryEvent.TTS_FAILED) }
                 finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
                 unlockReason?.let { reason -> createPending(text, reason, period) }
                 if (deniedTools && _notice.value == null) _notice.value = NOTICE_TOOL_DENIED
@@ -1104,7 +1363,37 @@ class AssistantController(
      * Sem foco de áudio na sessão (ligação), microfone indisponível ou falha = [ConfirmationAnswer.SILENCE].
      * Sem sessão (texto digitado no app), abre o microfone só para esta janela.
      */
-    private suspend fun confirmByVoice(speak: Boolean, sessionAudio: Channel<FloatArray>?): ConfirmationAnswer {
+    private suspend fun confirmByVoice(speak: Boolean, sessionAudio: Channel<FloatArray>?, trace: TurnTrace): ConfirmationAnswer {
+        val span = trace.span.child(SpanOp.CONFIRM)
+        confirmFailed = false
+        try {
+            val answer = confirmByVoiceUntraced(speak, sessionAudio)
+            val code = if (confirmFailed) {
+                ConfirmAnswerCode.ERROR
+            } else {
+                when (answer) {
+                    ConfirmationAnswer.YES -> ConfirmAnswerCode.YES
+                    ConfirmationAnswer.NO -> ConfirmAnswerCode.NO
+                    ConfirmationAnswer.AMBIGUOUS -> ConfirmAnswerCode.AMBIGUOUS
+                    ConfirmationAnswer.SILENCE -> ConfirmAnswerCode.SILENCE
+                }
+            }
+            span.set(Attr.CONFIRM_ANSWER, code)
+            span.set(Attr.RESULT, if (confirmFailed) StageResult.ERROR else StageResult.OK)
+            span.finish(if (confirmFailed) SpanResult.ERROR else SpanResult.OK)
+            telemetry.event(TelemetryEvent.CONFIRM_ANSWERED, TelemetryAttrs.of { put(Attr.CONFIRM_ANSWER, code) })
+            return answer
+        } catch (e: Throwable) {
+            span.set(Attr.RESULT, spanResultOf(e).stageResult)
+            span.finish(spanResultOf(e))
+            throw e
+        }
+    }
+
+    /** A última confirmação falhou por exceção (telemetria: erro, não silêncio); só no dispatcher de [scope]. */
+    private var confirmFailed = false
+
+    private suspend fun confirmByVoiceUntraced(speak: Boolean, sessionAudio: Channel<FloatArray>?): ConfirmationAnswer {
         if (sessionAudio != null && !speak) return ConfirmationAnswer.SILENCE
         if (sessionAudio == null && session?.isActive == true) return ConfirmationAnswer.SILENCE
         val audio = sessionAudio ?: Channel(
@@ -1151,21 +1440,68 @@ class AssistantController(
             throw e
         } catch (e: Exception) {
             log("Confirmação por voz falhou", e)
+            confirmFailed = true
+            reportFailure(ErrorCategory.CONFIRM, TelemetryEvent.CONFIRM_FAILED, e)
             ConfirmationAnswer.SILENCE
         }
     }
 
     /** Executa um pedido de ferramenta com o teto [AssistantConfig.toolTimeoutMs]; nunca lança (exceto cancelamento). */
-    private suspend fun runTool(call: ToolCall, turn: AgentTurn, confirmed: Boolean): ToolOutcome = try {
-        withTimeoutOrNull(config.toolTimeoutMs) { agentTools.run(call, turn, confirmed) }
-            ?: ToolOutcome(ToolMessages.TIMEOUT, isError = true).also {
-                log("Ferramenta passou de ${config.toolTimeoutMs} ms: ${call.name.take(80)}", null)
+    private suspend fun runTool(
+        call: ToolCall,
+        turn: AgentTurn,
+        confirmed: Boolean,
+        parent: TelemetrySpan,
+        info: ToolTrace?,
+    ): ToolOutcome {
+        val span = parent.child(SpanOp.TOOL)
+        val toolTrace = info ?: ToolTrace.UNKNOWN
+        span.set(Attr.TOOL_RISK, toolTrace.risk)
+        span.set(Attr.TOOL_TARGET, toolTrace.target)
+        span.set(Attr.TOOL_DECISION, toolTrace.decision)
+        span.set(Attr.TOOL_CONFIRMED, confirmed)
+        val toolAttrs = TelemetryAttrs.of {
+            put(Attr.TOOL_RISK, toolTrace.risk)
+            put(Attr.TOOL_TARGET, toolTrace.target)
+            put(Attr.TOOL_DECISION, toolTrace.decision)
+        }
+        var result = StageResult.OK
+        try {
+            return (
+                withTimeoutOrNull(config.toolTimeoutMs) { agentTools.run(call, turn, confirmed) }
+                    ?: ToolOutcome(ToolMessages.TIMEOUT, isError = true).also {
+                        log("Ferramenta passou de ${config.toolTimeoutMs} ms: ${call.name.take(80)}", null)
+                        result = StageResult.TIMEOUT
+                        telemetry.event(TelemetryEvent.TOOL_TIMEOUT, toolAttrs)
+                    }
+                ).also { outcome ->
+                if (result == StageResult.OK && outcome.denied) {
+                    result = StageResult.DENIED
+                    telemetry.event(TelemetryEvent.TOOL_DENIED, toolAttrs)
+                } else if (result == StageResult.OK && outcome.isError) {
+                    result = StageResult.ERROR
+                    telemetry.event(TelemetryEvent.TOOL_FAILED, toolAttrs)
+                }
             }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        log("Ferramenta falhou: ${call.name.take(80)}", e)
-        ToolOutcome("Erro ao executar a ferramenta.", isError = true)
+        } catch (e: CancellationException) {
+            result = StageResult.CANCELLED
+            throw e
+        } catch (e: Exception) {
+            log("Ferramenta falhou: ${call.name.take(80)}", e)
+            result = StageResult.ERROR
+            reportFailure(ErrorCategory.TOOL_RUN, TelemetryEvent.TOOL_FAILED, e, toolAttrs)
+            return ToolOutcome("Erro ao executar a ferramenta.", isError = true)
+        } finally {
+            span.set(Attr.RESULT, result)
+            span.finish(
+                when (result) {
+                    StageResult.OK, StageResult.DENIED -> SpanResult.OK
+                    StageResult.TIMEOUT -> SpanResult.TIMEOUT
+                    StageResult.CANCELLED -> SpanResult.CANCELLED
+                    else -> SpanResult.ERROR
+                },
+            )
+        }
     }
 
     /** Fala um aviso curto fora da resposta (com teto, para não segurar o turno). */
@@ -1233,6 +1569,132 @@ class AssistantController(
 
     private fun samplesFor(ms: Long): Long = ms * STT_SAMPLE_RATE / 1000
 
+    // ---------------------------------------------------------------- telemetria (ADR 0029)
+
+    /**
+     * Transação `voice.turn` de um turno. [outcome] guarda o último desfecho conhecido; [end] fecha
+     * com ele (ou `cancelled`/`error` pela exceção). Só no dispatcher de [scope].
+     */
+    private inner class TurnTrace(trigger: TurnTrigger) {
+        val span: TelemetrySpan = telemetry.startTransaction(SpanOp.VOICE_TURN).also { it.set(Attr.TRIGGER, trigger) }
+        private val startedAt = clock()
+        private var outcome: TurnOutcome? = null
+        private var commandReadyAt: Long? = null
+        private var firstAudioSeen = false
+
+        /** A falha já foi enviada (evita duplicar no `catch` de fora). */
+        private var reported = false
+
+        fun outcome(value: TurnOutcome) {
+            outcome = value
+        }
+
+        fun focus(granted: Boolean) {
+            span.set(Attr.FOCUS_GRANTED, granted)
+            if (!granted) telemetry.event(TelemetryEvent.AUDIO_FOCUS_DENIED)
+        }
+
+        /** Comando pronto (fim do STT): base do `lume.first_audio_ms` do turno. */
+        fun commandReady() {
+            commandReadyAt = clock()
+        }
+
+        fun firstAudio() {
+            if (firstAudioSeen) return
+            firstAudioSeen = true
+            span.set(Attr.FIRST_AUDIO_MS, clock() - (commandReadyAt ?: startedAt))
+        }
+
+        /** Falha de uma etapa: evento fixo e, se inesperada, erro tratado. */
+        fun report(category: ErrorCategory, event: TelemetryEvent?, e: Throwable) {
+            if (reported) return
+            reported = true
+            reportFailure(category, event, e)
+        }
+
+        /** Exceção que encerrou o turno no `catch` de fora. */
+        fun fail(category: ErrorCategory, e: Throwable) {
+            outcome = TurnOutcome.ERROR
+            report(category, null, e)
+        }
+
+        fun end(cause: Throwable?) {
+            val final = when (cause) {
+                null -> outcome ?: TurnOutcome.COMPLETED
+                is kotlinx.coroutines.TimeoutCancellationException -> TurnOutcome.TIMEOUT
+                is CancellationException -> TurnOutcome.CANCELLED
+                else -> TurnOutcome.ERROR
+            }
+            span.set(Attr.OUTCOME, final)
+            span.finish(
+                when (final) {
+                    TurnOutcome.COMPLETED, TurnOutcome.NO_SPEECH, TurnOutcome.EMPTY_TRANSCRIPT,
+                    TurnOutcome.UNLOCK_REQUIRED, TurnOutcome.CONFIRM_DENIED,
+                    -> SpanResult.OK
+                    TurnOutcome.CANCELLED -> SpanResult.CANCELLED
+                    TurnOutcome.TIMEOUT -> SpanResult.TIMEOUT
+                    else -> SpanResult.ERROR
+                },
+            )
+        }
+    }
+
+    /** Risco/destino/decisão de uma ferramenta pedida (só códigos; nunca nome ou argumentos). */
+    private data class ToolTrace(val risk: ToolRiskCode, val target: ToolTargetCode, val decision: ToolDecisionCode) {
+        companion object {
+            val UNKNOWN = ToolTrace(ToolRiskCode.UNKNOWN, ToolTargetCode.UNKNOWN, ToolDecisionCode.ALLOW)
+
+            fun of(assessment: ToolAssessment) = ToolTrace(
+                risk = when (assessment.info.risk) {
+                    ToolRisk.READ -> ToolRiskCode.READ
+                    ToolRisk.READ_PRIVATE -> ToolRiskCode.READ_PRIVATE
+                    ToolRisk.WRITE_REVERSIBLE -> ToolRiskCode.WRITE_REVERSIBLE
+                    ToolRisk.SENSITIVE -> ToolRiskCode.SENSITIVE
+                },
+                target = when (assessment.info.target) {
+                    is ToolTarget.Mcp -> ToolTargetCode.MCP
+                    is ToolTarget.Local -> ToolTargetCode.LOCAL
+                    ToolTarget.Unknown -> ToolTargetCode.UNKNOWN
+                },
+                decision = when (assessment.decision) {
+                    ToolDecision.Allow -> ToolDecisionCode.ALLOW
+                    is ToolDecision.Deny -> ToolDecisionCode.DENY
+                    is ToolDecision.RequireUnlock -> ToolDecisionCode.UNLOCK
+                    is ToolDecision.RequireConfirmation -> ToolDecisionCode.CONFIRM
+                },
+            )
+        }
+    }
+
+    /**
+     * Falha tratada: [event] (log fixo) sempre que houver; exceção **inesperada** (fora de rede,
+     * HTTP/LLM e microfone) também vira erro tratado no Sentry, sem a mensagem original.
+     */
+    private fun reportFailure(
+        category: ErrorCategory,
+        event: TelemetryEvent?,
+        e: Throwable,
+        attrs: TelemetryAttrs = TelemetryAttrs.EMPTY,
+    ) {
+        if (e is CancellationException) return
+        event?.let { telemetry.event(it, attrs) }
+        if (!isExpectedFailure(e)) telemetry.error(category, e)
+    }
+
+    private fun onSurfaceFailure(message: String, e: Throwable) {
+        log(message, e)
+        reportFailure(ErrorCategory.SURFACE, TelemetryEvent.SURFACE_FAILED, e)
+    }
+
+    private fun describeLlmFailure(span: TelemetrySpan, e: Throwable) {
+        span.set(Attr.ERROR_KIND, llmErrorKind(e))
+        if (e is LlmException.Http) {
+            span.set(Attr.HTTP_STATUS, e.status)
+            span.set(Attr.HTTP_STATUS_CLASS, HttpStatusClass.of(e.status))
+            span.set(Attr.BUDGET_EXCEEDED, e.isBudgetExceeded)
+        }
+    }
+
     /** Corpo/detalhe bruto só vai para o log em build debug; nunca para a tela. */
     private fun logLlmFailure(error: Throwable) {
         val detail = llmFailureLogDetail(error, includeBody = logLlmDiagnostics)
@@ -1291,6 +1753,36 @@ class AssistantController(
                 }
             }
             else -> error.message ?: error.javaClass.simpleName
+        }
+
+        /** Falha esperada (rede, HTTP/LLM, microfone): log fixo, sem evento de erro no Sentry. */
+        internal fun isExpectedFailure(e: Throwable): Boolean =
+            e is LlmException || e is MicrophoneException || e is IOException
+
+        internal fun failureKind(e: Throwable): FailureKind = when (e) {
+            is MicrophoneException -> FailureKind.MICROPHONE
+            is LlmException -> FailureKind.LLM
+            is IOException -> FailureKind.IO
+            else -> FailureKind.UNEXPECTED
+        }
+
+        internal fun llmErrorKind(e: Throwable): LlmErrorKind = when (e) {
+            is LlmException.Http -> LlmErrorKind.HTTP
+            is LlmException.Network -> LlmErrorKind.NETWORK
+            is LlmException.Timeout -> LlmErrorKind.TIMEOUT
+            is LlmException.Protocol -> LlmErrorKind.PROTOCOL
+            is LlmException.Stream -> LlmErrorKind.STREAM
+            else -> LlmErrorKind.OTHER
+        }
+
+        /** Atributos do `llm.failed`: tipo, status HTTP e classe, orçamento; nunca o corpo. */
+        internal fun llmFailureAttrs(e: Throwable): TelemetryAttrs = TelemetryAttrs.of {
+            put(Attr.ERROR_KIND, llmErrorKind(e))
+            if (e is LlmException.Http) {
+                put(Attr.HTTP_STATUS, e.status)
+                put(Attr.HTTP_STATUS_CLASS, HttpStatusClass.of(e.status))
+                put(Attr.BUDGET_EXCEEDED, e.isBudgetExceeded)
+            }
         }
 
         fun llmErrorMessage(error: Throwable): String = when (error) {
