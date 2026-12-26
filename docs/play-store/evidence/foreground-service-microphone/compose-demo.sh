@@ -15,7 +15,7 @@ W=720; H=1604; BAR=150
 caption() { # $1 início $2 fim $3 texto (linhas separadas por \n literal)
   local f; f=$(mktemp "${TMPDIR:-/tmp}/cap.XXXXXX")
   printf '%b' "$3" > "$f"
-  printf "drawtext=fontfile=%s:textfile=%s:fontsize=28:fontcolor=white:x=(w-text_w)/2:y=%d+(%d-text_h)/2:line_spacing=8:enable='between(t,%s,%s)'," \
+  printf "drawtext=fontfile=%s:textfile=%s:fontsize=28:fontcolor=white:x=(w-text_w)/2:y=%d+(%d-text_h)/2:line_spacing=8:enable='gte(t,%s)*lt(t,%s)'," \
     "$FONT" "$f" "$H" "$BAR" "$1" "$2"
 }
 
@@ -28,9 +28,9 @@ seg_filter() { # $1 = lista de "início fim texto"
 # Tempos das legendas = tempo do VÍDEO (screenrecord descarta quadros parados, então não bate
 # com o relógio do record-demo.sh). Conferidos quadro a quadro; se regravar, reconfira (ver README).
 FA=$(seg_filter "0|7|1. Abrir o Lume (tela inicial)\n(demonstração em emulador, dados fictícios)
-7|11.5|2. Permissão de microfone\npedida pelo Android ao ligar “Sempre ouvindo”
-11.5|17.5|3. Permissão concedida: “Sempre ouvindo” ligado\nescuta em primeiro plano iniciada
-17.5|23.5|4. Notificação persistente do serviço em\nprimeiro plano (indicador verde de mic no topo)
+7|13|2. Permissão de microfone\npedida pelo Android ao ligar “Sempre ouvindo”
+13|18|3. Permissão concedida: “Sempre ouvindo” ligado\nescuta em primeiro plano iniciada
+18|23.5|4. Notificação persistente do serviço em\nprimeiro plano (indicador verde de mic no topo)
 23.5|30.5|5. O Android lista o Lume em “Apps ativos”\n(serviço em primeiro plano de microfone)
 30.5|99|6. De volta ao app e depois à Home:\nnotificação persistente segue ativa")
 FB=$(seg_filter "0|7.5|7. Tela acesa depois de apagada\n(serviço confirmado no cartão anterior)

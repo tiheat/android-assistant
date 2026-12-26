@@ -21,9 +21,9 @@ O serviço só entra em primeiro plano quando o usuário liga **Sempre ouvindo**
 | # | Tempo | Legenda | O que se vê |
 | --- | --- | --- | --- |
 | 1 | 0–7 s | Abrir o Lume | Home do Android e app aberto, “Sempre ouvindo” desligado. |
-| 2 | 7–11,5 s | Permissão de microfone | Diálogo “Allow Lume to record audio?” (permissão revogada antes). |
-| 3 | 11,5–17,5 s | Permissão concedida: “Sempre ouvindo” ligado | App ouvindo “Hey Jarvis”, botão “Parar escuta”. O indicador verde de mic aparece no canto da barra de status em alguns quadros, mas a legenda não depende dele. |
-| 4 | 17,5–23,5 s | Notificação persistente do serviço em primeiro plano | Gaveta com a notificação do Lume e o indicador verde de microfone no topo. |
+| 2 | 7–13 s | Permissão de microfone | Diálogo “Allow Lume to record audio?” (permissão revogada antes). |
+| 3 | 13–18 s | Permissão concedida: “Sempre ouvindo” ligado | A partir de 13,0 s o rótulo muda para “Ouvindo ‘Hey Jarvis’” e aparece “Parar escuta” (antes: “Desligado” e “Carregando a voz”); a legenda 2 cobre esse trecho. O indicador verde de mic aparece no canto da barra de status em alguns quadros, mas a legenda não depende dele. |
+| 4 | 18–23,5 s | Notificação persistente do serviço em primeiro plano | Gaveta com a notificação do Lume e o indicador verde de microfone no topo. |
 | 5 | 23,5–30,5 s | O Android lista o Lume em “Apps ativos” | Painel rápido → “1 app is active” → lista com Lume. |
 | 6 | 30,5–35 s | De volta ao app e depois à Home | Home do Android e gaveta com a notificação do Lume ainda ativa. Na Home não há indicador de mic visível; a legenda só afirma a notificação. |
 | — | 35–42 s | Tela apagada | Cartão com o texto do `dumpsys` feito com a tela apagada (`screen-off-check.txt`): `mWakefulness=Asleep`, `isForeground=true types=0x80 (microfone)`, `RECORD_AUDIO = foreground`. |
