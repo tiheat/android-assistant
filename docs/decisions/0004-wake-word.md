@@ -80,7 +80,9 @@ primeiro motor), e por fim **openWakeWord**.
   ~55 MB de `.so`, x86_64 ~65 MB; antes ~90 MB). Remover `x86_64` corta ~65 MB se necessário.
 - **Modelo fora do git/APK:** primeiro uso exige rede (Wi-Fi recomendado) e validação de SHA-256.
 - **Pendência de produto:** manter o nome "Hey Jarvis" ou adotar uma wake word própria (ex.: "Hey
-  Lume") — decisão do usuário `pendente`.
+  Lume") — o usuário escolheu **"oi, lume"** com microWakeWord e modelo próprio (opção B); spike,
+  métricas e plano de integração no [ADR 0027](0027-wake-word-oi-lume-microwakeword.md). Até o modelo
+  novo superar este baseline no A32, o `hey_jarvis` continua o padrão.
 
 ## Links
 

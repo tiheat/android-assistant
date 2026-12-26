@@ -1,0 +1,23 @@
+# Ambiente do spike microWakeWord "oi lume" (Python 3.11, macOS Apple Silicon testado).
+# microWakeWord vem do git (commit fixado) e é instalado à parte com --no-deps; ver README.md.
+ai-edge-litert==2.5.0
+audiomentations==0.43.1
+# datasets 4.x exige torchcodec para decodificar áudio; o microWakeWord usa a API 3.x
+datasets==3.6.0
+audio-metadata @ git+https://github.com/whatsnowplaying/audio-metadata@d4ebb238e6a401bb1a5aaaac60c9e2b3cb30929f
+espeakng-loader==0.2.4
+kokoro==0.9.4
+misaki==0.9.4
+mmap-ninja==0.9.0
+numpy==2.4.6
+onnxruntime==1.32.0
+phonemizer-fork==3.3.2
+piper-tts==1.9.2
+pymicro-features==2.0.2
+pyyaml==6.0.5
+scipy==1.17.1
+soundfile==0.14.0
+tensorflow==2.20.0
+torch==2.16.0
+webrtcvad-wheels==2.0.14.post1
+# openwakeword==0.6.0 (só baseline; instalar com --no-deps)
