@@ -36,6 +36,13 @@ import java.util.concurrent.atomic.AtomicLong
  *   por [fallbackCooldownMs], para não esperar um timeout por frase.
  * - Falha do remoto com fallback bem-sucedido não vira [TtsEvent.Error] (a fala saiu);
  *   só os erros do [fallback] são repassados.
+ * - **Voz fixa no turno** (issue #79): entre [beginTurn] e [endTurn], assim que um trecho do turno
+ *   cai no aparelho (motor "No aparelho", cooldown, falha do remoto ou do AudioTrack), os trechos
+ *   ainda não tocados do turno também vão para o aparelho — mesmo os que o remoto já entregou e
+ *   mesmo que o cooldown acabe no meio do turno. Assim o turno nunca volta da voz do aparelho
+ *   para a remota; a única troca possível é remota → aparelho, quando o remoto falha depois de
+ *   já ter tocado algum trecho (a fala não se perde). Fora de um turno vale a escolha por trecho.
+ *   O resumo do turno vai para o [log] sem o texto falado.
  */
 class RemoteTtsSynthesizer(
     private val fallback: SpeechSynthesizer,
@@ -51,7 +58,27 @@ class RemoteTtsSynthesizer(
 
     private sealed interface Audio {
         class Pcm(val bytes: ByteArray) : Audio
-        data object Fallback : Audio
+        class Fallback(val reason: FallbackReason) : Audio
+    }
+
+    /** Por que um trecho foi para a voz do aparelho (só para o log do turno; sem o texto). */
+    internal enum class FallbackReason(val label: String) {
+        NOT_CONFIGURED("motor do aparelho/configuração"),
+        COOLDOWN("remoto em pausa depois de falha"),
+        REMOTE_FAILED("falha do TTS remoto"),
+        PLAYER_FAILED("falha ao tocar o áudio remoto"),
+        TURN_LOCKED("turno já na voz do aparelho"),
+    }
+
+    private enum class TurnVoice { REMOTE, DEVICE }
+
+    /** Estado do turno aberto por [beginTurn] (só com [lock]). */
+    private class Turn {
+        var voice: TurnVoice? = null
+        var reason: FallbackReason? = null
+        var switched = false
+        var remoteSegments = 0
+        var deviceSegments = 0
     }
 
     private class Item(val id: String, val text: String, val audio: Deferred<Audio>)
@@ -71,6 +98,8 @@ class RemoteTtsSynthesizer(
 
     @Volatile
     private var degradedUntil = Long.MIN_VALUE
+
+    private var turn: Turn? = null
 
     private val _events = MutableSharedFlow<TtsEvent>(extraBufferCapacity = EVENT_BUFFER)
     override val events: Flow<TtsEvent> = merge(_events, fallback.events.filterIsInstance<TtsEvent.Error>())
@@ -98,7 +127,16 @@ class RemoteTtsSynthesizer(
     }
 
     private suspend fun resolve(text: String): Audio {
-        if (clock() < degradedUntil) return Audio.Fallback
+        val audio = resolveEngine(text)
+        // Um trecho do turno no aparelho: o resto do turno também vai para o aparelho (sem pedir o
+        // remoto à toa e sem voltar à voz remota se o cooldown acabar no meio do turno).
+        if (audio is Audio.Fallback) synchronized(lock) { turn?.let { lockToDevice(it, audio.reason) } }
+        return audio
+    }
+
+    private suspend fun resolveEngine(text: String): Audio {
+        if (turnOnDevice()) return Audio.Fallback(FallbackReason.TURN_LOCKED)
+        if (clock() < degradedUntil) return Audio.Fallback(FallbackReason.COOLDOWN)
         val remote = try {
             config()
         } catch (e: CancellationException) {
@@ -106,21 +144,61 @@ class RemoteTtsSynthesizer(
         } catch (e: Exception) {
             log("Falha ao ler a configuração da voz; usando a voz do aparelho", e)
             null
-        } ?: return Audio.Fallback
+        } ?: return Audio.Fallback(FallbackReason.NOT_CONFIGURED)
         return fetch(remote, text)
     }
 
     private suspend fun fetch(remote: RemoteTtsConfig, text: String): Audio = try {
-        if (clock() < degradedUntil) {
-            Audio.Fallback
-        } else {
-            fetchPermits.withPermit { Audio.Pcm(client.synthesize(remote, text)) }
+        when {
+            turnOnDevice() -> Audio.Fallback(FallbackReason.TURN_LOCKED)
+            clock() < degradedUntil -> Audio.Fallback(FallbackReason.COOLDOWN)
+            else -> fetchPermits.withPermit {
+                if (turnOnDevice()) Audio.Fallback(FallbackReason.TURN_LOCKED) else Audio.Pcm(client.synthesize(remote, text))
+            }
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         degrade("TTS remoto falhou; usando a voz do aparelho", e)
-        Audio.Fallback
+        Audio.Fallback(FallbackReason.REMOTE_FAILED)
+    }
+
+    private fun turnOnDevice(): Boolean = synchronized(lock) { turn?.voice == TurnVoice.DEVICE }
+
+    /** Só com [lock]. A primeira causa do aparelho fica para o resumo do turno. */
+    private fun lockToDevice(t: Turn, reason: FallbackReason) {
+        if (t.voice == TurnVoice.DEVICE) return
+        if (t.voice == TurnVoice.REMOTE) t.switched = true
+        t.voice = TurnVoice.DEVICE
+        t.reason = reason
+    }
+
+    /**
+     * Motor de um trecho na hora de tocar (na ordem da fila): `true` = toca o PCM remoto. Um PCM já
+     * baixado vai para o aparelho se o turno já caiu no aparelho.
+     */
+    private fun playRemote(): Boolean = synchronized(lock) {
+        val t = turn ?: return@synchronized true
+        if (t.voice == TurnVoice.DEVICE) {
+            t.deviceSegments++
+            false
+        } else {
+            t.voice = TurnVoice.REMOTE
+            t.remoteSegments++
+            true
+        }
+    }
+
+    private fun countDevice() = synchronized(lock) { turn?.let { it.deviceSegments++ } }
+
+    override fun beginTurn() {
+        synchronized(lock) { turn = Turn() }
+    }
+
+    override fun endTurn() {
+        val t = synchronized(lock) { turn.also { turn = null } } ?: return
+        if (t.remoteSegments + t.deviceSegments == 0) return
+        log(turnSummary(t.voice == TurnVoice.DEVICE, t.switched, t.reason, t.remoteSegments, t.deviceSegments), null)
     }
 
     private fun degrade(message: String, e: Throwable) {
@@ -132,7 +210,10 @@ class RemoteTtsSynthesizer(
         try {
             for (item in s.queue) {
                 when (val audio = item.audio.await()) {
-                    is Audio.Pcm -> {
+                    is Audio.Pcm -> if (!playRemote()) {
+                        // O turno já caiu no aparelho: o áudio remoto baixado não toca (mesma voz).
+                        if (!dispatchToFallback(s, item.text)) return
+                    } else {
                         // Fala do aparelho ainda tocando (frase anterior em fallback): espera acabar.
                         fallback.isSpeaking.first { !it }
                         if (!isActive(s)) return
@@ -144,11 +225,15 @@ class RemoteTtsSynthesizer(
                             throw e
                         } catch (e: Exception) {
                             degrade("Falha ao tocar o áudio remoto; usando a voz do aparelho", e)
+                            synchronized(lock) { turn?.let { lockToDevice(it, FallbackReason.PLAYER_FAILED) } }
                             player.stop()
                             if (!dispatchToFallback(s, item.text)) return
                         }
                     }
-                    Audio.Fallback -> if (!dispatchToFallback(s, item.text)) return
+                    is Audio.Fallback -> {
+                        countDevice()
+                        if (!dispatchToFallback(s, item.text)) return
+                    }
                 }
                 if (finishItem(s)) {
                     // Fila vazia: espera o fallback terminar antes de dizer que acabou.
@@ -217,7 +302,17 @@ class RemoteTtsSynthesizer(
         degradedUntil = Long.MIN_VALUE
     }
 
-    private companion object {
-        const val EVENT_BUFFER = 64
+    internal companion object {
+        private const val EVENT_BUFFER = 64
+
+        /** Linha do log no fim do turno: qual voz saiu, e por quê (nunca o texto falado). */
+        internal fun turnSummary(device: Boolean, switched: Boolean, reason: FallbackReason?, remote: Int, onDevice: Int): String {
+            val why = reason?.label ?: "desconhecido"
+            return when {
+                switched -> "Voz do turno: remota → aparelho ($why); $remote trecho(s) remoto(s), $onDevice no aparelho"
+                device -> "Voz do turno: aparelho ($why); $onDevice trecho(s)"
+                else -> "Voz do turno: remota; $remote trecho(s)"
+            }
+        }
     }
 }

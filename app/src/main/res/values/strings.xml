@@ -28,6 +28,20 @@
     <string name="assistant_send">Enviar</string>
     <string name="assistant_role_user">Você</string>
     <string name="assistant_role_assistant">Lume</string>
+    <!-- Itens do modo agêntico (issue #80, ADR 0030) -->
+    <string name="assistant_role_interim">Lume · enquanto trabalha</string>
+    <string name="assistant_actions_title_one">Ação do Lume</string>
+    <string name="assistant_actions_title_many">Ações do Lume</string>
+    <string name="assistant_action_running">Executando…</string>
+    <string name="assistant_action_done">Executado</string>
+    <string name="assistant_action_awaiting_confirmation">Aguardando confirmação</string>
+    <string name="assistant_action_awaiting_unlock">Aguardando desbloqueio</string>
+    <string name="assistant_action_unlocked">Desbloqueado: retomando</string>
+    <string name="assistant_action_denied">Recusado pelo app</string>
+    <string name="assistant_action_declined">Não autorizado</string>
+    <string name="assistant_action_failed">Falhou</string>
+    <string name="assistant_action_timed_out">Tempo esgotado</string>
+    <string name="assistant_action_interrupted">Interrompido</string>
     <string name="assistant_error_not_configured">Configure a URL base e o modelo do LLM para o assistente responder.</string>
     <string name="assist_open_app">Abrir</string>
     <string name="assist_close">Fechar</string>

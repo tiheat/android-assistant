@@ -238,6 +238,15 @@ class AssistantControllerTest {
         val spoken = mutableListOf<String>()
         var stopCalls = 0
 
+        /** Marcas de [beginTurn]/[endTurn] (voz fixa no turno, issue #79). */
+        val turns = mutableListOf<String>()
+        override fun beginTurn() {
+            turns += "begin"
+        }
+        override fun endTurn() {
+            turns += "end"
+        }
+
         override fun speak(text: String) {
             if (unavailable) {
                 _events.tryEmit(TtsEvent.Error("TTS indisponível"))
@@ -998,6 +1007,10 @@ class AssistantControllerTest {
         assertEquals(listOf("São dez horas.", "Algo mais?"), h.synth.spoken.drop(1))
         assertEquals("a resposta não carrega o aviso", "São dez horas. Algo mais?", h.controller.messages.value.last().text)
         assertTrue("aviso de retry some ao chegar texto", h.controller.notice.value != AssistantController.NOTICE_RETRYING)
+        // Issue #80: o que foi falado aparece em caixa própria, antes da resposta.
+        val items = h.controller.messages.value
+        assertEquals(listOf(MessageKind.USER, MessageKind.INTERIM, MessageKind.REPLY), items.map { it.kind })
+        assertEquals(AssistantController.SPOKEN_RETRYING.trim(), items[1].text)
     }
 
     @Test
@@ -1012,6 +1025,7 @@ class AssistantControllerTest {
         advanceTimeBy(200)
         runCurrent()
         assertEquals(listOf("Ok."), h.synth.spoken)
+        assertTrue("sem fala, sem caixa intermediária", h.controller.messages.value.none { it.kind == MessageKind.INTERIM })
     }
 
     @Test
@@ -2224,8 +2238,27 @@ class AssistantControllerTest {
         h.speakCommand()
         runCurrent()
         assertEquals(listOf("Vou ver", "São dez horas."), h.synth.spoken)
-        assertEquals("Vou ver\nSão dez horas.", h.controller.messages.value.last().text)
+        // Tela (issue #80): o preâmbulo é fala intermediária, a resposta final fica sozinha na bolha.
+        val items = h.controller.messages.value
+        assertEquals(
+            listOf(MessageKind.USER, MessageKind.INTERIM, MessageKind.ACTIONS, MessageKind.REPLY),
+            items.map { it.kind },
+        )
+        assertEquals("Vou ver", items[1].text)
+        assertEquals("São dez horas.", items.last().text)
         assertEquals("Vou ver", h.chat.requests[1].second[1].content)
+        // Histórico do LLM: o mesmo texto do turno de antes (sem cartões nem frases de espera).
+        h.synth.finish()
+        runCurrent()
+        h.chat.events = { _, _ -> flow { emit(ChatEvent.Text("ok")) } }
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(
+            listOf(ChatMessage("user", "que horas são"), ChatMessage("assistant", "Vou ver\nSão dez horas."), ChatMessage("user", "que horas são")),
+            h.chat.requests.last().second,
+        )
     }
 
     @Test
@@ -2265,9 +2298,10 @@ class AssistantControllerTest {
         h.controller.cancelTurn()
         runCurrent()
         assertEquals(1, h.chat.requests.size)
-        val last = h.controller.messages.value.last()
-        assertEquals("Vou ver.", last.text)
-        assertEquals(MessageStatus.INTERRUPTED, last.status)
+        val items = h.controller.messages.value
+        assertEquals(listOf(MessageKind.USER, MessageKind.INTERIM, MessageKind.ACTIONS), items.map { it.kind })
+        assertEquals("Vou ver.", items[1].text)
+        assertEquals("o cartão aberto fecha como interrompido", listOf(ToolActivityState.INTERRUPTED), items[2].actions.map { it.state })
         assertEquals(AssistantState.Stopped, h.state)
     }
 
@@ -2555,7 +2589,14 @@ class AssistantControllerTest {
         sensitiveVoiceTurn(h, "Sim, pode.")
         assertEquals(listOf("ha" to "homeassistant__abrir_garagem"), remote.calls)
         assertEquals("Pronto, abri.", h.synth.spoken.last())
-        assertEquals("Posso executar o comando abrir garagem? Diga sim ou não.\nPronto, abri.", h.controller.messages.value.last().text)
+        val items = h.controller.messages.value
+        assertEquals(
+            listOf(MessageKind.USER, MessageKind.ACTIONS, MessageKind.INTERIM, MessageKind.REPLY),
+            items.map { it.kind },
+        )
+        assertEquals("Posso executar o comando abrir garagem? Diga sim ou não.", items[2].text)
+        assertEquals(listOf(ToolActivity("Executar o comando abrir garagem", ToolActivityState.DONE)), items[1].actions)
+        assertEquals("Pronto, abri.", items.last().text)
         assertEquals("sim/não reconhecido pelo Whisper do aparelho", 1, h.localRecognizerLoads)
         assertEquals(2, h.chat.requests.size)
         assertEquals(ChatMessage.ROLE_TOOL, h.chat.requests[1].second.last().role)
@@ -2702,10 +2743,242 @@ class AssistantControllerTest {
         advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
         runCurrent()
         assertTrue(h.state is AssistantState.Confirming)
+        assertEquals(
+            listOf(ToolActivityState.AWAITING_CONFIRMATION),
+            h.controller.messages.value.single { it.kind == MessageKind.ACTIONS }.actions.map { it.state },
+        )
         h.controller.cancelTurn()
         runCurrent()
         assertTrue(remote.calls.isEmpty())
-        assertEquals(MessageStatus.INTERRUPTED, h.controller.messages.value.last().status)
+        val card = h.controller.messages.value.single { it.kind == MessageKind.ACTIONS }
+        assertEquals(listOf(ToolActivityState.INTERRUPTED), card.actions.map { it.state })
+        assertEquals("a pergunta falada continua na caixa dela", MessageKind.INTERIM, h.controller.messages.value.last().kind)
+    }
+
+    // ------------------------------------------------------------ transparência do modo agêntico (issue #80)
+
+    @Test
+    fun `transparencia - frase de espera, cartoes por volta e resposta final em itens separados`() = runTest {
+        val h = Harness(this, agentTools = FakeAgentTools())
+        h.chat.events = { index, _ ->
+            flow {
+                when (index) {
+                    0 -> emit(ChatEvent.ToolCalls(listOf(ToolCall("c1", "ha-llm__GetDateTime", "{}"))))
+                    1 -> emit(ChatEvent.ToolCalls(listOf(ToolCall("c2", "buscar_web", """{"consulta":"x"}"""))))
+                    else -> emit(ChatEvent.Text("São dez horas."))
+                }
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        val items = h.controller.messages.value
+        assertEquals(
+            listOf(MessageKind.USER, MessageKind.INTERIM, MessageKind.ACTIONS, MessageKind.ACTIONS, MessageKind.REPLY),
+            items.map { it.kind },
+        )
+        assertEquals("a caixa mostra o que foi falado", "Um momento, vou verificar.", items[1].text)
+        assertEquals(listOf(ToolActivityState.DONE), items[2].actions.map { it.state })
+        assertEquals(listOf(ToolActivity("Pesquisar na web", ToolActivityState.DONE)), items[3].actions)
+        assertEquals("São dez horas.", items[4].text)
+        assertEquals(listOf("Um momento, vou verificar.", "São dez horas."), h.synth.spoken)
+    }
+
+    @Test
+    fun `transparencia - sem voz nao inventa fala intermediaria e o cartao mostra a acao em curso`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val tools = FakeAgentTools(result = {
+            gate.await()
+            ToolOutcome("10:00")
+        })
+        val h = Harness(this, agentTools = tools)
+        h.chat.events = toolCallThen("São dez horas.", ToolCall("c1", "buscar_web", """{"consulta":"x"}"""))
+        h.controller.submitText("que horas são")
+        runCurrent()
+        val running = h.controller.messages.value
+        assertEquals(listOf(MessageKind.USER, MessageKind.ACTIONS), running.map { it.kind })
+        assertEquals(listOf(ToolActivityState.RUNNING), running[1].actions.map { it.state })
+        gate.complete(Unit)
+        runCurrent()
+        val done = h.controller.messages.value
+        assertEquals(listOf(MessageKind.USER, MessageKind.ACTIONS, MessageKind.REPLY), done.map { it.kind })
+        assertEquals(listOf(ToolActivityState.DONE), done[1].actions.map { it.state })
+        assertEquals(MessageStatus.DONE, done.last().status)
+    }
+
+    @Test
+    fun `transparencia - desfechos do cartao - tempo esgotado, falha e recusa da guarda`() = runTest {
+        val remote = RecordingRemoteTools()
+        val tools = FakeAgentTools(result = { call ->
+            when (call.id) {
+                "c1" -> {
+                    kotlinx.coroutines.delay(60_000)
+                    ToolOutcome("tarde")
+                }
+                "c2" -> throw IllegalStateException("boom")
+                else -> ToolOutcome("ok")
+            }
+        })
+        val h = Harness(this, agentTools = tools)
+        h.chat.events = toolCallThen(
+            "Fiz o que deu.",
+            ToolCall("c1", "ha-llm__GetDateTime", "{}"),
+            ToolCall("c2", "buscar_web", """{"consulta":"x"}"""),
+            ToolCall("c3", "buscar_web", """{"consulta":"y"}"""),
+        )
+        h.controller.submitText("três coisas")
+        runCurrent()
+        advanceTimeBy(AssistantConfig().toolTimeoutMs + 1)
+        runCurrent()
+        val card = h.controller.messages.value.single { it.kind == MessageKind.ACTIONS }
+        assertEquals(
+            listOf(ToolActivityState.TIMED_OUT, ToolActivityState.FAILED, ToolActivityState.DONE),
+            card.actions.map { it.state },
+        )
+
+        // Guarda real: ferramenta não oferecida é recusada pelo app.
+        val guarded = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        guarded.chat.events = toolCallThen("Não consegui.", ToolCall("x1", "inventada", "{}"))
+        guarded.controller.submitText("faz algo")
+        runCurrent()
+        val denied = guarded.controller.messages.value.single { it.kind == MessageKind.ACTIONS }
+        assertEquals(listOf(ToolActivity("Usar uma ferramenta não oferecida", ToolActivityState.DENIED)), denied.actions)
+        assertTrue(remote.calls.isEmpty())
+    }
+
+    @Test
+    fun `transparencia - cartao nunca mostra JSON, consulta da busca nem resultado`() = runTest {
+        val tools = FakeAgentTools(result = { ToolOutcome("Rua Secreta 123, apto 45") })
+        val h = Harness(this, agentTools = tools)
+        h.chat.events = toolCallThen(
+            "Achei.",
+            ToolCall("c1", "buscar_web", """{"consulta":"meu exame de sangue 2026"}"""),
+        )
+        h.controller.submitText("procura meu exame")
+        runCurrent()
+        val shown = h.controller.messages.value.filter { it.kind != MessageKind.USER }
+        val text = shown.joinToString(" ") { it.text + " " + it.actions.joinToString { a -> a.label } }
+        assertFalse(text.contains("exame de sangue"))
+        assertFalse(text.contains("{"))
+        assertFalse(text.contains("Rua Secreta"))
+        assertEquals(listOf(ToolActivity("Pesquisar na web", ToolActivityState.DONE)), shown.single { it.kind == MessageKind.ACTIONS }.actions)
+        assertEquals(1, tools.runs.size)
+    }
+
+    @Test
+    fun `transparencia - confirmacao recusada fecha o cartao como nao autorizado e a frase final fica na resposta`() = runTest {
+        val remote = RecordingRemoteTools()
+        val h = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        sensitiveVoiceTurn(h, "Não.")
+        h.synth.finish()
+        runCurrent()
+        val items = h.controller.messages.value
+        assertEquals(
+            listOf(MessageKind.USER, MessageKind.ACTIONS, MessageKind.INTERIM, MessageKind.REPLY),
+            items.map { it.kind },
+        )
+        assertEquals(listOf(ToolActivity("Executar o comando abrir garagem", ToolActivityState.DECLINED)), items[1].actions)
+        assertEquals(AssistantController.REPLY_NOT_CONFIRMED, items.last().text)
+        assertTrue(remote.calls.isEmpty())
+    }
+
+    @Test
+    fun `transparencia - pedido que espera desbloqueio - cartao aguardando e desfechos ao resolver`() = runTest {
+        val remote = RecordingRemoteTools()
+        fun card(h: Harness) = h.controller.messages.value.first { it.kind == MessageKind.ACTIONS }.actions.single()
+
+        // Cancelado no painel: não autorizado.
+        val cancelled = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        lockedRequest(cancelled)
+        assertEquals(ToolActivity("Pedir o desbloqueio do celular", ToolActivityState.AWAITING_UNLOCK), card(cancelled))
+        assertEquals("a frase do desbloqueio é a resposta do turno", MessageKind.REPLY, cancelled.controller.messages.value.last().kind)
+        cancelled.controller.onUnlockCancelled()
+        runCurrent()
+        assertEquals(ToolActivityState.DECLINED, card(cancelled).state)
+
+        // Prazo acabou: tempo esgotado.
+        val expired = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        lockedRequest(expired)
+        advanceTimeBy(AssistantConfig().pendingUnlockTtlMs + 1)
+        runCurrent()
+        assertEquals(ToolActivityState.TIMED_OUT, card(expired).state)
+
+        // Tela apagada: interrompido.
+        val screenOff = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        lockedRequest(screenOff)
+        screenOff.controller.onScreenOff()
+        runCurrent()
+        assertEquals(ToolActivityState.INTERRUPTED, card(screenOff).state)
+
+        // Desbloqueou: o pedido segue num turno novo.
+        val unlocked = Harness(this, agentTools = LiteLlmAgentTools(remote))
+        lockedRequest(unlocked)
+        unlocked.locked = false
+        unlocked.chat.events = { _, _ -> flow { emit(ChatEvent.Text("Pronto.")) } }
+        unlocked.controller.onDeviceUnlocked(UnlockSource.KEYGUARD_CALLBACK)
+        runCurrent()
+        assertEquals(ToolActivityState.UNLOCKED, card(unlocked).state)
+    }
+
+    @Test
+    fun `transparencia - historico do LLM so com pedido e texto do turno`() = runTest {
+        val h = Harness(this, agentTools = FakeAgentTools())
+        h.chat.events = { index, _ ->
+            flow {
+                when (index) {
+                    0 -> emit(ChatEvent.ToolCalls(listOf(ToolCall("c1", "buscar_web", """{"consulta":"x"}"""))))
+                    1 -> emit(ChatEvent.Text("São dez horas."))
+                    else -> emit(ChatEvent.Text("ok"))
+                }
+            }
+        }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        h.synth.finish()
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        val context = h.chat.requests.last().second
+        assertEquals(
+            "sem frase de espera, cartões ou resultado de ferramenta no contexto do turno seguinte",
+            listOf(ChatMessage("user", "que horas são"), ChatMessage("assistant", "São dez horas."), ChatMessage("user", "que horas são")),
+            context,
+        )
+    }
+
+    @Test
+    fun `transparencia - orcamento esgotado falado aparece como fala intermediaria`() = runTest {
+        val h = Harness(this, agentTools = FakeAgentTools())
+        h.chat.reply = { flow { throw LlmException.Http(422, """{"error":{"type":"budget_exceeded"}}""") } }
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        val interim = h.controller.messages.value.single { it.kind == MessageKind.INTERIM }
+        assertEquals(AssistantController.SPOKEN_BUDGET_EXCEEDED, interim.text)
+    }
+
+    @Test
+    fun `voz do turno - o controlador abre e fecha um turno so por interacao falada`() = runTest {
+        val h = Harness(this, agentTools = FakeAgentTools())
+        h.chat.events = toolCallThen("São dez horas.", ToolCall("c1", "buscar_web", """{"consulta":"x"}"""))
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals("a frase de espera e a resposta saem no mesmo turno de voz", listOf("begin"), h.synth.turns)
+        h.synth.finish()
+        runCurrent()
+        assertEquals(listOf("begin", "end"), h.synth.turns)
+
+        val text = Harness(this)
+        text.controller.submitText("oi")
+        runCurrent()
+        assertTrue("texto sem sessão não fala: sem turno de voz", text.synth.turns.isEmpty())
     }
 
 

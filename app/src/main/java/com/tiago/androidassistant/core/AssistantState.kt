@@ -66,12 +66,74 @@ enum class MessageStatus {
     FAILED,
 }
 
-/** Uma fala na conversa exibida na UI. */
+/**
+ * Tipo de item da conversa na tela (issue #80, ADR 0030). Só [USER] e [REPLY] formam a troca que
+ * vai para o histórico do LLM; [INTERIM] e [ACTIONS] existem só na tela/sessão.
+ */
+enum class MessageKind {
+    /** Pedido do usuário (voz transcrita ou texto). */
+    USER,
+
+    /** Resposta final do assistente no turno (ou a frase que fecha o turno). */
+    REPLY,
+
+    /**
+     * Fala intermediária do assistente: frase de espera ("Um momento, vou verificar."), "Tentando
+     * de novo…", texto do modelo antes de chamar ferramentas, pergunta de confirmação e avisos
+     * falados. Aparece em caixa própria, nunca concatenada na resposta final.
+     */
+    INTERIM,
+
+    /** Cartão das ações (ferramentas) de uma volta do modo agêntico; ver [ConversationMessage.actions]. */
+    ACTIONS,
+    ;
+
+    companion object {
+        fun of(role: MessageRole): MessageKind = if (role == MessageRole.USER) USER else REPLY
+    }
+}
+
+/** Desfecho/estado de uma ação do modo agêntico, como aparece no cartão. */
+enum class ToolActivityState {
+    RUNNING,
+    DONE,
+    AWAITING_CONFIRMATION,
+    AWAITING_UNLOCK,
+
+    /** O usuário desbloqueou: o pedido segue num turno novo (o modelo replaneja do zero). */
+    UNLOCKED,
+
+    /** A guarda do app recusou (não executou). */
+    DENIED,
+
+    /** O usuário disse "não", ficou em silêncio na confirmação ou cancelou o desbloqueio. */
+    DECLINED,
+    FAILED,
+    TIMED_OUT,
+
+    /** Turno cancelado/encerrado (ou pedido descartado) antes do desfecho. */
+    INTERRUPTED,
+    ;
+
+    /** Ainda sem desfecho: cancelar o turno fecha como [INTERRUPTED]. */
+    val isOpen: Boolean get() = this == RUNNING || this == AWAITING_CONFIRMATION || this == AWAITING_UNLOCK
+}
+
+/**
+ * Uma ação no cartão: [label] é a descrição em linguagem natural da [com.tiago.androidassistant.agent.ToolPolicy]
+ * (ex.: "Ligar luz em sala"), nunca o JSON, os argumentos crus nem o resultado da ferramenta.
+ */
+data class ToolActivity(val label: String, val state: ToolActivityState)
+
+/** Um item da conversa exibida na UI (bolha, fala intermediária ou cartão de ações). */
 data class ConversationMessage(
     val id: Long,
     val role: MessageRole,
     val text: String,
     val status: MessageStatus = MessageStatus.DONE,
+    val kind: MessageKind = MessageKind.of(role),
+    /** Só em [MessageKind.ACTIONS]: as chamadas da mesma volta, na ordem pedida pelo modelo. */
+    val actions: List<ToolActivity> = emptyList(),
 )
 
 /** Parâmetros do loop de voz. Tempos de captura contados em amostras de áudio (16 kHz). */
