@@ -43,3 +43,9 @@
 - Toda classe em `app/src/androidTest` tem exatamente uma categoria de classe (`@Smoke`, `@Full` ou `@DeviceOnly`, em `e2e/Categories.kt`); cenário novo ganha ID (`v11_…` → `V-11`) e linha no catálogo de `docs/e2e-roteiro-device.md`. `E2eCatalogTest` (JVM) cobra os dois.
 - Fakes entram pelo `TestHooks` (só em `src/debug`; o de `src/release` é constante). Não crie outro ponto de injeção em `src/main` nem use reflexão no `AppContainer`.
 - Testes não usam LLM real nem segredos (LLM é o `FakeLlmServer`) e não gravam as configurações do usuário; o que precisar mudar (ex.: sempre ouvindo) é salvo e restaurado.
+
+## Issue antes de código e skill de desenvolvimento
+
+- **Todo bug ou feature abre uma issue no GitHub (`tiheat/lume-android-assistant`) antes da implementação**, depois de checar duplicadas. O PR a referencia (`Fixes #N`/`Refs #N`) e a issue é atualizada com a validação e fechada ao concluir.
+- **Carregue a skill `desenvolver-lume`** (`.opencode/skills/desenvolver-lume/SKILL.md`) no início de qualquer trabalho neste repositório; ela traz o fluxo completo (issue, ADR, Design System, validação, PR, release).
+- Exceção: docs/chore pequenos podem não abrir issue (ou referenciar uma existente), conforme a skill.

@@ -2,6 +2,15 @@
 
 <!-- O que muda e por quê. -->
 
+## Issue vinculada
+
+<!-- Todo bug/feature tem issue aberta antes do código. Use `Fixes #N` (fecha ao mergear) ou `Refs #N`. -->
+
+Fixes #
+
+- [ ] Issue vinculada acima (`Fixes #N`/`Refs #N`)
+- [ ] Não se aplica (docs/chore pequeno sem issue; motivo: )
+
 ## Prints das previews do Compose
 
 <!-- Obrigatório quando o PR altera telas (layout, componentes, tema, estados visuais).
