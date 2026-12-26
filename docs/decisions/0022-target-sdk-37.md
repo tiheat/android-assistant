@@ -82,3 +82,16 @@ plataformas 36.1 e 37.0 (Android 17) e `build-tools` 37.0.0; o AGP é o 8.13.0.
 - [Background audio hardening](https://developer.android.com/about/versions/17/changes/bg-audio)
 - [ADR 0001 — Stack base](0001-stack-base.md), [ADR 0011 — CI](0011-ci-e-fluxo-pr.md),
   [ADR 0019 — Release](0019-build-de-release.md)
+
+## Teclado (IME) com targetSdk 37
+
+- **Sintoma (release 0.1.2, S23/Android 17):** ao tocar em "Digite uma mensagem…" o conteúdo de cima
+  saía da tela e sobrava um vazio entre os botões e o teclado.
+- **Causa:** a `MainActivity` não declarava `windowSoftInputMode`; com `targetSdk` 37 o padrão
+  (`adjustUnspecified` + conteúdo rolável) redimensiona a janela e o `imePadding()` da
+  `AssistantContent` aplicava o teclado uma segunda vez. Reproduzido no AVD API 37.
+- **Correção:** `android:windowSoftInputMode="adjustNothing"` na `MainActivity` (o IME chega só como
+  inset, tratado por `imePadding()`), com [SoftInputModeManifestTest](../../app/src/test/java/com/tiago/androidassistant/ui/SoftInputModeManifestTest.kt).
+  A `AssistActivity` não tem campo de texto. Em paisagem com teclado a tela ainda é apertada (o hero
+  rola); melhoria de layout `verificar`.
+
