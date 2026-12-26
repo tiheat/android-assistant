@@ -17,11 +17,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.core.MessageKind
 import com.tiago.androidassistant.core.MessageRole
 import com.tiago.androidassistant.core.MessageStatus
+import com.tiago.androidassistant.core.ToolActivity
+import com.tiago.androidassistant.core.ToolActivityState
 import com.tiago.androidassistant.ui.assistant.AssistantActions
 import com.tiago.androidassistant.ui.assistant.AssistantContent
 import com.tiago.androidassistant.ui.assistant.AssistantUiState
+import com.tiago.androidassistant.ui.assistant.ConversationItem
 import com.tiago.androidassistant.ui.designsystem.AppTheme
 import com.tiago.androidassistant.ui.designsystem.AppearanceMode
 import com.tiago.androidassistant.ui.designsystem.AppearanceSettings
@@ -71,10 +75,41 @@ object LumePreviewCatalog {
     private val answered = ConversationMessage(2, MessageRole.ASSISTANT, "Agora em Tóquio são 21h42.")
 
     // Fases 3/4 (ADR 0026): ação sensível e pedido que espera o desbloqueio (dados fictícios).
+    // Itens separados do modo agêntico (issue #80, ADR 0030): fala intermediária, cartão e resposta.
     private val garage = ConversationMessage(1, MessageRole.USER, "Abre a garagem")
-    private val confirmQuestion = ConversationMessage(2, MessageRole.ASSISTANT, "Posso executar o comando abrir garagem? Diga sim ou não.")
+    private val garageCard = actions(2, "Executar o comando abrir garagem" to ToolActivityState.AWAITING_CONFIRMATION)
+    private val confirmQuestion = interim(3, "Posso executar o comando abrir garagem? Diga sim ou não.")
     private val lightRequest = ConversationMessage(1, MessageRole.USER, "Acende a luz da cozinha")
-    private val unlockAsk = ConversationMessage(2, MessageRole.ASSISTANT, "Preciso que você desbloqueie o celular para acender a luz da cozinha.")
+    private val unlockCard = actions(2, "Ligar luz em cozinha" to ToolActivityState.AWAITING_UNLOCK)
+    private val unlockAsk = ConversationMessage(3, MessageRole.ASSISTANT, "Preciso que você desbloqueie o celular para ligar luz em cozinha.")
+
+    private val homeRequest = ConversationMessage(1, MessageRole.USER, "Acende a luz da sala e vê se vai chover amanhã")
+    private val waitPhrase = interim(2, "Um momento, vou verificar.")
+    private val homeCard = actions(3, "Ligar luz em sala" to ToolActivityState.DONE, "Consultar a previsão do tempo" to ToolActivityState.DONE)
+    private val homeRunning = actions(3, "Ligar luz em sala" to ToolActivityState.DONE, "Consultar a previsão do tempo" to ToolActivityState.RUNNING)
+    private val homeReply = ConversationMessage(4, MessageRole.ASSISTANT, "Pronto, a luz da sala está acesa. Amanhã não deve chover.")
+    private val searchRequest = ConversationMessage(1, MessageRole.USER, "Quem ganhou o jogo de ontem?")
+    private val searchPreamble = interim(2, "Vou pesquisar.")
+    private val searchCard = actions(3, "Pesquisar na web" to ToolActivityState.DONE)
+    private val searchStreaming = ConversationMessage(4, MessageRole.ASSISTANT, "O time da casa venceu por 2 a 1", MessageStatus.STREAMING)
+    private val outcomesCard = actions(
+        2,
+        "Ligar luz em varanda" to ToolActivityState.FAILED,
+        "Consultar a casa" to ToolActivityState.TIMED_OUT,
+        "Executar o comando abrir portão" to ToolActivityState.DECLINED,
+        "Usar uma ferramenta não oferecida" to ToolActivityState.DENIED,
+        "Pesquisar na web" to ToolActivityState.INTERRUPTED,
+    )
+
+    private fun interim(id: Long, text: String) = ConversationMessage(id, MessageRole.ASSISTANT, text, kind = MessageKind.INTERIM)
+
+    private fun actions(id: Long, vararg items: Pair<String, ToolActivityState>) = ConversationMessage(
+        id,
+        MessageRole.ASSISTANT,
+        "",
+        kind = MessageKind.ACTIONS,
+        actions = items.map { (label, state) -> ToolActivity(label, state) },
+    )
 
     /** Estados da tela principal (nome → estado). */
     val mainStates: Map<String, AssistantUiState> = linkedMapOf(
@@ -87,7 +122,10 @@ object LumePreviewCatalog {
         "transcribe" to AssistantUiState(status = AssistantState.Transcribing, configured = true),
         "think" to AssistantUiState(status = AssistantState.Thinking, configured = true, messages = listOf(question, streaming)),
         "speak" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(question, answered)),
-        "confirm" to AssistantUiState(status = AssistantState.Confirming(), configured = true, messages = listOf(garage, confirmQuestion)),
+        "confirm" to AssistantUiState(status = AssistantState.Confirming(), configured = true, messages = listOf(garage, garageCard, confirmQuestion)),
+        "agent-done" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(homeRequest, waitPhrase, homeCard, homeReply)),
+        "agent-running" to AssistantUiState(status = AssistantState.Thinking, configured = true, messages = listOf(homeRequest, waitPhrase, homeRunning)),
+        "agent-search" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(searchRequest, searchPreamble, searchCard, searchStreaming)),
         "error" to AssistantUiState(status = AssistantState.Error("Falha ao baixar modelo: timeout"), configured = true),
         "denied" to AssistantUiState(configured = true, micPermissionDenied = true, notice = "Permissão de microfone negada."),
     )
@@ -99,10 +137,11 @@ object LumePreviewCatalog {
         "panel-thinking" to AssistantUiState(status = AssistantState.Thinking, messages = listOf(question, streaming)),
         "panel-speaking" to AssistantUiState(status = AssistantState.Speaking, messages = listOf(question, answered)),
         "panel-error" to AssistantUiState(status = AssistantState.Listening, messages = listOf(question), notice = "Erro do LLM: HTTP 502"),
-        "panel-confirming" to AssistantUiState(status = AssistantState.Confirming(), messages = listOf(garage, confirmQuestion)),
-        "panel-awaiting-unlock" to AssistantUiState(messages = listOf(lightRequest, unlockAsk), awaitingUnlock = true),
+        "panel-confirming" to AssistantUiState(status = AssistantState.Confirming(), messages = listOf(garage, garageCard, confirmQuestion)),
+        "panel-awaiting-unlock" to AssistantUiState(messages = listOf(lightRequest, unlockCard, unlockAsk), awaitingUnlock = true),
+        "panel-agent-done" to AssistantUiState(status = AssistantState.Speaking, messages = listOf(homeRequest, waitPhrase, homeCard, homeReply)),
         "panel-unlock-expired" to AssistantUiState(
-            messages = listOf(lightRequest, unlockAsk),
+            messages = listOf(lightRequest, unlockCard.copy(actions = unlockCard.actions.map { it.copy(state = ToolActivityState.TIMED_OUT) }), unlockAsk),
             notice = com.tiago.androidassistant.core.AssistantController.NOTICE_UNLOCK_EXPIRED,
         ),
     )
@@ -138,7 +177,7 @@ object LumePreviewCatalog {
         listOf(
             "settings-appearance", "settings-system", "settings-voice-device", "settings-voice-litellm",
             "settings-voice-custom",
-        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery")
+        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery", "ds-conversation")
 
     private const val MOTION_SUFFIX = "-motion"
 
@@ -242,7 +281,30 @@ object LumePreviewCatalog {
                     )
                 }
             }
+            "ds-conversation" -> ConversationGallery()
             else -> Gallery()
+        }
+    }
+
+    /** Componentes da conversa do modo agêntico (issue #80) com todos os estados do cartão. */
+    @Composable
+    private fun ConversationGallery() {
+        LumeBackground {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(AppTheme.spacing.screenH),
+            ) {
+                LumeSectionLabel("Conversa · modo agêntico")
+                ConversationItem(waitPhrase)
+                ConversationItem(homeRunning)
+                ConversationItem(garageCard)
+                ConversationItem(unlockCard)
+                ConversationItem(outcomesCard)
+            }
         }
     }
 
@@ -475,6 +537,44 @@ private fun PreviewPanelUnlockExpired() = LumePreviewCatalog.Render("panel-unloc
 @Preview(name = "Configurações · agente · ações simples bloqueado · Creme claro", widthDp = 360, heightDp = 1100)
 @Composable
 private fun PreviewAgentLockedWrites() = LumePreviewCatalog.Render("settings-agent-locked-writes", LumeThemeId.CREME, dark = false)
+
+// Issue #80 (ADR 0030): fala intermediária, cartão de ações e resposta final em itens separados.
+
+@Preview(name = "Principal · agente concluído · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewAgentDone() = LumePreviewCatalog.Render("agent-done", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · agente concluído · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewAgentDoneDark() = LumePreviewCatalog.Render("agent-done", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Principal · agente executando · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewAgentRunning() = LumePreviewCatalog.Render("agent-running", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · agente pesquisando · Floresta escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewAgentSearch() = LumePreviewCatalog.Render("agent-search", LumeThemeId.FLORESTA, dark = true)
+
+@Preview(name = "Principal · confirmando · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewConfirmDark() = LumePreviewCatalog.Render("confirm", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Painel · agente concluído · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelAgentDone() = LumePreviewCatalog.Render("panel-agent-done", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Painel · agente concluído · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelAgentDoneDark() = LumePreviewCatalog.Render("panel-agent-done", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Design System · conversa agêntica · Creme claro", widthDp = 360, heightDp = 1000)
+@Composable
+private fun PreviewConversationGallery() = LumePreviewCatalog.Render("ds-conversation", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Design System · conversa agêntica · Maré escuro", widthDp = 360, heightDp = 1000)
+@Composable
+private fun PreviewConversationGalleryDark() = LumePreviewCatalog.Render("ds-conversation", LumeThemeId.MARE, dark = true)
 
 @Preview(name = "Design System · galeria · Creme claro", widthDp = 360, heightDp = 1000)
 @Composable

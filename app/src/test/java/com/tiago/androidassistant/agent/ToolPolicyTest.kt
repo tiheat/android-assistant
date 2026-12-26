@@ -248,4 +248,34 @@ class ToolPolicyTest {
         assertTrue(AgentSettings.parseServers("  ").isEmpty())
         assertEquals("ha, ha_leitura", AgentSettings.formatServers(listOf("ha", "ha_leitura")))
     }
+
+    // ------------------------------------------------------------ cartão de ações (issue #80)
+
+    private fun label(name: String, args: String = "{}"): String {
+        val parsed = Json.parseToJsonElement(args) as JsonObject
+        return ToolPolicy.actionLabel(ToolPolicy.classify(name, servers, local + ToolRegistry.REQUEST_UNLOCK, parsed), parsed)
+    }
+
+    @Test
+    fun `rotulo do cartao em linguagem natural para leituras, escritas e funcoes locais`() {
+        assertEquals("Consultar a casa", label("ha-homeassistant__GetLiveContext"))
+        assertEquals("Ver data e hora", label("ha-llm__GetDateTime"))
+        assertEquals("Consultar a previsão do tempo", label("ha-HassGetWeather"))
+        assertEquals("Consultar luz da sala", label("ha-HassGetState", """{"name":"luz da sala"}"""))
+        assertEquals("Ligar luz em sala", label("ha-homeassistant__HassTurnOn", """{"name":"luz","area":"sala"}"""))
+        assertEquals("Abrir garagem", label("ha-HassTurnOn", """{"name":"garagem","device_class":"garage"}"""))
+        assertEquals("Executar o comando abrir garagem", label("ha-homeassistant__abrir_garagem"))
+        assertEquals("Pesquisar na web", label(ToolRegistry.WEB_SEARCH, """{"consulta":"meu exame de sangue"}"""))
+        assertEquals("Pedir o desbloqueio do celular", label(ToolRegistry.REQUEST_UNLOCK, """{"motivo":"ler a agenda"}"""))
+        assertEquals("Usar uma ferramenta não oferecida", label("outro-servidor__apagar_tudo"))
+    }
+
+    @Test
+    fun `rotulo do cartao nunca leva JSON, consulta nem simbolos do modelo`() {
+        val weird = label("ha-HassTurnOn", """{"name":"{\"x\":1} <script>luz</script> ${"a".repeat(200)}"}""")
+        assertFalse(weird.contains("{"))
+        assertFalse(weird.contains("<"))
+        assertTrue("cortado como na fala", weird.length <= 100)
+        assertFalse(label(ToolRegistry.WEB_SEARCH, """{"consulta":"segredo"}""").contains("segredo"))
+    }
 }

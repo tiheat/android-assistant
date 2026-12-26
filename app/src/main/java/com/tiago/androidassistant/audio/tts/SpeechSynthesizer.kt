@@ -53,4 +53,14 @@ interface SpeechSynthesizer {
 
     /** Libera o motor de fala. A instância não deve ser usada depois disso. */
     fun release()
+
+    /**
+     * Começo de um turno do assistente (issue #79, ADR 0006): tudo o que for falado até [endTurn]
+     * (frase de espera, "Tentando de novo…", pergunta de confirmação, resposta final, avisos) deve
+     * sair na mesma voz. [stop] no meio do turno não encerra o turno. Padrão: nada (um motor só).
+     */
+    fun beginTurn() {}
+
+    /** Fim do turno aberto por [beginTurn]; as frases seguintes voltam a escolher o motor por trecho. */
+    fun endTurn() {}
 }

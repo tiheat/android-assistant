@@ -32,7 +32,7 @@ API dos tokens (implementada no Lume v2):
 
 Componentes: `LumeButton`, `LumeTextAction`, `LumeIconButton`, `LumeStatusChip`, `LumeBadge`, `LumeCard`,
 `LumeNotice`, `LumeSwitch`/`LumeSwitchRow`, `LumeTextField`, `LumeSegmented`, `LumeThemeCard`,
-`LumeMessageBubble`, `LumeComposer`, `LumeOrb`, `LumeProgressBar`, `LumeTopBar`, `LumeExpandable`,
+`LumeMessageBubble`, `LumeInterimBubble` e `LumeActionCard` (conversa do modo agêntico, [ADR 0030](../decisions/0030-transparencia-modo-agentico.md)), `LumeComposer`, `LumeOrb`, `LumeProgressBar`, `LumeTopBar`, `LumeExpandable`,
 `LumeSettingsScaffold`/`LumeSettingsSection`/`LumeOptionList`, `LumeAssistSheet`, `LumeAppEnter` e os
 ícones `LumeIcons` (ver [lume-v2/README.md](lume-v2/README.md)).
 

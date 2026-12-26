@@ -306,6 +306,36 @@ object ToolPolicy {
         return "$verb ${what ?: "o que você pediu"}"
     }
 
+    /**
+     * Descrição curta de uma ação para o cartão da conversa (issue #80): a mesma frase de [describe]
+     * (usada na confirmação e no desbloqueio), com as leituras em verbos próprios e a inicial
+     * maiúscula. Nunca leva o JSON, a consulta da busca, o resultado ou o nome cru da ferramenta;
+     * nomes vindos do modelo passam pela mesma limpeza/corte de [describe].
+     */
+    fun actionLabel(info: ToolInfo, arguments: JsonObject?): String {
+        val target = info.target
+        val label = when {
+            target is ToolTarget.Local && target.name == ToolRegistry.REQUEST_UNLOCK -> "pedir o desbloqueio do celular"
+            target == ToolTarget.Unknown -> "usar uma ferramenta não oferecida"
+            target is ToolTarget.Mcp -> readLabel(baseName(target.tool), arguments) ?: describe(info, arguments)
+            else -> describe(info, arguments)
+        }
+        return label.replaceFirstChar { it.titlecase() }
+    }
+
+    private fun readLabel(base: String, arguments: JsonObject?): String? {
+        val what = targetPhrase(arguments)
+        return when (base) {
+            "GetLiveContext" -> "consultar a casa"
+            "GetDateTime", "HassGetCurrentDate", "HassGetCurrentTime" -> "ver data e hora"
+            "HassGetWeather" -> "consultar a previsão do tempo"
+            "HassClimateGetTemperature" -> "consultar a temperatura" + (what?.let { " de $it" } ?: "")
+            "HassTimerStatus" -> "ver os timers"
+            "HassNevermind" -> "deixar o pedido de lado"
+            else -> if (base.startsWith("HassGet")) "consultar " + (what ?: "a casa") else null
+        }
+    }
+
     /** Pergunta falada antes de executar as ações sensíveis da volta. */
     fun confirmationQuestion(actions: List<String>): String {
         val list = actions.distinct().let { all ->

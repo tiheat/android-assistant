@@ -46,7 +46,8 @@ import com.tiago.androidassistant.ui.assistant.AssistPanelPresentation
 import com.tiago.androidassistant.ui.assistant.AssistantUiState
 import com.tiago.androidassistant.ui.assistant.AssistantViewModel
 import com.tiago.androidassistant.ui.assistant.AutoScrollToEnd
-import com.tiago.androidassistant.ui.assistant.MessageBubble
+import com.tiago.androidassistant.ui.assistant.ConversationScroll
+import com.tiago.androidassistant.ui.assistant.ConversationItem
 import com.tiago.androidassistant.ui.assistant.PanelAction
 import com.tiago.androidassistant.ui.assistant.PanelPhase
 import com.tiago.androidassistant.ui.designsystem.AppTheme
@@ -384,13 +385,13 @@ internal fun AssistPanel(
         content = {
             if (exchange.isNotEmpty()) {
                 val listState = rememberLazyListState()
-                AutoScrollToEnd(listState, exchange.size, exchange.lastOrNull()?.text?.length ?: 0)
+                AutoScrollToEnd(listState, exchange.size, ConversationScroll.progress(exchange.lastOrNull()))
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.heightIn(max = AppTheme.sizes.panelMaxMessages),
                     verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm),
                 ) {
-                    items(exchange, key = { it.id }) { MessageBubble(it) }
+                    items(exchange, key = { it.id }) { ConversationItem(it) }
                 }
                 LumeVSpace(AppTheme.spacing.sm)
             }

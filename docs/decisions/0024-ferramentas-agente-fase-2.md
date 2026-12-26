@@ -55,6 +55,9 @@ Até aqui o `ChatClient` tratava `finish_reason=tool_calls` como erro e o turno 
    o TTS em streaming; no primeiro pedido de ferramenta sem texto antes, o app fala uma **frase curta
    de espera** ("Um momento, vou verificar." / "Vou pesquisar."), pela mesma fila do TTS e fora do
    texto/histórico. Cancelar o turno cancela o stream e as chamadas HTTP das ferramentas.
+   *Atualizado pelo [ADR 0030](0030-transparencia-modo-agentico.md):* a frase de espera, o preâmbulo
+   e cada volta de ferramentas aparecem na tela em itens próprios (fala intermediária e cartão de
+   ações), fora do histórico; a voz do turno é uma só (#79).
 4. **Histórico:** as mensagens `assistant(tool_calls)` e `tool` só existem dentro do turno; o
    histórico entre turnos segue guardando só pergunta e resposta final (regra do PR #15 intacta: o
    contexto bloqueado continua separado e descartado do mesmo jeito).

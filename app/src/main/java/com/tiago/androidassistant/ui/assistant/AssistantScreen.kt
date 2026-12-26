@@ -45,6 +45,7 @@ import com.tiago.androidassistant.R
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ConversationMessage
+import com.tiago.androidassistant.core.MessageKind
 import com.tiago.androidassistant.core.MessageRole
 import com.tiago.androidassistant.core.MessageStatus
 import com.tiago.androidassistant.service.AssistantService
@@ -56,6 +57,9 @@ import com.tiago.androidassistant.ui.designsystem.LumeCard
 import com.tiago.androidassistant.ui.designsystem.LumeComposer
 import com.tiago.androidassistant.ui.designsystem.LumeIconButton
 import com.tiago.androidassistant.ui.designsystem.LumeIcons
+import com.tiago.androidassistant.ui.designsystem.LumeActionCard
+import com.tiago.androidassistant.ui.designsystem.LumeActionItem
+import com.tiago.androidassistant.ui.designsystem.LumeInterimBubble
 import com.tiago.androidassistant.ui.designsystem.LumeMessageBubble
 import com.tiago.androidassistant.ui.designsystem.LumeNotice
 import com.tiago.androidassistant.ui.designsystem.LumeOrb
@@ -179,7 +183,7 @@ fun AssistantContent(
     // (retrato ↔ paisagem), então rascunho e posição da conversa são restaurados.
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
-    AutoScrollToEnd(listState, ui.messages.size, ui.messages.lastOrNull()?.text?.length ?: 0)
+    AutoScrollToEnd(listState, ui.messages.size, ConversationScroll.progress(ui.messages.lastOrNull()))
     val phase = AssistantPresentation.phase(ui.status, ui.micPermissionDenied)
     val hasChat = ui.messages.isNotEmpty()
 
@@ -529,12 +533,30 @@ private fun Conversation(messages: List<ConversationMessage>, listState: LazyLis
         contentPadding = PaddingValues(vertical = AppTheme.spacing.md),
         verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md),
     ) {
-        items(messages, key = { it.id }) { MessageBubble(it) }
+        items(messages, key = { it.id }) { ConversationItem(it) }
+    }
+}
+
+/**
+ * Um item da conversa (issue #80): pedido do usuário e resposta final em bolhas, fala
+ * intermediária em caixa própria e as ações do modo agêntico em cartão.
+ */
+@Composable
+internal fun ConversationItem(message: ConversationMessage) {
+    when (message.kind) {
+        MessageKind.INTERIM -> LumeInterimBubble(stringResource(R.string.assistant_role_interim), message.text)
+        MessageKind.ACTIONS -> LumeActionCard(
+            title = stringResource(ConversationPresentation.actionsTitle(message.actions.size)),
+            items = message.actions.map { action ->
+                LumeActionItem(action.label, stringResource(ConversationPresentation.statusText(action.state)), ConversationPresentation.look(action.state))
+            },
+        )
+        MessageKind.USER, MessageKind.REPLY -> MessageBubble(message)
     }
 }
 
 @Composable
-internal fun MessageBubble(message: ConversationMessage) {
+private fun MessageBubble(message: ConversationMessage) {
     val isUser = message.role == MessageRole.USER
     LumeMessageBubble(
         roleLabel = stringResource(if (isUser) R.string.assistant_role_user else R.string.assistant_role_assistant),

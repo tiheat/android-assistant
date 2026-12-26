@@ -127,7 +127,8 @@ Estados das Fases 3/4 (ADR 0026), só com tokens/componentes existentes (nenhum 
   mini ondas em movimento). Tela principal: selo “Esperando sua confirmação…”, título “Confirma?”,
   subtítulo “Diga “sim” para fazer ou “não” para cancelar.”. Painel: selo “Confirmando…”, o mesmo
   subtítulo e `LumeNote` (`Mic`) “Só um “sim” curto confirma; silêncio ou dúvida cancela.”. A
-  pergunta (“Posso …? Diga sim ou não.”) aparece na bolha da resposta.
+  pergunta (“Posso …? Diga sim ou não.”) aparece numa fala intermediária, depois do cartão de ações
+  “Aguardando confirmação” (ADR 0030; antes ficava na bolha da resposta).
 - **Esperando o desbloqueio** (há pedido pendente, painel parado): selo “Esperando o desbloqueio”,
   subtítulo “Use a digital, o rosto ou o PIN para eu continuar.” e `LumeNote` (`Lock`) com o prazo de
   2 minutos; o bouncer do sistema aparece por cima. Com a escuta contínua o cabeçalho segue “Ouvindo”
@@ -136,6 +137,26 @@ Estados das Fases 3/4 (ADR 0026), só com tokens/componentes existentes (nenhum 
   vez do cartão de erro do painel.
 - Prints: `confirm`, `panel-confirming`, `panel-awaiting-unlock`, `panel-unlock-expired` e
   `settings-agent-locked-writes` ([`previews/fases-3-4/`](previews/fases-3-4/)).
+
+### Conversa do modo agêntico
+
+Issue #80 ([ADR 0030](../../decisions/0030-transparencia-modo-agentico.md)): cada turno com
+ferramenta aparece em itens separados, na ordem em que acontecem — pedido do usuário, **fala
+intermediária** (`LumeInterimBubble`: frase de espera, “Tentando de novo…”, texto antes da
+ferramenta, pergunta de confirmação), **cartão de ações** da volta (`LumeActionCard`: uma linha por
+chamada, descrição natural de `ToolPolicy.actionLabel` + desfecho) e a **resposta final** na bolha
+do assistente (sem os preâmbulos concatenados). Componentes e estados na
+[seção 11 do design-system](design-system.md#11-componentes-e-estados); nenhum token novo.
+
+- A fala intermediária só aparece quando foi falada (texto sem voz não inventa frase); o cartão
+  mostra a ação em curso nos dois casos.
+- Confirmação: cartão “Aguardando confirmação” + a pergunta numa fala intermediária; desbloqueio:
+  cartão “Aguardando desbloqueio” + a frase na resposta final; o cartão muda para o desfecho ao
+  resolver (desbloqueado, não autorizado, tempo esgotado, interrompido).
+- O painel sobre a tela bloqueada mostra os mesmos itens, só desta invocação.
+- Prints (claro/escuro): `agent-done`, `agent-running`, `agent-search`, `confirm`,
+  `panel-agent-done`, `panel-confirming`, `panel-awaiting-unlock`, `panel-unlock-expired` e
+  `ds-conversation` (todos os estados do cartão) em [`previews/agente-transparencia/`](previews/agente-transparencia/).
 
 ## Prints
 
@@ -155,6 +176,7 @@ Telas: `idle`, `download`, `listen`, `capture`, `transcribe`, `think`, `speak`, 
 `settings-voice-custom` (PR #10), `settings-stt-device`, `settings-stt-litellm`, `settings-stt-testing`,
 `settings-stt-error` (PR #12), `settings-connection`, `settings-agent-default`, `settings-agent-profiles`,
 `settings-agent-off` (ADR 0024), `confirm`, `panel-confirming`, `panel-awaiting-unlock`,
-`panel-unlock-expired`, `settings-agent-locked-writes` (ADR 0026), `ds-gallery`, `listen-chat`
+`panel-unlock-expired`, `settings-agent-locked-writes` (ADR 0026), `agent-done`, `agent-running`,
+`agent-search`, `panel-agent-done`, `ds-conversation` (ADR 0030), `ds-gallery`, `listen-chat`
 (ADR 0032). Telas da principal aceitam o sufixo `-typing` (como se o teclado estivesse aberto;
 o que sai depende da altura livre da janela).
