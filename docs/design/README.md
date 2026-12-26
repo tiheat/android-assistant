@@ -165,6 +165,10 @@ componente Composer.
   captura/transcreve/confirma — tocar cancela — e **Parar** pensando/gerando/falando. Não há
   Parar/Cancelar na base (lá só iniciar/tentar de novo/“Parar escuta”). A notificação mantém
   “Parar”/“Cancelar”.
+- **Fala no composer, um só jeito (issue #98):** wake word e microfone têm a mesma apresentação.
+  Transcrevendo sem texto, o hint do campo é “Transcrevendo…” (o TalkBack o lê); chegando a fala,
+  ela é escrita no campo e enviada sozinha logo depois (sem balão separado, botão ainda “ouvindo”,
+  campo sem edição até o envio). Previews: `transcribe` (hint) e `transcribe-text` (fala no campo).
 - **Painel sem botões (issue #94):** sem Abrir/Fechar; tocar fora ou voltar fecha e cala a fala,
   arrastar para cima abre o app; TalkBack tem o scrim “Fechar o painel” e as ações “Abrir o app” e
   “Fechar o painel” no cabeçalho. Confirmação e desbloqueio não mudam.

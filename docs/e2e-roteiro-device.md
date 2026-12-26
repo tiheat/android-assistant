@@ -86,6 +86,7 @@ linha do catálogo tiver outra categoria ou não citar teste/script.
 | V-12 | Full | modelos semeados | Whisper/Silero com as frases de teste | transcrição com recall ≥ 0,5; VAD separa frases | `SttInferenceDeviceTest` |
 | V-13 | Full | app em 2º plano, papel de assistente | 2º "oi, Lume" com o painel aberto | novo turno no mesmo painel, com o contexto anterior | `WakeFollowUpDeviceTest#segundoOiLumeComOPainelAbertoAbreNovoTurno` |
 | V-14 | Full | emulador/aparelho | trocar o tema salvo (Creme, Maré, Lavanda, Floresta) | só o alias do launcher do tema fica habilitado e é o único MAIN/LAUNCHER resolvido; app não é morto; tema original restaurado | `LauncherIconDeviceTest#v14_trocarOTemaTrocaOAliasDoLauncher`; JVM: `LauncherIconTest` |
+| V-16 | Full | emulador/aparelho | fala transcrita (wake word ou microfone: mesma apresentação) no composer | sem texto o hint é "Transcrevendo…"; com a fala transcrita ela entra no campo, o botão segue ouvindo (sem 2º envio) e o envio é automático, uma vez (ADR 0031, issue #98) | `ComposerFalaDeviceTest#v16_…`; JVM: `AssistantControllerTest` ("rascunho"), `AssistantPresentationTest` |
 
 ### Rede e LLM
 

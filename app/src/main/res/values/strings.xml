@@ -29,6 +29,7 @@
     <string name="assistant_message_interrupted">interrompida</string>
     <string name="assistant_message_failed">Resposta incompleta: houve um erro.</string>
     <string name="assistant_input_hint">Digite uma mensagem…</string>
+    <string name="assistant_input_transcribing">Transcrevendo…</string>
     <string name="assistant_send">Enviar</string>
     <string name="assistant_role_user">Você</string>
     <string name="assistant_role_assistant">Lume</string>

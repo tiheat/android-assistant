@@ -143,6 +143,21 @@ object AssistantPresentation {
         else -> LumeComposerButton.VOICE
     }
 
+    /**
+     * Hint do campo do composer (issue #98): "Transcrevendo…" enquanto a fala é transcrita e ainda
+     * não há texto, igual para wake word e microfone (um só jeito de falar no design); senão o convite
+     * a digitar. TalkBack lê o mesmo texto.
+     */
+    @StringRes
+    fun composerHint(status: AssistantState): Int =
+        if (status == AssistantState.Transcribing) R.string.assistant_input_transcribing else R.string.assistant_input_hint
+
+    /**
+     * Texto que o campo do composer mostra: a fala transcrita ([voiceDraft]) tem precedência sobre o
+     * que foi digitado enquanto espera o envio automático; sem rascunho, o texto digitado.
+     */
+    fun composerText(typed: String, voiceDraft: String?): String = voiceDraft ?: typed
+
     /** Descrição (TalkBack) do botão do composer. */
     @StringRes
     fun composerButtonDescription(button: LumeComposerButton): Int = when (button) {

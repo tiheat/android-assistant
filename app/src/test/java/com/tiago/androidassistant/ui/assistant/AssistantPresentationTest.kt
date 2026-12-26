@@ -282,4 +282,20 @@ class AssistantPresentationTest {
         )
         assertEquals(now, AssistPanelPresentation.exchange(before + now, since = 3L))
     }
+
+    @Test
+    fun `hint do composer - Transcrevendo so ao transcrever, igual para wake word e microfone`() {
+        for (state in allStates) {
+            val expected = if (state == AssistantState.Transcribing) R.string.assistant_input_transcribing else R.string.assistant_input_hint
+            assertEquals(state.toString(), expected, AssistantPresentation.composerHint(state))
+        }
+    }
+
+    @Test
+    fun `campo do composer mostra a fala transcrita e, sem ela, o texto digitado`() {
+        assertEquals("acende a luz", AssistantPresentation.composerText("", "acende a luz"))
+        assertEquals("acende a luz", AssistantPresentation.composerText("digitando", "acende a luz"))
+        assertEquals("digitando", AssistantPresentation.composerText("digitando", null))
+        assertEquals("", AssistantPresentation.composerText("", null))
+    }
 }

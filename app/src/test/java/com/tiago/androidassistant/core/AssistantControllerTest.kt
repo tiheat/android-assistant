@@ -1,6 +1,8 @@
 package com.tiago.androidassistant.core
 
+import com.tiago.androidassistant.R
 import com.tiago.androidassistant.audio.stt.SpeechRecognizer
+import com.tiago.androidassistant.ui.assistant.AssistantPresentation
 import com.tiago.androidassistant.audio.tts.SpeechSynthesizer
 import com.tiago.androidassistant.audio.tts.TtsEvent
 import com.tiago.androidassistant.audio.tts.TtsTimeouts
@@ -332,7 +334,7 @@ class AssistantControllerTest {
 
     private inner class Harness(
         scope: TestScope,
-        config: AssistantConfig = AssistantConfig(),
+        config: AssistantConfig = AssistantConfig(voiceDraftHoldMs = 0),
         logLlmDiagnostics: Boolean = true,
         diagnostics: AudioDiagnostics = AudioDiagnostics.None,
         agentTools: AgentTools = AgentTools.None,
@@ -978,7 +980,7 @@ class AssistantControllerTest {
 
     @Test
     fun `historico fica limitado as ultimas N trocas`() = runTest {
-        val h = Harness(this, AssistantConfig(maxHistoryExchanges = 2))
+        val h = Harness(this, AssistantConfig(maxHistoryExchanges = 2, voiceDraftHoldMs = 0))
         h.synth.autoFinish = true
         h.chat.reply = { msgs -> flow { emit(ChatChunk("r:" + msgs.last().content)) } }
         h.start()
@@ -1211,7 +1213,7 @@ class AssistantControllerTest {
     @Test
     fun `B2 - TTS que nao termina sem cauda para no teto do turno`() = runTest {
         // Invocação de uma interação só (sem escuta depois): a fala não vira cauda e o teto vale.
-        val h = Harness(this, AssistantConfig(replyTimeoutMs = 10_000))
+        val h = Harness(this, AssistantConfig(replyTimeoutMs = 10_000, voiceDraftHoldMs = 0))
         h.loadProgress = null
         h.invoke()
         runCurrent()
@@ -1290,7 +1292,7 @@ class AssistantControllerTest {
 
     @Test
     fun `B2 - LLM travado volta a escutar depois do teto`() = runTest {
-        val h = Harness(this, AssistantConfig(replyTimeoutMs = 10_000))
+        val h = Harness(this, AssistantConfig(replyTimeoutMs = 10_000, voiceDraftHoldMs = 0))
         h.chat.reply = {
             flow {
                 emit(ChatChunk("Começo"))
@@ -1352,6 +1354,83 @@ class AssistantControllerTest {
     private fun Harness.speakOnlyCommand() {
         mic.emit(SPEECH, times = 3)
         mic.emit(SILENCE, times = 2)
+    }
+
+    // Issue #98: a fala transcrita entra no campo do composer e é enviada sozinha, uma vez só.
+
+    private fun TestScope.draftHarness(): Harness {
+        val h = Harness(this, config = AssistantConfig(voiceDraftHoldMs = 400))
+        h.synth.autoFinish = true
+        return h
+    }
+
+    @Test
+    fun `wake word - fala transcrita fica no rascunho do composer e e enviada uma vez`() = runTest {
+        val h = draftHarness()
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Transcribing, h.state)
+        assertEquals("que horas são", h.controller.voiceDraft.value)
+        assertTrue("ainda sem balão nem pedido", h.controller.messages.value.isEmpty() && h.chat.requests.isEmpty())
+
+        advanceTimeBy(401)
+        runCurrent()
+        assertEquals(null, h.controller.voiceDraft.value)
+        assertEquals(listOf(MessageRole.USER, MessageRole.ASSISTANT), h.controller.messages.value.map { it.role })
+        assertEquals(1, h.chat.requests.size)
+    }
+
+    @Test
+    fun `microfone do composer - mesma apresentacao do rascunho que a wake word`() = runTest {
+        val h = draftHarness()
+        h.loadProgress = null
+        h.invoke()
+        runCurrent()
+        h.speakOnlyCommand()
+        runCurrent()
+        assertEquals(AssistantState.Transcribing, h.state)
+        assertEquals("que horas são", h.controller.voiceDraft.value)
+        assertEquals(AssistantPresentation.composerHint(h.state), R.string.assistant_input_transcribing)
+
+        advanceTimeBy(401)
+        runCurrent()
+        assertEquals(null, h.controller.voiceDraft.value)
+        assertEquals(1, h.chat.requests.size)
+        assertEquals(1, h.controller.messages.value.count { it.role == MessageRole.USER })
+    }
+
+    @Test
+    fun `sem texto transcrito ainda nao ha rascunho e cancelar durante a espera nao envia`() = runTest {
+        val h = draftHarness()
+        h.recognizer.gate = CompletableDeferred()
+        h.start()
+        runCurrent()
+        h.speakCommand()
+        runCurrent()
+        assertEquals(AssistantState.Transcribing, h.state)
+        assertEquals(null, h.controller.voiceDraft.value) // hint "Transcrevendo…" no composer
+
+        h.recognizer.gate!!.complete(Unit)
+        runCurrent()
+        assertEquals("que horas são", h.controller.voiceDraft.value)
+        h.controller.cancelTurn()
+        runCurrent()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(null, h.controller.voiceDraft.value)
+        assertTrue(h.chat.requests.isEmpty())
+        assertTrue(h.controller.messages.value.isEmpty())
+    }
+
+    @Test
+    fun `texto digitado nao passa pelo rascunho de voz`() = runTest {
+        val h = draftHarness()
+        h.controller.submitText("oi")
+        runCurrent()
+        assertEquals(null, h.controller.voiceDraft.value)
+        assertEquals(1, h.chat.requests.size)
     }
 
     @Test
@@ -1731,6 +1810,7 @@ class AssistantControllerTest {
         val h = Harness(this)
         val c = AssistantController(
             scope = backgroundScope,
+            config = AssistantConfig(voiceDraftHoldMs = 0),
             engineLoader = object : VoiceEngineLoader {
                 override suspend fun ensureModels(onProgress: (Float?) -> Unit, downloadMode: ModelDownloadMode) = Unit
                 override fun requiresDownload(): Boolean = false

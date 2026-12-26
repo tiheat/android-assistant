@@ -197,6 +197,8 @@ data class AssistantConfig(
     val wakeLockRefreshMs: Long = 5 * 60_000,
     /** Espera depois do fim do TTS antes de reabrir o microfone (cauda do alto-falante). */
     val reopenMicDelayMs: Long = 300,
+    /** Quanto a fala transcrita fica no campo do composer antes do envio automático (issue #98). */
+    val voiceDraftHoldMs: Long = 400,
     /**
      * Termos da wake word (minúsculas). Resposta que cita um deles mantém o microfone fechado
      * enquanto a fala da resposta completa termina (ADR 0031): o KWS não dispara com o próprio eco.

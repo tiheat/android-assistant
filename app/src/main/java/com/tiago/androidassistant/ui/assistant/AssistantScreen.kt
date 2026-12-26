@@ -200,11 +200,14 @@ fun AssistantContent(
 
     val composer: @Composable () -> Unit = {
         // Um só botão (issue #94): enviar com texto; sem texto, voz, ouvindo (toque cancela) ou Parar.
-        val button = AssistantPresentation.composerButton(ui.status, input.isNotBlank())
+        // Fala transcrita (wake word ou microfone) entra no campo e é enviada sozinha (issue #98): o
+        // botão segue "ouvindo" (sem segundo envio) e o campo ignora edições até o envio.
+        val drafting = ui.voiceDraft != null
+        val button = AssistantPresentation.composerButton(ui.status, input.isNotBlank() && !drafting)
         LumeComposer(
-            value = input,
-            onValueChange = { input = it },
-            placeholder = stringResource(R.string.assistant_input_hint),
+            value = AssistantPresentation.composerText(input, ui.voiceDraft),
+            onValueChange = { if (!drafting) input = it },
+            placeholder = stringResource(AssistantPresentation.composerHint(ui.status)),
             button = button,
             buttonDescription = stringResource(AssistantPresentation.composerButtonDescription(button)),
             onButton = {

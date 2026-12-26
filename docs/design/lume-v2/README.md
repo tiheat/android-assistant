@@ -134,7 +134,7 @@ Estados das Fases 3/4 (ADR 0026), só com tokens/componentes existentes (nenhum 
   e só a nota aparece.
 - **Pedido expirado / descartado / desbloqueio não confirmado:** `LumeNote` (`Lock`) informativa em
   vez do cartão de erro do painel.
-- Prints: `confirm`, `panel-confirming`, `panel-awaiting-unlock`, `panel-unlock-expired` e
+- Prints: `transcribe-text`, `transcribe-chat` (issue #98), `confirm`, `panel-confirming`, `panel-awaiting-unlock`, `panel-unlock-expired` e
   `settings-agent-locked-writes` ([`previews/fases-3-4/`](previews/fases-3-4/)).
 
 ### Conversa do modo agêntico

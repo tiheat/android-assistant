@@ -202,6 +202,15 @@ class AssistantController(
     /** Último aviso de uma interação que falhou (não para a sessão); `null` = nada. */
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
+    private val _voiceDraft = MutableStateFlow<String?>(null)
+
+    /**
+     * Fala já transcrita de um comando por voz (wake word ou microfone), em espera de virar a
+     * mensagem do turno (issue #98): a tela a escreve no campo do composer e o envio é automático,
+     * logo em seguida. `null` fora dessa janela. O STT é em lote: o texto chega inteiro, sem parciais.
+     */
+    val voiceDraft: StateFlow<String?> = _voiceDraft.asStateFlow()
+
     private val history = ConversationHistory(config.maxHistoryExchanges)
 
     private val _pendingUnlock = MutableStateFlow<PendingUnlock?>(null)
@@ -950,7 +959,7 @@ class AssistantController(
                         trace = trace,
                         // Pedido com o TTS falando: o áudio no canal tem eco da fala.
                         settleEcho = interruptedSpeech,
-                    ) ?: return
+                    )?.also { showVoiceDraft(it) } ?: return
                 }
             }
             converse(text, speak = focused, modality = trigger.modality, audio = audio, trace = trace)
@@ -963,6 +972,7 @@ class AssistantController(
             trace.fail(ErrorCategory.INTERACTION, e)
             warn(e.message ?: e.javaClass.simpleName, tone = focused)
         } finally {
+            _voiceDraft.value = null
             trace.end(cause)
         }
     }
@@ -1045,6 +1055,15 @@ class AssistantController(
             }
         }
 
+    /**
+     * Mostra a fala transcrita no composer por [AssistantConfig.voiceDraftHoldMs] antes do envio
+     * automático (a mensagem entra na conversa em [converse], que limpa o rascunho).
+     */
+    private suspend fun showVoiceDraft(text: String) {
+        _voiceDraft.value = text
+        if (config.voiceDraftHoldMs > 0) delay(config.voiceDraftHoldMs)
+    }
+
     /** VAD sobre o mesmo fluxo de áudio; devolve o comando ou `null` se ninguém falou. */
     private suspend fun captureCommand(
         vad: VoiceActivityDetector,
@@ -1117,6 +1136,7 @@ class AssistantController(
         trace: TurnTrace,
     ) {
         val current = settings()
+        _voiceDraft.value = null // o rascunho vira a mensagem do turno: um só envio
         addMessage(MessageRole.USER, text)
         if (!current.isConfigured) {
             trace.outcome(TurnOutcome.NOT_CONFIGURED)

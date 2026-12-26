@@ -122,6 +122,9 @@ object LumePreviewCatalog {
         "listen-chat" to AssistantUiState(status = AssistantState.Listening, configured = true, alwaysListening = true, messages = listOf(question, answered)),
         "capture" to AssistantUiState(status = AssistantState.Capturing(), configured = true),
         "transcribe" to AssistantUiState(status = AssistantState.Transcribing, configured = true),
+        // Issue #98: fala já transcrita (wake word ou microfone, a mesma apresentação) no campo do composer.
+        "transcribe-text" to AssistantUiState(status = AssistantState.Transcribing, configured = true, voiceDraft = "Acende a luz da sala"),
+        "transcribe-chat" to AssistantUiState(status = AssistantState.Transcribing, configured = true, messages = listOf(question, answered)),
         "think" to AssistantUiState(status = AssistantState.Thinking, configured = true, messages = listOf(question, streaming)),
         "speak" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(question, streaming)),
         // ADR 0031: texto completo, TTS terminando, wake word e envio já liberados (orelhas; Parar no composer).
@@ -433,6 +436,18 @@ private fun PreviewCapture() = LumePreviewCatalog.Render("capture", LumeThemeId.
 @Preview(name = "Principal · transcrevendo · Creme claro", widthDp = 360, heightDp = 800)
 @Composable
 private fun PreviewTranscribe() = LumePreviewCatalog.Render("transcribe", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · transcrevendo (hint) · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewTranscribeDark() = LumePreviewCatalog.Render("transcribe", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Principal · fala transcrita no campo · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewTranscribeText() = LumePreviewCatalog.Render("transcribe-text", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · fala transcrita no campo · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewTranscribeTextDark() = LumePreviewCatalog.Render("transcribe-text", LumeThemeId.MARE, dark = true)
 
 @Preview(name = "Principal · pensando · Maré escuro", widthDp = 360, heightDp = 800)
 @Composable

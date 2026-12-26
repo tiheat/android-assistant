@@ -2,7 +2,7 @@
 
 - **Status:** em andamento (implementado no [PR #92](https://github.com/tiheat/lume-android-assistant/pull/92); JVM e e2e no emulador verdes; eco real do alto-falante, fone/Bluetooth e teclado no aparelho `verificar`)
 - **Registrado em:** 26/12/2026
-- **Issues:** [#94](https://github.com/tiheat/lume-android-assistant/issues/94) (slot único no composer, painel sem botões), [#84](https://github.com/tiheat/lume-android-assistant/issues/84) (liberar wake word/envio após o
+- **Issues:** [#98](https://github.com/tiheat/lume-android-assistant/issues/98) (fala transcrita no composer), [#94](https://github.com/tiheat/lume-android-assistant/issues/94) (slot único no composer, painel sem botões), [#84](https://github.com/tiheat/lume-android-assistant/issues/84) (liberar wake word/envio após o
   texto e Parar), [#85](https://github.com/tiheat/lume-android-assistant/issues/85) (falar só quando a entrada
   for por voz) e o complemento de design da #84 (orelhas = disponível).
 - **Numeração:** 0029 é a telemetria do Sentry (#81) e o #78 usa 0032; este ficou com o 0031.
@@ -84,6 +84,17 @@ contínua, texto digitado (`Trigger.Text`) era respondido em voz alta (`speak = 
    escuta"). O painel perdeu Abrir/Fechar: tocar fora/voltar fecham e calam a fala, arrastar para
    cima abre o app; TalkBack: scrim "Fechar o painel" e ações "Abrir o app"/"Fechar o painel" no
    cabeçalho. A privacidade da tela bloqueada, a confirmação e o desbloqueio não mudam.
+9. **Fala transcrita no composer, um só jeito de falar ([issue #98](https://github.com/tiheat/lume-android-assistant/issues/98)).**
+   Wake word e microfone do composer já são o mesmo fluxo (`listenForCommand`); agora a tela também
+   os apresenta igual: sem texto, o hint do campo é **"Transcrevendo…"** (`AssistantPresentation.composerHint`,
+   `assistant_input_transcribing`, lido pelo TalkBack) e, quando o resultado chega, o controlador o
+   publica em `voiceDraft` e a tela o **escreve no campo** (`composerText`) por `voiceDraftHoldMs`
+   (400 ms) antes do **envio automático** (`converse`, que limpa o rascunho: um único turno e uma
+   única mensagem; não há balão separado). O STT é em lote (Whisper no aparelho ou LiteLLM), sem
+   parciais; se um motor com parciais entrar, basta atualizar `voiceDraft` conforme chegam. Durante o
+   rascunho o botão segue "ouvindo" (tocar cancela e descarta o rascunho), o campo ignora edições e
+   texto digitado não passa por esse caminho. Fora do escopo: o "sim/não" da confirmação segue sem
+   rascunho (só o hint, pois o estado também é Transcribing).
 7. **Disponibilidade com fonte única: orelhas.** `AssistantState.isAvailable` (ouvindo a wake word,
    o comando, a confirmação ou falando com a escuta liberada) decide as **orelhas** do orbe
    (`AssistantPresentation.ears` → `LumeOrb(ears = …)` na tela e no painel) e as mini ondas em
@@ -119,6 +130,7 @@ contínua, texto digitado (`Trigger.Text`) era respondido em voz alta (`speak = 
 | JVM (`AssistantControllerTest`, `AssistantPresentationTest`), `mise run check` | verde (26/12/2026) |
 | e2e smoke no emulador próprio API 30 (12 testes + passe de permissão negada) | verde (26/12/2026) |
 | e2e Full novos/alterados (V-01, V-09 com KWS real, V-15, S-02, S-06, S-07, L-04, L-15, L-16) no emulador API 30 | verde (26/12/2026, `TEST_CLASS`) |
+| Fala transcrita no composer (hint "Transcrevendo…", texto no campo, envio automático único; wake word = microfone): `AssistantControllerTest`/`AssistantPresentationTest`, `ComposerFalaDeviceTest` (V-16), previews `transcribe`/`transcribe-text` | JVM verde; instrumentado no emulador (ver PR #92); aparelho `verificar` |
 | Eco real: wake word não dispara com a própria fala no alto-falante do A32 (volume alto e médio) | `verificar` |
 | "oi, Lume" falado durante a cauda interrompe e captura o comando sem pegar o eco | `verificar` |
 | Fone com fio/Bluetooth: cauda + KWS (rota de áudio, foco, atraso do BT) | `verificar` |
