@@ -5,9 +5,14 @@ Escreve o YAML de treino em $WW_DATA/runs/<nome>/training_parameters.yaml e cham
 `python -m microwakeword.model_train_eval` (pacote microWakeWord, Apache-2.0).
 
 Uso: python -I train.py --name v1 [--steps 20000] [--neg-weight 20] [--train 0]
+     python -I train.py --name v5 --recipe configs/v5.yaml [--init-from v3]   (v5, issue #91)
+
+--recipe troca a lista de conjuntos de features (e pesos) pela do arquivo YAML; --init-from copia o
+checkpoint (`restore/`) de outro run para começar dos pesos dele (ajuste fino).
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -28,6 +33,8 @@ def main():
     ap.add_argument("--target-faph", type=float, default=0.5)
     ap.add_argument("--train", type=int, default=1)
     ap.add_argument("--specaug", type=int, default=0, help="1 liga SpecAugment leve")
+    ap.add_argument("--recipe", type=Path, help="YAML com feature_root e features (substitui a lista)")
+    ap.add_argument("--init-from", help="run cujo checkpoint inicia este (ajuste fino)")
     a = ap.parse_args()
 
     run = DATA / "runs" / a.name
@@ -61,6 +68,18 @@ def main():
         "minimization_metric": "ambient_false_positives_per_hour",
         "maximization_metric": "average_viable_recall",
     }
+    if a.recipe:
+        rec = yaml.safe_load(a.recipe.read_text())
+        root = DATA / rec.get("feature_root", "features")
+        cfg["features"] = [dict(f, features_dir=str(root / f.pop("set")), type="mmap") for f in rec["features"]]
+        for k in ("negative_class_weight", "positive_class_weight", "learning_rates", "training_steps"):
+            if k in rec:
+                cfg[k] = rec[k]
+    if a.init_from:
+        src = DATA / "runs" / a.init_from / "model" / "restore"
+        dst = run / "model" / "restore"
+        if not dst.exists():
+            shutil.copytree(src, dst)
     yml = run / "training_parameters.yaml"
     yml.write_text(yaml.dump(cfg))
     cmd = [

@@ -34,7 +34,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evaluate import REFRACTORY_S, SR, THRESHOLDS, load, make_det  # noqa: E402
 
-LEAD_S = 2.0  # contexto antes de cada recorte (aquece o streaming)
+LEAD_S = 2.0  # silêncio sintético antes de sessões positivas (aquece o streaming; nunca áudio de fora da sessão)
 
 
 def concat_windows(d: Path):
@@ -130,6 +130,7 @@ def main():
     ap.add_argument("--neg-dir", type=Path, action="append", default=[])
     ap.add_argument("--noise-list", type=Path)
     ap.add_argument("--cue-s", type=float, default=4.0)
+    ap.add_argument("--manifest", default="manifest.tsv", help="ex.: manifest_test.tsv (só held-out)")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
 
@@ -138,7 +139,7 @@ def main():
     sessions = []
     if a.real:
         stream, t0 = concat_windows(a.real / "collect")
-        with open(a.real / "manifest.tsv") as f:
+        with open(a.real / a.manifest) as f:
             for row in csv.reader(f, delimiter="\t"):
                 sid, kind, st, en, cues = row[0], row[1], int(row[2]), int(row[3]), row[4]
                 sessions.append((sid, kind, st, en, [int(c) for c in cues.split(",") if c]))
@@ -152,13 +153,18 @@ def main():
         for d in a.neg_dir:
             out[f"negdir:{d.name}"] = eval_neg(det, concat_windows(d)[0])
         for sid, kind, st, en, cues in sessions:
-            i0 = max(0, int((st - t0) / 1000 * SR - LEAD_S * SR))
-            i1 = min(len(stream), int((en - t0) / 1000 * SR))
-            lead = ((st - t0) / 1000 * SR - i0) / SR
-            audio = stream[i0:i1]
+            # Só o áudio da própria sessão [st, en]: nada de LEAD_S do stream real (que no split
+            # held-out poderia ser trecho de treino e inflaria o denominador de FA/h).
+            s0 = max(0, int((st - t0) / 1000 * SR))
+            s1 = min(len(stream), int((en - t0) / 1000 * SR))
+            sess = stream[s0:s1]
             if kind == "neg":
-                out[sid] = eval_neg(det, audio)
+                out[sid] = eval_neg(det, sess)
                 continue
+            # Positivas/jar: aquece com piso sintético (como o pad do evaluate.py), sem áudio externo.
+            pre = np.clip(np.random.default_rng(0).normal(0, 3.0, int(LEAD_S * SR)), -32768, 32767).astype(np.int16)
+            audio = np.concatenate([pre, sess])
+            lead = LEAD_S
             rel = [(c - st) / 1000 + lead for c in cues]
             out[sid] = eval_pos(det, audio, rel, a.cue_s, lead)
             if noises and sid in ("p1_perto", "p2_mesa_1m", "j1_perto", "j2_mesa_1m"):
