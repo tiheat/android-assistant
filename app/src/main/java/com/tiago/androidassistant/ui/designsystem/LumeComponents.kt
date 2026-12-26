@@ -59,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -130,28 +132,64 @@ fun LumeTone.accent(): Color = with(AppTheme.colors) {
 // Fundo e estrutura
 // ---------------------------------------------------------------------------------------------
 
-/** Fundo da tela com os brilhos orgânicos `glowA` (topo direito) e `glowB` (base esquerda). */
+/**
+ * Fundo da tela com os brilhos orgânicos `glowA` (topo direito) e `glowB` (base esquerda).
+ *
+ * Com [animate] (só em primeiro plano e sem "remover animações", ver [rememberAmbientMotionEnabled]),
+ * os dois círculos derivam devagar e "respiram" em períodos diferentes (tokens `backdrop*` de
+ * [LumeMotion]). O valor animado é lido só na fase de desenho (sem recomposição); sem [animate] o
+ * desenho é o estático de sempre.
+ */
 @Composable
-fun LumeBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun LumeBackground(
+    modifier: Modifier = Modifier,
+    animate: Boolean = rememberAmbientMotionEnabled(),
+    content: @Composable BoxScope.() -> Unit,
+) {
     val colors = AppTheme.colors
+    val motion = AppTheme.motion
+    val phaseA = rememberBackdropPhase(animate, motion.backdropDriftAMs)
+    val phaseB = rememberBackdropPhase(animate, motion.backdropDriftBMs)
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .drawBehind {
+            .drawWithCache {
                 val r = size.maxDimension * 0.75f
-                drawCircle(
-                    Brush.radialGradient(listOf(colors.glowA, colors.glowA.copy(alpha = 0f)), center = Offset(size.width, 0f), radius = r),
-                    radius = r,
-                    center = Offset(size.width, 0f),
-                )
-                drawCircle(
-                    Brush.radialGradient(listOf(colors.glowB, colors.glowB.copy(alpha = 0f)), center = Offset(0f, size.height * 0.85f), radius = r * 0.7f),
-                    radius = r * 0.7f,
-                    center = Offset(0f, size.height * 0.85f),
-                )
+                val rB = r * 0.7f
+                val baseA = Offset(size.width, 0f)
+                val baseB = Offset(0f, size.height * 0.85f)
+                val drift = size.maxDimension * motion.backdropDriftFraction
+                // Brushes em coordenadas locais (centro na origem); o círculo é transladado/escalado ao desenhar.
+                val brushA = Brush.radialGradient(listOf(colors.glowA, colors.glowA.copy(alpha = 0f)), center = Offset.Zero, radius = r)
+                val brushB = Brush.radialGradient(listOf(colors.glowB, colors.glowB.copy(alpha = 0f)), center = Offset.Zero, radius = rB)
+                onDrawBehind {
+                    val a = phaseA.value
+                    val b = phaseB.value
+                    // Fase 0..1: cada círculo se afasta do canto (para dentro da tela) e volta.
+                    withTransform({
+                        translate(baseA.x - drift * a, baseA.y + drift * a)
+                        scale(1f + motion.backdropBreathScale * a, 1f + motion.backdropBreathScale * a, Offset.Zero)
+                    }) { drawCircle(brushA, radius = r, center = Offset.Zero) }
+                    withTransform({
+                        translate(baseB.x + drift * b, baseB.y - drift * b)
+                        scale(1f + motion.backdropBreathScale * b, 1f + motion.backdropBreathScale * b, Offset.Zero)
+                    }) { drawCircle(brushB, radius = rB, center = Offset.Zero) }
+                }
             },
         content = content,
+    )
+}
+
+/** Fase 0..1 (vai e volta) de um círculo do fundo; constante 0 quando [animate] é falso. */
+@Composable
+private fun rememberBackdropPhase(animate: Boolean, periodMs: Int): State<Float> {
+    if (!animate) return remember { mutableStateOf(0f) }
+    return rememberInfiniteTransition(label = "lume-backdrop").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(periodMs, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "backdrop-$periodMs",
     )
 }
 

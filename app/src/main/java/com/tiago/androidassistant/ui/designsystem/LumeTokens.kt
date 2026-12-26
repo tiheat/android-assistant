@@ -213,6 +213,13 @@ data class LumeMotion(
     val chipWaveMs: Int = 900,
     val chipWaveStaggerMs: Int = 150,
     val chipWaveMinScale: Float = 0.45f,
+    /** Círculos do fundo: período (ms) de ida e volta de cada brilho (primos entre si, para não sincronizar). */
+    val backdropDriftAMs: Int = 22000,
+    val backdropDriftBMs: Int = 29000,
+    /** Deriva máxima, como fração da maior dimensão da tela. */
+    val backdropDriftFraction: Float = 0.06f,
+    /** Aumento máximo de escala ("respiração") do brilho. */
+    val backdropBreathScale: Float = 0.08f,
 )
 
 /** Parâmetros do gesto do painel (spec do painel, "Gestos e animação do swipe up"). */

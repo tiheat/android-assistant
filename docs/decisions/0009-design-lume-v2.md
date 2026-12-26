@@ -136,3 +136,7 @@ O ícone de 3 barras do selo de estado agora pulsa em onda **só ao ouvir** (agu
 - [ADR 0010 — guardrails do Design System](0010-design-system-guardrails.md)
 - [PR #7 — guardrails de Design System e documentação de design](https://github.com/tiheat/lume-android-assistant/pull/7)
 - [PR #23 — Lume v2 + Design System](https://github.com/tiheat/lume-android-assistant/pull/23)
+
+## Atualização — círculos de fundo animados (26/12/2026, `feat/animar-circulos-fundo`)
+
+Os dois brilhos circulares do `LumeBackground` (`glowA` no topo direito, `glowB` na base esquerda) passam a derivar devagar para dentro da tela e a "respirar" (escala), em períodos diferentes (22 s e 29 s, ida e volta, `FastOutSlowInEasing`), para nunca sincronizarem. Tokens novos em `LumeMotion`: `backdropDriftAMs`, `backdropDriftBMs`, `backdropDriftFraction` (6% da maior dimensão) e `backdropBreathScale` (+8%); detalhes em [design-system.md](lume-v2/design-system.md). Vale em todas as telas que usam `LumeBackground` (principal/ouvindo, painel, Configurações). Leve: o valor animado é lido só na fase de desenho (sem recomposição), os brushes ficam em cache por tamanho/tema e a animação só roda com a tela RESUMED e sem "remover animações" (`rememberAmbientMotionEnabled`); caso contrário o desenho é o estático de antes. Alpha e cores dos glows não mudam (legibilidade/contraste intactos). Previews: `backdrop` (estático) e `backdrop-motion` no `LumePreviewCatalog`. Consumo de bateria em movimento contínuo e validação no A32 `verificar`.

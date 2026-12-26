@@ -140,6 +140,10 @@ As previews fazem parte do código e passam pelo mesmo guardrail: nada de cores/
   - Prints versionados no repositório (ex.: `docs/design/lume-v2/previews/`) devem ser referenciados no corpo do PR por URL **fixada no commit** (`https://raw.githubusercontent.com/<owner>/<repo>/<sha>/docs/...`), nunca pelo nome do branch. O link de branch quebra quando o branch é apagado depois do merge; commits de PR continuam acessíveis pelo GitHub (`refs/pull/N/head`) mesmo com squash. Depois do merge, a referência estável é o caminho do arquivo na `main`.
 - **Ao migrar telas para o Design System**: atualize a documentação da tela/tokens e reduza a baseline em `config/design-system-baseline.txt`.
 
+## Fundo animado (círculos de brilho)
+
+`LumeBackground` desenha os dois círculos `glowA`/`glowB` e, por padrão, os anima de leve (deriva + respiração, tokens `motion.backdrop*` em `LumeMotion`; tabela em [lume-v2/design-system.md](lume-v2/design-system.md)). Estados: animado só com a tela RESUMED e sem "remover animações" (`rememberAmbientMotionEnabled()`); caso contrário, estático idêntico ao anterior. Passe `animate = false` para forçar o estático. Previews: `backdrop` (estático) e `backdrop-motion` no `LumePreviewCatalog` — o catálogo renderiza estático por padrão (prints reproduzíveis) e o sufixo `-motion` liga o movimento. Decisão: [ADR 0009](../decisions/0009-design-lume-v2.md).
+
 ## Ícone e splash do Lume
 
 Decisão no [ADR 0021](../decisions/0021-rebrand-lume.md). Conceito **A, a carinha do Lume**. O ícone
