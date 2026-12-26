@@ -32,6 +32,9 @@ uv pip install --no-deps openwakeword==0.6.0   # só para o baseline
 | Espectrogramas (augment + mmap) | `python -I tools/wakeword/build_features.py` | ~10 min |
 | Treino + conversão streaming/int8 | `python -I tools/wakeword/train.py --name v3 --steps 30000 --specaug 1` | ~25 min |
 | Avaliação em áudio bruto (mesmo protocolo p/ todos) | `python -I tools/wakeword/evaluate.py --det mww:<tflite> ...` | ~10 min |
+| Coleta guiada de voz real no A32 (app debug, `collect=1`) | `tools/wakeword/a32_collect.sh setup\|run\|pull\|teardown` | ~35 min |
+| Scores por clipe (gravações avulsas, ex. gravador do celular → 16 kHz) | `python -I tools/wakeword/eval_clips.py --det ... --group perto=DIR --group 1m=DIR` | ~1 min |
+| Avaliação nas gravações reais | `python -I tools/wakeword/eval_real.py --det mww:<tflite> --det oww:<onnx> --real $WW_DATA/real/<data>` | ~5 min |
 
 `gen_tts.py` e `build_features.py` são retomáveis (marcadores `.done*`). Splits: treino/val com
 Piper + Piper multi-locutor + Kokoro (seeds diferentes); **teste com o `say` do macOS**, motor que o
