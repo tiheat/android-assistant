@@ -178,6 +178,8 @@ data class LumeSizes(
     val panelMaxMessages: Dp = 300.dp,
     val panelSheetMaxWidth: Dp = 560.dp,
     val divider: Dp = 1.dp,
+    /** Abaixo desta altura (celular deitado) a principal põe conversa e controles lado a lado. */
+    val compactHeight: Dp = 480.dp,
 )
 
 /** Durações (ms) e parâmetros de movimento (seção 9). As specs ficam em [LumeAnimations]. */

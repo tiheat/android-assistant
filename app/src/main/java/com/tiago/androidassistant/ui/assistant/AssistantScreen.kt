@@ -6,22 +6,27 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,7 +151,13 @@ fun AssistantScreen(
     )
 }
 
-/** Tela principal sem estado: o mesmo conteúdo nas previews e no app. */
+/**
+ * Tela principal sem estado: o mesmo conteúdo nas previews e no app (ADR 0029). Com altura de
+ * janela compacta (celular deitado) a conversa e os controles ficam lado a lado; empilhados, os
+ * controles ocupavam a altura toda e a conversa sumia depois de girar. Digitando (teclado aberto),
+ * avisos, "Sempre ouvindo" e os botões principais saem até o teclado fechar, pelo mesmo motivo.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AssistantContent(
     ui: AssistantUiState,
@@ -155,66 +166,131 @@ fun AssistantContent(
     modifier: Modifier = Modifier,
 ) {
     val spacing = AppTheme.spacing
+    // Antes de qualquer ramo do layout: a chave posicional do rememberSaveable não muda ao girar
+    // (retrato ↔ paisagem), então rascunho e posição da conversa são restaurados.
     var input by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    AutoScrollToEnd(listState, ui.messages.size, ui.messages.lastOrNull()?.text?.length ?: 0)
     val phase = AssistantPresentation.phase(ui.status, ui.micPermissionDenied)
+    val typing = WindowInsets.isImeVisible
+
+    // Avisos e "Sempre ouvindo": fora enquanto o teclado está aberto.
+    val secondary: @Composable () -> Unit = {
+        if (!typing) {
+            Notices(ui, ignoringBattery, actions)
+            if (AssistantPresentation.showAlwaysListening(ui.status, ui.micPermissionDenied)) {
+                LumeCard {
+                    LumeSwitchRow(
+                        title = stringResource(R.string.assistant_always_title),
+                        description = stringResource(if (ui.alwaysListening) R.string.assistant_always_on else R.string.assistant_always_off),
+                        checked = ui.alwaysListening,
+                        onCheckedChange = actions.onAlwaysListening,
+                        icon = LumeIcons.Headphones,
+                        tone = LumeTone.PRIMARY,
+                    )
+                }
+            }
+        }
+    }
+
+    // Campo de texto (sempre) e botões principais (fora enquanto o teclado está aberto).
+    val primary: @Composable () -> Unit = {
+        val canSend = AssistantPresentation.canSend(ui.status)
+        LumeComposer(
+            value = input,
+            onValueChange = { input = it },
+            placeholder = stringResource(R.string.assistant_input_hint),
+            sendDescription = stringResource(R.string.assistant_send),
+            onSend = {
+                actions.onSend(input)
+                input = ""
+            },
+            sendEnabled = canSend && input.isNotBlank(),
+        )
+        if (!typing) MainActions(ui.status, actions)
+    }
 
     LumeBackground(modifier) {
-        Column(
+        // A altura da janela (sem o teclado) decide o layout: abrir o teclado em retrato não troca a
+        // tela para lado a lado.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
-                .imePadding()
-                .padding(horizontal = spacing.screenH),
+                .systemBarsPadding(),
         ) {
-            // Topo limpo: só as ações úteis à direita (sem título "Assistente" nem bolinha).
-            Row(
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = spacing.xs),
+            val compactHeight = maxHeight < AppTheme.sizes.compactHeight
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(horizontal = spacing.screenH),
             ) {
-                if (ui.messages.isNotEmpty()) {
-                    LumeTextAction(stringResource(R.string.assistant_clear), actions.onClear)
-                    Spacer(Modifier.padding(start = spacing.xxs))
+                // Topo limpo: só as ações úteis à direita (sem título "Assistente" nem bolinha).
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = spacing.xs),
+                ) {
+                    if (ui.messages.isNotEmpty()) {
+                        LumeTextAction(stringResource(R.string.assistant_clear), actions.onClear)
+                        Spacer(Modifier.padding(start = spacing.xxs))
+                    }
+                    LumeIconButton(LumeIcons.Settings, stringResource(R.string.action_open_settings), actions.onOpenSettings)
                 }
-                LumeIconButton(LumeIcons.Settings, stringResource(R.string.action_open_settings), actions.onOpenSettings)
-            }
 
-            if (ui.messages.isEmpty()) {
-                Hero(ui, phase, actions, Modifier.weight(1f))
-            } else {
-                CompactHeader(ui, phase)
-                Conversation(ui.messages, Modifier.weight(1f))
-            }
+                if (compactHeight) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(spacing.cardGap),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        ) {
+                            if (ui.messages.isEmpty()) {
+                                Hero(ui, phase, actions, Modifier.weight(1f))
+                            } else {
+                                Conversation(ui.messages, listState, Modifier.weight(1f))
+                            }
+                        }
+                        // Estado e avisos rolam; o campo e os botões ficam sempre à vista embaixo.
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(spacing.cardGap),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(bottom = spacing.sm),
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(spacing.cardGap),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                if (ui.messages.isNotEmpty()) CompactHeader(ui, phase)
+                                secondary()
+                            }
+                            primary()
+                        }
+                    }
+                } else {
+                    if (ui.messages.isEmpty()) {
+                        Hero(ui, phase, actions, Modifier.weight(1f))
+                    } else {
+                        CompactHeader(ui, phase)
+                        Conversation(ui.messages, listState, Modifier.weight(1f))
+                    }
 
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.cardGap), modifier = Modifier.padding(bottom = spacing.sm)) {
-                Notices(ui, ignoringBattery, actions)
-                if (AssistantPresentation.showAlwaysListening(ui.status, ui.micPermissionDenied)) {
-                    LumeCard {
-                        LumeSwitchRow(
-                            title = stringResource(R.string.assistant_always_title),
-                            description = stringResource(if (ui.alwaysListening) R.string.assistant_always_on else R.string.assistant_always_off),
-                            checked = ui.alwaysListening,
-                            onCheckedChange = actions.onAlwaysListening,
-                            icon = LumeIcons.Headphones,
-                            tone = LumeTone.PRIMARY,
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.cardGap), modifier = Modifier.padding(bottom = spacing.sm)) {
+                        secondary()
+                        primary()
                     }
                 }
-                val canSend = AssistantPresentation.canSend(ui.status)
-                LumeComposer(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = stringResource(R.string.assistant_input_hint),
-                    sendDescription = stringResource(R.string.assistant_send),
-                    onSend = {
-                        actions.onSend(input)
-                        input = ""
-                    },
-                    sendEnabled = canSend && input.isNotBlank(),
-                )
-                MainActions(ui.status, actions)
             }
         }
     }
@@ -393,11 +469,7 @@ private fun MainActions(status: AssistantState, actions: AssistantActions) {
 }
 
 @Composable
-private fun Conversation(messages: List<ConversationMessage>, modifier: Modifier = Modifier) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
-    }
+private fun Conversation(messages: List<ConversationMessage>, listState: LazyListState, modifier: Modifier = Modifier) {
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),

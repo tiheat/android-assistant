@@ -149,6 +149,9 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 | U-03 | Full | escuta ligada pela tela | recriar a Activity (rotação/tema/idioma) | escuta continua, mic não reabre | `E2eUiDeviceTest#u03_recriarActivityMantemAEscuta` |
 | U-04 | Smoke | RECORD_AUDIO revogada antes | "Iniciar escuta" → "Não permitir" | aviso "Permissão de microfone negada" + "Abrir ajustes"; nada sobe | `E2ePermissionDeniedDeviceTest#u04_microfoneNegadoAvisaEOfereceAjustes` (passe próprio) |
 | U-05 | Full | — | semântica do Lume | região viva do estado, rótulos, scrim | `LumeSemanticsDeviceTest`, `TranscriptionCardDeviceTest` |
+| U-06 | Full | app aberto, LLM fake | digitar e enviar texto, digitar um rascunho; girar para paisagem e voltar | conversa e rascunho continuam na tela; 1 pedido só (turno não repete) | `E2eRotationDeviceTest#u06_rotacaoMantemConversaERascunho`; JVM: `ConversationScrollTest` |
+| U-07 | Full | Configurações abertas | digitar URL base e modelo sem salvar; girar; recriar | continua em Configurações com o texto digitado (nada salvo) | `E2eRotationDeviceTest#u07_rotacaoEmConfiguracoesMantemRascunho`; JVM: `SettingsViewModelTest` |
+| U-08 | Full | painel da invocação capturando | girar o painel | sem nova invocação: microfone não reabre, uma captura, nada ao LLM | `E2eRotationDeviceTest#u08_rotacaoDoPainelNaoRefazAInvocacao` |
 
 ### Voz de saída (TTS)
 

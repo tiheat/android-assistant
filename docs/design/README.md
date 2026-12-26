@@ -63,6 +63,23 @@ O que ele verifica fora de `ui/designsystem` (ignorando comentários, strings e 
 
 Para atualizar a baseline depois de uma migração, rode o guardrail: a falha mostra a baseline sugerida com as contagens atuais; copie as linhas atualizadas para `config/design-system-baseline.txt` (nunca adicione contagens para código novo).
 
+## Estado de tela e rotação
+
+Girar a tela recria a Activity (sem `configChanges`, [ADR 0029](../decisions/0029-estado-na-rotacao.md)). Regras:
+
+- estado de UI que o usuário mexe (texto digitado, aberto/fechado, aba) fica em `rememberSaveable`, inclusive nos componentes do DS (ex.: `LumeExpandable`);
+- formulários com rascunho e ações assíncronas (salvar, testar) ficam num ViewModel com o escopo dele, não em `remember`/`rememberCoroutineScope`; ler o que está salvo uma vez só;
+- efeitos de "rolar ao fim"/animar na entrada não podem disparar só porque a tela foi recriada;
+- `rememberSaveable` que precisa sobreviver à troca retrato ↔ paisagem fica antes de qualquer ramo de layout (a chave é posicional).
+
+**Principal com altura compacta** (janela, sem o teclado, abaixo de `AppTheme.sizes.compactHeight` = 480 dp — celular deitado): conversa ou orbe à esquerda; à direita, estado e avisos rolando, com o campo e os botões principais fixos embaixo. **Digitando** (teclado aberto, retrato ou paisagem), avisos, "Sempre ouvindo" e os botões principais saem até o teclado fechar; ficam conversa, estado e campo. Antes, empilhado, os controles ocupavam a altura toda e a conversa/orbe sumiam ao girar.
+
+| Antes (deitado, sem orbe) | Depois — falando, Creme claro | Depois — ouvindo, Maré escuro |
+| --- | --- | --- |
+| ![antes](rotacao/antes-paisagem-inicio-creme-claro.png) | ![falando](rotacao/paisagem-falando-creme-claro.png) | ![ouvindo](rotacao/paisagem-ouvindo-mare-escuro.png) |
+
+Retrato inalterado: [retrato-falando-creme-claro.png](rotacao/retrato-falando-creme-claro.png). Previews: `Principal · … · paisagem` em `LumePreviewCatalog`.
+
 ## Previews do Compose e prints no PR
 
 Toda PR que mexe em tela (layout, componente, tema, estado visual) precisa mostrar como ficou. O combinado é anexar prints das previews do Compose no corpo do PR.

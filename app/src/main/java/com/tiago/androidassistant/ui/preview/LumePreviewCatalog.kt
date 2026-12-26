@@ -466,3 +466,13 @@ private fun PreviewAgentLockedWrites() = LumePreviewCatalog.Render("settings-age
 @Preview(name = "Design System · galeria · Creme claro", widthDp = 360, heightDp = 1000)
 @Composable
 private fun PreviewGallery() = LumePreviewCatalog.Render("ds-gallery", LumeThemeId.CREME, dark = false)
+
+// Celular deitado (ADR 0029): conversa e controles lado a lado.
+
+@Preview(name = "Principal · falando · paisagem · Creme claro", widthDp = 800, heightDp = 360)
+@Composable
+private fun PreviewSpeakLandscape() = LumePreviewCatalog.Render("speak", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · ouvindo · paisagem · Maré escuro", widthDp = 800, heightDp = 360)
+@Composable
+private fun PreviewListenLandscapeDark() = LumePreviewCatalog.Render("listen", LumeThemeId.MARE, dark = true)
