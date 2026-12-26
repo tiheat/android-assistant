@@ -4,13 +4,10 @@ Registro versionado das decisões, planos, validações e pendências do projeto
 o que antes ficava espalhado entre README, `docs/design/`, `AGENTS.md`, descrições de PRs e notas
 de sessão.
 
-**Estado consultado em:** 22/12/2026 (horário local, UTC-3), `main` em `5aa38d7` (merge do PR #10,
-TTS via LiteLLM; antes, #22 em `f884372`, #24 em `e00cfa9`, #23 em `b902890`, #15 em `0dc0c0e`, #13
-em `2cafbee`, #20 em `bcbd069`, #21 em `840fb38`, #19 em `ba73065`, #18 em `a35f3f2` e #17 em
-`0ce39c6`). Aberto: PR #12 (STT, em revisão) (`gh`, ver abaixo). Atualizado pelo PR #12 no rebase
-sobre `5aa38d7`; CI da `main` pós-#16 verde.
+**Estado consultado em:** 26/12/2026 (horário local, UTC-3), `main` em `0b93404` (rotação/ADR 0029;
+ADRs 0028/0029 já na `main`, validação do v5 no PR #96 em revisão).
 **Fontes:** código e docs da `main`, PRs e runs (`gh`), notas de estado do projeto (Project
-knowledge, 22/12/2026) e a especificação aprovada do Lume v2, versionada em
+knowledge, 26/12/2026) e a especificação aprovada do Lume v2, versionada em
 [`docs/design/lume-v2/`](../design/lume-v2/README.md) pelo PR #23 (as propostas locais
 `docs/design-proposals/` seguem fora do repositório).
 
@@ -66,7 +63,7 @@ versionado junto do código.
 | [0024](0024-ferramentas-agente-fase-2.md) | Ferramentas do agente, fase 2: `tool_calls` no SSE, laço no app (4 voltas, 8 s/ferramenta, 120 s), modo bloqueado só leitura (guarda do app), alias por estado (`leve`/`medio`), perfis separados opt-in, `buscar_web` | em andamento (validado contra o LiteLLM real em emulador/JVM, `allowed_tools` aplicado; voz e A32/S23 `verificar`) |
 | [0025](0025-r8-minify-release.md) | R8 no release: minify/ofuscação (full mode), `shrinkResources`, keep só para JNI do sherpa-onnx/ORT, mapping ao Sentry | em andamento (check, `release-smoke` API 37 e LLM fake/download no API 30 verdes; dex −84%, APK −5,3%; Whisper com fala, upload do mapping e A32 `verificar`; entra no 0.1.4, que vai ao teste interno para essa validação; o 0.1.3 saiu sem R8) |
 | [0026](0026-ferramentas-agente-fases-3-4.md) | Ferramentas do agente, fases 3 e 4: `solicitar_desbloqueio` e pedido pendente (2 min, mesmo período de bloqueio, `requestDismissKeyguard` + `ACTION_USER_PRESENT`, retomada desbloqueada sem confirmação extra), escrita por risco (reversível × sensível pelos argumentos; desconhecida = sensível) e confirmação por voz no aparelho (5 s após a cauda de 300 ms; silêncio/ambíguo = não) | em andamento (JVM e emulador; LiteLLM/HA reais, bouncer e voz no A32/S23 `verificar`) |
-| [0027](0027-wake-word-oi-lume-microwakeword.md) | Wake word "oi, lume" com microWakeWord (modelo próprio Apache-2.0, dados permissivos, treino no Mac) | em andamento — etapa 1 concluída: pipeline em `tools/wakeword/`; candidato v3 (61 KB) ainda abaixo do `hey_jarvis` no teste com voz desconhecida; motor padrão inalterado; integração e A32 pendentes |
+| [0027](0027-wake-word-oi-lume-microwakeword.md) | Wake word "oi, lume" com microWakeWord (modelo próprio Apache-2.0, dados permissivos, treino no Mac) | em andamento — etapa 1 concluída: pipeline em `tools/wakeword/`; candidato v3 (61 KB) ainda abaixo do `hey_jarvis` no teste com voz desconhecida; motor padrão inalterado; etapa 2 (v3 com voz real no A32): coleta guiada (110 "oi, lume", 30 "hey jarvis", 15 min negativos): v3 45% @0,5 (80% perto, 25% a 1 m), dispara em frases parecidas com "lume"; **v5 (issue #91) treinado e avaliado**: fine-tune do v3 com hard negatives/mineração/mídia privada (Jellyfin/Dispatcharr) e voz real no treino; recall real held-out 100% (40/40) e 20/20 nos clipes externos, mas frases parecidas ainda 20 disparos/2 min (v3: 22), FA/h pior em ruído/música (12,4 vs 2,5) e filmes/séries (22,5 vs 5,0), recall sintético 65% (v3: 83%); v5 não pronto, próximo v6; integração pendente |
 | [0028](0028-agp-9-r8-otimizado.md) | AGP 9.5.3 + Gradle 9.6.1 (Kotlin embutido, sem suppress do `compileSdk` 37); R8 com redução de recursos otimizada e reempacotamento de classes (padrões do AGP 9, sem opt-out); tabela de símbolos nativos no AAB (`SYMBOL_TABLE`, NDK 30.0 fixado; só o JNI Java do ORT contribui) | em andamento (check, `release-inspect` e smokes no emulador API 37; dex −3,4%; Play Console da próxima versão e A32 `verificar`) |
 | [0029](0029-telemetria-pipeline-voz.md) | Telemetria do pipeline de voz no Sentry: porta `Telemetry` com vocabulário fechado (enums/números/booleanos), spans `voice.turn`/`voice.prepare` a 100%, logs e erros tratados com teto, Release Health explícito, dashboards/alertas especificados | em andamento (JVM e `check` verdes; dados reais no Sentry e dashboards/alertas `verificar`) |
 | [0030](0030-transparencia-modo-agentico.md) | Modo agêntico transparente (issues #79/#80): fala intermediária, cartão de ações (descrição natural + desfecho, sem JSON/argumentos/resultados) e resposta final em itens separados; histórico do LLM e privacidade da tela bloqueada inalterados; uma voz por turno no TTS LiteLLM (troca remota → aparelho no máximo uma vez, só por falha) | em andamento (JVM, guardrail e prints no emulador; voz LiteLLM e telas no S23/A32 `verificar`) |
@@ -323,7 +320,7 @@ PRs #1–#9, #11, #14 (merge `4b8953f`), #16 (merge `1ba0f8a`), #17 (merge `0ce3
 (merge `a35f3f2`), #19 (merge `ba73065`), #20 (merge `bcbd069`), #21 (merge `840fb38`), #13
 (merge `2cafbee`), #15 (merge `0dc0c0e`), #23 (merge `b902890`), #24 (merge `e00cfa9`), #22
 (merge `f884372`) e #10 (merge `5aa38d7`) estão **mergeados**. Aberto na consulta (`gh`,
-22/12/2026): **#12** (STT LiteLLM, em revisão). Este registro nasceu no PR #11 (merge `0ea5b16`).
+26/12/2026): **#12** (STT LiteLLM, em revisão). Este registro nasceu no PR #11 (merge `0ea5b16`).
 Com o PR #23 mergeado, a Nunito (SIL OFL 1.1) já está nos avisos de terceiros; a tela in-app de
 licenças segue pendente ([ADR 0015](0015-licencas-e-atribuicoes.md)).
 

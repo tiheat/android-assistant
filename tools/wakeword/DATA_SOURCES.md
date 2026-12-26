@@ -1,8 +1,9 @@
 # Fontes de dados e vozes — spike microWakeWord "oi lume"
 
 Todas as fontes são públicas e baixadas por `download.py` (revisões do Hugging Face fixadas por
-commit). **Nenhum dado do usuário** entra no treino; gravações reais só depois, com consentimento
-explícito, e fora do git. Nada do dataset vai para o repositório: só scripts e este registro.
+commit). Até o v4, **nenhum dado do usuário** entrou no treino. A partir do v5 entram dados
+**privados** do usuário, com consentimento (seção abaixo). Nada do dataset vai para o repositório:
+só scripts e este registro.
 
 ## Treino (afeta os pesos do modelo)
 
@@ -18,11 +19,36 @@ explícito, e fora do git. Nada do dataset vai para o repositório: só scripts 
 | [MUSAN](https://www.openslr.org/17/) (noise, music, speech) | ruído/música/fala negativos e fundo no augment | CC BY 4.0 (README: só CC sem cláusula NC ou domínio público dos EUA; alguns arquivos podem ser CC BY-SA, ver `LICENSE` de cada subpasta) | partição 80/10/10 por hash do arquivo |
 | [MIT Environmental Impulse Responses](https://huggingface.co/datasets/davidscripka/MIT_environmental_impulse_responses) (Traer & McDermott 2016) | reverberação (RIR) | `verificar` (card do HF sem licença; site do McDermott Lab pede citação) | trocar por RIR sintética (pyroomacoustics, MIT) se a licença não se confirmar |
 
+Negativos difíceis TTS do v5 (`hard`, `gen_v5.sh`): 12.000 clipes de treino e 600 de validação
+(Piper, Piper multi-locutor e Kokoro) mais 800 de teste com o `say` do macOS, gerados de
+`HARD_NEGATIVE` do `gen_tts.py` (pares mínimos em torno de "lume"/"volume", "oi, Luma", "oi, Lula"…;
+"oi, lumi" fica como positivo). As vozes/licenças são as mesmas das linhas acima.
+
+## Privados do usuário (v5, issue #91) — uso pessoal, não redistribuível
+
+Mídia e voz do próprio usuário, usadas **só para treinar/avaliar o modelo de voz dele**, em
+`$WW_DATA` (fora do git). Não redistribuir o áudio. Um modelo treinado com isto é para o app
+pessoal; se um dia for publicado/distribuído (sobretudo comercialmente), rever as implicações de
+direitos da mídia (filmes/séries/TV) e trocar por fontes permissivas.
+
+| Fonte | Como foi obtida | Volume | Uso |
+| --- | --- | --- | --- |
+| Biblioteca do **Jellyfin** do usuário (Home Assistant): filmes e séries com áudio pt-BR/pt, inglês e japonês | `ha_media_probe.sh` (lista faixas; `HA_HOST`/`JELLYFIN_CONTAINER`/`JELLYFIN_MEDIA_DIRS` em `$WW_DATA/ha.env`, fora do git) + `ha_media_extract.py` (trechos de 6 min sorteados com seed 91; plano de títulos/faixas em `$WW_DATA/ha_media/plan.tsv`, fora do git; `jellyfin-ffmpeg` no container via SSH, WAV 16 kHz mono pela saída padrão, nada gravado no HA) | treino: 29 trechos (~2,9 h; 18 pt, 6 en, 5 ja); teste held-out: 8 trechos (~48 min; títulos **disjuntos**) | fala/TV negativa longa, fundo do augment e mineração de hard negatives (só treino); teste só avaliação |
+| **Dispatcharr** do usuário (Home Assistant): canais de TV ao vivo pt-BR | `ha_tv_record.sh` (ffmpeg no container do Dispatcharr pelo proxy interno, 5 min por canal; `HA_HOST`/`DISPATCHARR_CONTAINER`/`DISPATCHARR_M3U_URL` em `$WW_DATA/ha.env` e canais em `$WW_DATA/ha_tv/channels.tsv`, fora do git) | treino: 3 canais (~15 min); teste held-out: 1 canal (5 min; 2 outros falharam na gravação) | idem |
+| Voz real do usuário no **A32** (`real/20261226-0931`, coleta guiada do ADR 0027) | `a32_collect.sh` (modo `collect=1` do app; exige `ANDROID_SERIAL` no ambiente) + `real_prepare.py` | treino: 68 "oi, lume" (p1, p3, p4 sem os bipes 1 e 10, p5), 20 "hey jarvis" (j1, j6), 8 min de fala/TV (inícios de n1/n3); **teste held-out**: p2 (1 m), p6 (TV), j2, n2 inteira, finais de n1/n3 | positivos/negativos reais de treino; teste sem vazamento |
+| 20 falas do gravador do celular (`real/20261226-voz-manual`) | gravador do A32, convertido com ffmpeg | 10 perto + 10 a ~1 m | **só teste externo** |
+
+Os identificadores pessoais usados para produzir estes dados (serial do aparelho, host/containers/
+URLs internos, nomes de canais e títulos, plano de extração) **não estão no repositório**: ficam em
+`$WW_DATA/private_sources.md`, `$WW_DATA/ha.env`, `$WW_DATA/ha_media/plan.tsv` e
+`$WW_DATA/ha_tv/channels.tsv` (fora do git). Os scripts leem essa configuração do ambiente/arquivos
+privados e não têm valores pessoais embutidos.
+
 ## Só avaliação (não entra nos pesos, não é distribuído)
 
 | Fonte | Uso | Licença |
 | --- | --- | --- |
-| Vozes pt_BR do `say` do macOS (Luciana, Eddy, Flo, Reed, Rocko, Sandy, Shelley, Grandma, Grandpa) | positivos/adversariais de teste de um motor que o modelo nunca viu | licença do macOS; uso local de avaliação |
+| Vozes pt_BR do `say` do macOS (Luciana, Eddy, Flo, Reed, Rocko, Sandy, Shelley, Grandma, Grandpa) | positivos, adversariais e negativos difíceis (`hard`) de teste de um motor que o modelo nunca viu | licença do macOS; uso local de avaliação |
 | MLS-pt dev/test, FLEURS-pt dev/test | fala negativa de validação/teste (locutores disjuntos do treino) | CC BY 4.0 |
 | `dinner_party_eval` de [kahrendt/microwakeword](https://huggingface.co/datasets/kahrendt/microwakeword) | FA/h comparável aos números oficiais do microWakeWord | CC BY-NC 4.0 (por isso só avaliação) |
 | Modelos de referência: openWakeWord v0.5.1 `hey_jarvis_v0.1` e microWakeWord `hey_jarvis` v2 | baseline | CC BY-NC-SA 4.0 e Apache-2.0 |

@@ -1,0 +1,18 @@
+# Receita do v5 "oi, lume" (issue #91, ADR 0027): mesmos conjuntos do v3 + negativos difíceis em
+# torno de "lume", hard negatives minerados com o v3, TV/filmes do HA e voz real do A32 (treino).
+# Peso global de negativos continua 20 (o v4 com 40 derrubou o recall); o reforço é direcionado
+# pelos sampling_weight dos conjuntos difíceis. Pesos relativos por lote.
+feature_root: features_v5
+negative_class_weight: [20]
+features:
+  - {set: pos,      truth: true,  sampling_weight: 2.0, penalty_weight: 1.0, truncation_strategy: truncate_start}
+  - {set: pos_aug2, truth: true,  sampling_weight: 1.5, penalty_weight: 1.0, truncation_strategy: truncate_start}
+  - {set: real_pos, truth: true,  sampling_weight: 1.0, penalty_weight: 1.0, truncation_strategy: truncate_start}
+  - {set: adv,      truth: false, sampling_weight: 3.0, penalty_weight: 1.0, truncation_strategy: truncate_start}
+  - {set: hard,     truth: false, sampling_weight: 4.0, penalty_weight: 1.0, truncation_strategy: truncate_start}
+  - {set: mined_r1, truth: false, sampling_weight: 3.0, penalty_weight: 1.0, truncation_strategy: truncate_start}
+  - {set: real_adv, truth: false, sampling_weight: 0.5, penalty_weight: 1.0, truncation_strategy: truncate_start}
+  - {set: speech,   truth: false, sampling_weight: 8.0, penalty_weight: 1.0, truncation_strategy: random}
+  - {set: background, truth: false, sampling_weight: 4.0, penalty_weight: 1.0, truncation_strategy: random}
+  - {set: ha_long,  truth: false, sampling_weight: 4.0, penalty_weight: 1.0, truncation_strategy: random}
+  - {set: real_neg, truth: false, sampling_weight: 1.0, penalty_weight: 1.0, truncation_strategy: random}

@@ -20,3 +20,4 @@ app/libs/*.aar
 
 # Sistema
 .DS_Store
+__pycache__/

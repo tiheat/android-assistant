@@ -27,6 +27,7 @@ from scipy.signal import resample_poly
 
 DATA = Path(os.environ.get("WW_DATA", Path.home() / ".cache" / "lume-wakeword"))
 SR = 16000
+LEN_RANGE = None  # (min, max) do length_scale; None = padrão de cada motor
 
 POSITIVE = [
     "oi lume", "oi, lume", "oi, lume!", "oi lume.", "oi, lume?", "oi, lume.", "ôi, lume",
@@ -55,6 +56,25 @@ ADVERSARIAL = [
     "ele usa o mesmo perfume", "o volume da televisão está alto", "coloca uma música",
     "qual é a previsão do tempo?", "amanhã eu vou ao mercado", "você viu meu celular?",
     "o jogo começa às oito", "liga a luz da sala", "desliga a televisão", "que dia é hoje?",
+]
+
+# v5 (issue #91): negativos difíceis em torno de "lume" (pares mínimos e frases conectadas). No v3,
+# "lume"/"o lume" saíram dos adversariais para subir o recall, e o modelo passou a disparar em
+# qualquer "lume". "oi, lumi" NÃO entra aqui: em pt-BR "lume" se pronuncia "lumi" (é positivo).
+HARD_NEGATIVE = [
+    "lume", "Lume.", "lume!", "lume?", "o lume", "o lume.", "do lume", "um lume", "no lume", "ao lume",
+    "pelo lume", "esse lume", "acende o lume", "apaga o lume", "o lume está alto", "olha o lume",
+    "e o lume?", "pega o lume pra mim", "eu vi o lume ontem", "o lume é bonito", "lume, volume",
+    "volume", "o volume", "aumenta o volume", "abaixa o volume", "volume alto", "sem volume",
+    "qual o volume da TV?", "o volume tá baixo",
+    "oi, Luma", "oi, Lula", "oi, Lulu", "oi, Luna", "oi, Lúcia", "oi, luz", "oi, lua", "oi, Lucas",
+    "oi, Luana", "oi, Lucia", "oi, Lumena", "a Luma chegou", "fala com a Lula",
+    "ciúme", "ciúmes", "isso me dá ciúme", "costume", "legume", "perfume", "cardume", "resume",
+    "assume", "o lúmen", "o leme", "alume", "o Lu me ligou", "a Lu me disse", "o Lu mexeu",
+    "oi", "oi!", "oi, tudo bem?", "oi, tudo bem com você?", "oi, tudo bom?", "oi gente, tudo bem?",
+    "vou lá", "vou lá na sala", "foi lá", "oi, um minuto", "oi, uma pergunta",
+    "liga a luz", "liga a luz da sala", "a luminária", "iluminação", "olha a luz",
+    "hoje o volume da música está alto", "eu gosto do lume da lareira", "a Luna tem ciúme",
 ]
 
 
@@ -100,7 +120,7 @@ def gen_piper(texts, n, rng, out: Path, meta):
         k = rng.randrange(len(voices))
         txt = rng.choice(texts)
         cfg = SynthesisConfig(
-            length_scale=rng.uniform(0.75, 1.45),
+            length_scale=rng.uniform(*(LEN_RANGE or (0.75, 1.45))),
             noise_scale=rng.uniform(0.3, 1.0),
             noise_w_scale=rng.uniform(0.3, 1.3),
         )
@@ -131,7 +151,7 @@ def gen_piper_multi(texts, n, rng, out: Path, meta, concat=False):
             txt = None
         cfg = SynthesisConfig(
             speaker_id=spk,
-            length_scale=rng.uniform(0.75, 1.4),
+            length_scale=rng.uniform(*(LEN_RANGE or (0.75, 1.4))),
             noise_scale=rng.uniform(0.3, 0.9),
             noise_w_scale=rng.uniform(0.3, 1.2),
         )
@@ -180,7 +200,7 @@ def gen_kokoro(texts, n, rng, out: Path, meta, use_phonemes: bool, concat=False)
             mix.append((rng.choice(others), rng.uniform(0.05, 0.6)))
         tot = sum(w for _, w in mix)
         voice = sum(allv[k] * (w / tot) for k, w in mix)
-        speed = rng.uniform(0.8, 1.25)
+        speed = 1 / rng.uniform(*LEN_RANGE) if LEN_RANGE else rng.uniform(0.8, 1.25)
         if concat:
             a1, a2, gap = rng.choice(CONCAT_OI), rng.choice(CONCAT_LUME), rng.uniform(0.03, 0.6)
             txt = f"{a1} <{gap:.2f}s> {a2}"
@@ -220,7 +240,9 @@ def gen_say(texts, n, rng, out: Path, meta):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", choices=["piper", "piper_multi", "kokoro", "say"], required=True)
-    ap.add_argument("--set", choices=["positive", "adversarial"], required=True)
+    ap.add_argument("--set", choices=["positive", "adversarial", "hard"], required=True)
+    ap.add_argument("--len-min", type=float, default=None, help="length_scale mínimo (fala rápida < 1)")
+    ap.add_argument("--len-max", type=float, default=None)
     ap.add_argument("--texts", help="substitui o conjunto: frases separadas por |")
     ap.add_argument("--concat", action="store_true", help="positivos por partes: oi + pausa + lume")
     ap.add_argument("--n", type=int, required=True)
@@ -237,7 +259,10 @@ def main():
         old.unlink()
     (a.out / f"meta_{prefix}.tsv").unlink(missing_ok=True)
     rng = random.Random(a.seed)
-    texts = POSITIVE if a.set == "positive" else ADVERSARIAL
+    texts = {"positive": POSITIVE, "adversarial": ADVERSARIAL, "hard": HARD_NEGATIVE}[a.set]
+    global LEN_RANGE
+    if a.len_min is not None:
+        LEN_RANGE = (a.len_min, a.len_max or 1.4)
     if a.texts:
         texts = a.texts.split("|")
     meta: list[str] = []
