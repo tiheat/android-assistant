@@ -29,9 +29,9 @@ plataformas 36.1 e 37.0 (Android 17) e `build-tools` 37.0.0; o AGP é o 8.13.0.
 - **CI:** `platforms;android-37.0` e `build-tools;37.0.0` nos workflows `ci`, `android-instrumented`,
   `design-guardrails` e `release` (inclusive o `apksigner`/`aapt2` do passo de conferência). A matriz e2e
   continua em emuladores API 35/30/26 (o app com target 37 roda neles; só a imagem do emulador não muda).
-- **`versionName` 0.1.1 (`versionCode` 101), depois 0.1.2 (`versionCode` 102):** a tag `v0.1.0` já existe e a Play
+- **`versionName` 0.1.1 (`versionCode` 101), depois 0.1.2 (`versionCode` 102) e 0.1.3 (`versionCode` 103):** a tag `v0.1.0` já existe e a Play
   recusou aquele AAB; a `v0.1.1` ficou como tag intermediária não publicada (target 37, sem os PRs #46 e #50) e o
-  próximo release usa `v0.1.2` (ver [ADR 0019](0019-build-de-release.md)).
+  release seguinte usou `v0.1.2`; a `v0.1.3` reúne os PRs #60 a #65 (ver [ADR 0019](0019-build-de-release.md)).
 
 ## Mudanças de comportamento avaliadas (targetSdk 36 e 37)
 
