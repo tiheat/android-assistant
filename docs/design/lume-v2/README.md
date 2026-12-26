@@ -63,7 +63,15 @@ foram mantidos; ver [ADR 0009](../../decisions/0009-design-lume-v2.md#contraste-
 
 ## Configurações extensíveis
 
-A tela de Configurações é uma sequência de seções do DS:
+> **Desde o [ADR 0033](../../decisions/0033-configuracoes-hub-e-escuta.md) (issues #86/#95)**,
+> Configurações é um **hub + páginas** ([configuracoes.md](../configuracoes.md)): `LumeNavRow` por
+> página, `LumeSettingsPane` com o rodapé `LumeSaveBar` + `LumeActionFeedback`, campos de modelo com
+> `LumeModelField`/`LumeModelPickerSheet` e lista e detalhe (`LumeSettingsListDetail`) ≥ 600 dp. As
+> seções abaixo continuam sendo as peças das páginas, mas **sem** Salvar/mensagem próprios (vão para
+> o rodapé da página) e com os campos de modelo pelo seletor. Item novo: uma linha no hub ou uma
+> seção numa página, seguindo esse documento. O texto abaixo é o histórico da coluna única.
+
+A tela de Configurações era uma sequência de seções do DS:
 
 ```kotlin
 LumeSettingsScaffold(título, voltar) {

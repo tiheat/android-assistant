@@ -21,10 +21,32 @@ import com.tiago.androidassistant.ui.designsystem.LumeThemeId
 import com.tiago.androidassistant.audio.stt.DEFAULT_REMOTE_STT_MODEL
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Preferência do modo "escuta sempre ligada" (separada para a UI testar sem DataStore). */
+/**
+ * Modo de escuta da palavra de ativação (Configurações › Sistema e permissões, issue #95):
+ * - [OFF]: não ouve; o assistente do sistema e o texto continuam funcionando.
+ * - [APP_OPEN]: ouve enquanto o Lume está na tela; começa ao abrir e para ao sair do app.
+ * - [ALWAYS]: "sempre ligada", com a notificação fixa; volta depois de boot/atualização.
+ */
+enum class ListeningMode { OFF, APP_OPEN, ALWAYS;
+
+    companion object {
+        /** `always_listening` tem prioridade (chave antiga, lida também pelo boot). */
+        fun of(always: Boolean, appOpen: Boolean): ListeningMode = when {
+            always -> ALWAYS
+            appOpen -> APP_OPEN
+            else -> OFF
+        }
+    }
+}
+
+/** Preferência do modo de escuta (separada para a UI testar sem DataStore). */
 interface ListeningPreference {
     val alwaysListening: Flow<Boolean>
     suspend fun setAlwaysListening(enabled: Boolean)
+
+    /** Modo em 3 opções; [alwaysListening] continua igual a `mode == ALWAYS`. */
+    val listeningMode: Flow<ListeningMode>
+    suspend fun setListeningMode(mode: ListeningMode)
 }
 
 /**
@@ -130,6 +152,24 @@ class SettingsRepository(
 
     override suspend fun setAlwaysListening(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[Keys.ALWAYS_LISTENING] = enabled }
+    }
+
+    /**
+     * Duas chaves: `always_listening` (de antes, lida no boot) e `listen_with_app_open`. Quem só
+     * tinha o modo sempre ligada continua em [ListeningMode.ALWAYS]; quem não tinha fica em
+     * [ListeningMode.OFF] (antes a escuta sob demanda não era salva).
+     */
+    override val listeningMode: Flow<ListeningMode> = dataStore.data.map {
+        ListeningMode.of(always = it[Keys.ALWAYS_LISTENING] == true, appOpen = it[Keys.LISTEN_WITH_APP_OPEN] == true)
+    }
+
+    suspend fun readListeningMode(): ListeningMode = listeningMode.first()
+
+    override suspend fun setListeningMode(mode: ListeningMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ALWAYS_LISTENING] = mode == ListeningMode.ALWAYS
+            prefs[Keys.LISTEN_WITH_APP_OPEN] = mode == ListeningMode.APP_OPEN
+        }
     }
 
     /** Padrão Creme + Seguir o sistema; valores desconhecidos caem no padrão. */
@@ -304,6 +344,7 @@ class SettingsRepository(
         val SYSTEM_PROMPT = stringPreferencesKey("system_prompt")
         val API_KEY_ENCRYPTED = stringPreferencesKey("api_key_encrypted")
         val ALWAYS_LISTENING = booleanPreferencesKey("always_listening")
+        val LISTEN_WITH_APP_OPEN = booleanPreferencesKey("listen_with_app_open")
         val THEME_ID = stringPreferencesKey("theme_id")
         val APPEARANCE_MODE = stringPreferencesKey("appearance_mode")
         val TTS_ENGINE = stringPreferencesKey("tts_engine")

@@ -122,7 +122,7 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 
 | ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
 | --- | --- | --- | --- | --- | --- |
-| S-01 | Smoke | app aberto, permissões | iniciar o serviço; "Parar" da notificação | notificação "ouvindo"; Parar encerra serviço, notificação e mic e desliga o sempre ouvindo | `E2eServiceLifecycleDeviceTest#s01_servicoIniciaComNotificacaoEPara` |
+| S-01 | Smoke | app aberto, permissões | iniciar o serviço; "Parar" da notificação | notificação "ouvindo"; Parar encerra serviço, notificação e mic e deixa o modo de escuta em Desligada | `E2eServiceLifecycleDeviceTest#s01_servicoIniciaComNotificacaoEPara` |
 | S-02 | Full | resposta sendo falada | "Cancelar" da notificação | TTS para, volta a escutar, troca guardada | `E2eServiceLifecycleDeviceTest#s02_cancelarDaNotificacaoDuranteAFala` |
 | S-03 | Smoke | sempre ouvindo ligado | restauração (caminho do boot/atualização) | volta a escutar com o serviço de pé | `E2eServiceLifecycleDeviceTest#s03_restauracaoSempreOuvindoVoltaAEscutar` |
 | S-04 | Full | sempre ouvindo desligado | restauração | serviço sai, mic não abre | `E2eServiceLifecycleDeviceTest#s04_restauracaoSemSempreOuvindoNaoSobe` |
@@ -144,18 +144,26 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 
 | ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
 | --- | --- | --- | --- | --- | --- |
-| U-01 | Smoke | permissões concedidas | abrir o app, "Iniciar escuta", "Parar escuta" | botão alterna, status "Tô te esperando!", serviço sobe e para | `E2eUiDeviceTest#u01_iniciarEPararEscutaPelaTela` |
+| U-01 | Smoke | permissões concedidas, modo de escuta salvo e restaurado | abrir o app, "Iniciar escuta"; Configurações › Sistema e permissões › "Parar escuta agora" | principal sem "Parar escuta"; status "Tô te esperando!", serviço sobe; Parar encerra, mostra "Escuta parada." e deixa o modo Desligada (issue #95) | `E2eUiDeviceTest#u01_iniciarEPararEscutaPelaTela` |
 | U-02 | Full | app aberto | digitar e enviar | pergunta e resposta do LLM fake na conversa | `E2eUiDeviceTest#u02_textoDigitadoMostraARespostaNaTela` |
 | U-03 | Full | escuta ligada pela tela | recriar a Activity (rotação/tema/idioma) | escuta continua, mic não reabre | `E2eUiDeviceTest#u03_recriarActivityMantemAEscuta` |
 | U-04 | Smoke | RECORD_AUDIO revogada antes | "Iniciar escuta" → "Não permitir" | aviso "Permissão de microfone negada" + "Abrir ajustes"; nada sobe | `E2ePermissionDeniedDeviceTest#u04_microfoneNegadoAvisaEOfereceAjustes` (passe próprio) |
 | U-05 | Full | — | semântica do Lume | região viva do estado, rótulos, scrim | `LumeSemanticsDeviceTest`, `TranscriptionCardDeviceTest` |
 | U-06 | Full | app aberto, LLM fake | digitar e enviar texto, digitar um rascunho; girar para paisagem e voltar | conversa e rascunho continuam na tela; 1 pedido só (turno não repete) | `E2eRotationDeviceTest#u06_rotacaoMantemConversaERascunho`; JVM: `ConversationScrollTest` |
-| U-07 | Full | Configurações abertas | digitar URL base e modelo sem salvar; girar; recriar | continua em Configurações com o texto digitado (nada salvo) | `E2eRotationDeviceTest#u07_rotacaoEmConfiguracoesMantemRascunho`; JVM: `SettingsViewModelTest` |
+| U-07 | Full | Configurações › Conexão (pelo hub) | digitar a URL base sem salvar; girar; recriar | continua na página Conexão (em duas colunas no celular deitado) com o texto digitado e "Alterações não salvas" (nada salvo) | `E2eRotationDeviceTest#u07_rotacaoEmConfiguracoesMantemRascunho`; JVM: `SettingsViewModelTest` |
 | U-08 | Full | painel da invocação capturando | girar o painel | sem nova invocação: microfone não reabre, uma captura, nada ao LLM | `E2eRotationDeviceTest#u08_rotacaoDoPainelNaoRefazAInvocacao` |
-| U-09 | Full | principal com conversa, 360×600 dp (≈ 530 dp livres: celular com teclado) | teclado aberto | avisos, "Sempre ouvindo" e botões saem; conversa, estado e campo ficam | `AssistantLayoutDeviceTest#u09_tecladoComPoucaAlturaEscondeAvisosEBotoes`; JVM: `AssistantLayoutTest` |
-| U-10 | Full | principal com conversa, 800×900 dp (≈ 830 dp livres: tablet com teclado) | teclado aberto | avisos, "Sempre ouvindo" e botões continuam | `AssistantLayoutDeviceTest#u10_tecladoComAlturaFolgadaMantemAvisosEBotoes`; JVM: `AssistantLayoutTest` |
+| U-09 | Full | principal com conversa, 360×600 dp (≈ 530 dp livres: celular com teclado) | teclado aberto | avisos e botões saem; conversa, estado e campo ficam | `AssistantLayoutDeviceTest#u09_tecladoComPoucaAlturaEscondeAvisosEBotoes`; JVM: `AssistantLayoutTest` |
+| U-10 | Full | principal com conversa, 800×900 dp (≈ 830 dp livres: tablet com teclado) | teclado aberto | avisos e botões continuam | `AssistantLayoutDeviceTest#u10_tecladoComAlturaFolgadaMantemAvisosEBotoes`; JVM: `AssistantLayoutTest` |
 | U-11 | Full | principal com conversa, 800×360 dp (deitado) | — | conversa e campo na mesma coluna (campo embaixo); Lume e avisos (abaixo dele) na outra | `AssistantLayoutDeviceTest#u11_deitadoCampoJuntoDaConversaEAvisosAbaixoDoLume` |
 | U-12 | Full | principal ouvindo a wake word | com e sem conversa | com conversa, sem o selo "Ouvindo 'Hey Jarvis'" (orbe anuncia o estado); sem conversa e em outros estados, selo fica | `AssistantLayoutDeviceTest#u12_comConversaSeloOuvindoSaiEOutrosEstadosFicam`, `AssistantLayoutDeviceTest#u12_semConversaSeloOuvindoContinua`; JVM: `AssistantLayoutTest` |
+| U-13 | Full | principal ouvindo e parada | — | sem "Sempre ouvindo" nem "Parar escuta" (issue #95); parada, só "Iniciar escuta" | `AssistantLayoutDeviceTest#u13_principalSemSempreOuvindoNemPararEscuta`; JVM: `AssistantPresentationTest` |
+| U-14 | Full | modo "Com o app aberto", permissões | parar e retomar a Activity; parar de novo | ao voltar para a tela ouve; ao sair para; o modo continua (issue #95) | `E2eUiDeviceTest#u14_comOAppAbertoOuveAoAbrirEParaAoSair`; JVM: `AppOpenPolicyTest` |
+| U-15 | Full | Configurações, backend fake | abrir Conexão pelo hub; voltar duas vezes | resumo "host · modelo", selo "Chave salva", resumo da Escuta; voltar sobe ao hub e depois fecha | `SettingsHubDeviceTest#u15_hubAbrePaginaEVoltarSobe`; JVM: `SettingsViewModelTest` |
+| U-16 | Full | Conexão sem mudança | digitar a chave; voltar; voltar no hub; "Salvar tudo" | Salvar só habilita com mudança; "Alterações não salvas" e selo "Não salvo"; diálogo "Descartar alterações?" salva e fecha | `SettingsHubDeviceTest#u16_salvarPorPaginaENaoSalvoPedeConfirmacaoAoSair`; JVM: `SettingsViewModelTest` |
+| U-17 | Full | Testar conexão com HTTP 401 | testar; abrir Detalhes; fechar | resumo "Chave recusada pelo servidor." acima do rodapé; Detalhes com status/tipo, sem a chave nem o corpo HTTP; Fechar some | `SettingsHubDeviceTest#u17_resultadoCurtoComDetalhesRecolhiveis`; JVM: `SettingsModelsTest` |
+| U-18 | Full | Voz LiteLLM, lista fake | abrir o seletor do modelo de voz; "Mostrar todos"; escolher | abre só com modelos de voz; sem "Digitar outro nome"/"Atualizar lista"; escolha vai ao rascunho | `SettingsHubDeviceTest#u18_seletorPreFiltradoMostrarTodosEEscolha`; JVM: `ModelCatalogTest`, `SettingsViewModelTest` |
+| U-19 | Full | Sistema e permissões, modo Sempre ouvindo | trocar para "Com o app aberto"; "Parar escuta agora" | 3 opções, "Ouvindo agora", bateria só no Sempre; parar vira Desligada com "Escuta parada." | `SettingsHubDeviceTest#u19_cartaoEscutaTresOpcoesEPararAgora`; JVM: `SettingsViewModelTest` |
+| U-20 | Full | janela 840×600 dp | tocar Agente na lista | hub e detalhe lado a lado; o detalhe troca para Agente | `SettingsHubDeviceTest#u20_duasColunasListaEDetalhe` |
 
 ### Voz de saída (TTS)
 

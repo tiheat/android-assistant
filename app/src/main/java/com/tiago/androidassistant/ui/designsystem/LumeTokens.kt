@@ -186,6 +186,16 @@ data class LumeSizes(
      * deitado), eles saem até o teclado fechar (issue #83).
      */
     val typingRoomyHeight: Dp = 600.dp,
+    /** A partir desta largura, Configurações mostra lista e detalhe lado a lado (docs/design/configuracoes.md §7). */
+    val settingsWideWidth: Dp = 600.dp,
+    /** Largura da lista do hub em duas colunas. */
+    val settingsListPane: Dp = 320.dp,
+    /** Altura máxima da caixa de Detalhes da área de resultado (rola por dentro acima disso). */
+    val feedbackDetailsMaxHeight: Dp = 168.dp,
+    /** Altura de uma linha de esqueleto do seletor de modelos. */
+    val skeletonRow: Dp = 44.dp,
+    /** Altura máxima da lista do seletor de modelos (a folha não cobre a tela inteira). */
+    val pickerListMaxHeight: Dp = 360.dp,
 )
 
 /** Durações (ms) e parâmetros de movimento (seção 9). As specs ficam em [LumeAnimations]. */
@@ -213,6 +223,8 @@ data class LumeMotion(
     val chipWaveMs: Int = 900,
     val chipWaveStaggerMs: Int = 150,
     val chipWaveMinScale: Float = 0.45f,
+    /** Mensagem de sucesso de Configurações some sozinha depois disto (não com TalkBack nem detalhes abertos). */
+    val feedbackAutoDismissMs: Int = 8000,
 )
 
 /** Parâmetros do gesto do painel (spec do painel, "Gestos e animação do swipe up"). */

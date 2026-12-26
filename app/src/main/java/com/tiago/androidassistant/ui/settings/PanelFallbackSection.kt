@@ -80,9 +80,9 @@ object PanelFallbackPolicy {
         }
 }
 
-/** Seção de Configurações com o estado e os atalhos; nada é pedido automaticamente. */
+/** Estado das alternativas do painel, relido a cada volta à tela. */
 @Composable
-fun PanelFallbackSection(modifier: Modifier = Modifier) {
+fun rememberPanelFallbackStatus(): PanelFallbackStatus {
     val context = LocalContext.current
     var status by remember { mutableStateOf(PanelFallbackPolicy.read(context)) }
     val owner = LocalLifecycleOwner.current
@@ -93,6 +93,14 @@ fun PanelFallbackSection(modifier: Modifier = Modifier) {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
+    return status
+}
+
+/** Seção de Configurações com o estado e os atalhos; nada é pedido automaticamente. */
+@Composable
+fun PanelFallbackSection(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val status = rememberPanelFallbackStatus()
     fun open(intent: Intent) {
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

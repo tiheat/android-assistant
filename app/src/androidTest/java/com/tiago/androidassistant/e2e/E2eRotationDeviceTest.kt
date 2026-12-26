@@ -1,6 +1,7 @@
 package com.tiago.androidassistant.e2e
 
 import android.content.pm.ActivityInfo
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -25,7 +26,6 @@ import com.tiago.androidassistant.R
 import com.tiago.androidassistant.audio.targetContext
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.isTurnActive
-import com.tiago.androidassistant.data.AgentSettings
 import com.tiago.androidassistant.service.AssistantService
 import com.tiago.androidassistant.voice.AssistActivity
 import kotlinx.coroutines.runBlocking
@@ -148,38 +148,34 @@ class E2eRotationDeviceTest {
         assertEquals(1, harness.llm.requestCount)
     }
 
-    /** U-07: girar em Configurações fica em Configurações e mantém o que foi digitado e não salvo. */
+    /**
+     * U-07: girar em Configurações fica na mesma página (Conexão, aberta pelo hub) e mantém o que foi
+     * digitado e não salvo, também em duas colunas (celular deitado ≥ 600 dp).
+     */
     @Test
     fun u07_rotacaoEmConfiguracoesMantemRascunho() {
         main = startPortrait()
         waitText(str(R.string.assistant_start_listening))
         compose.onNodeWithContentDescription(str(R.string.action_open_settings)).performClick()
         waitText(str(R.string.settings_title))
-        // O rótulo do LumeTextField fica fora do nó editável: acha o campo pelo valor carregado (ou pela
-        // dica, vazio). Nada é salvo: o teste só digita.
-        val saved = runBlocking { AppContainer.get(targetContext).settingsRepository.read() }
-        val baseUrlField = if (saved.baseUrl.isEmpty()) {
-            hasSetTextAction() and hasText(str(R.string.settings_base_url_hint))
-        } else {
-            hasSetTextAction() and hasText(saved.baseUrl)
-        }
-        compose.waitUntil(10_000) { compose.onAllNodes(baseUrlField).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(baseUrlField).onFirst().performScrollTo().performTextReplacement("https://rascunho.exemplo.com/v1")
+        val connection = hasContentDescription(str(R.string.settings_page_connection), substring = true)
+        compose.waitUntil(10_000) { compose.onAllNodes(connection).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(connection).onFirst().performScrollTo().performClick()
+        waitText(str(R.string.settings_section_server))
+        // O rótulo do LumeTextField fica fora do nó editável: o primeiro campo da página é a URL base.
+        // Nada é salvo: o teste só digita.
+        compose.onAllNodes(hasSetTextAction()).onFirst().performScrollTo().performTextReplacement("https://rascunho.exemplo.com/v1")
         val baseUrl = hasSetTextAction() and hasText("https://rascunho.exemplo.com/v1")
-        val model = hasSetTextAction() and hasText("modelo-rascunho")
-        val modelField = hasSetTextAction() and hasText(saved.model.ifBlank { AgentSettings.DEFAULT_UNLOCKED_MODEL })
-        compose.onAllNodes(modelField).onFirst().performScrollTo().performTextReplacement("modelo-rascunho")
+        waitText(str(R.string.settings_unsaved_hint))
 
         rotate(main!!, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
 
-        waitText(str(R.string.settings_title))
+        waitText(str(R.string.settings_section_server))
         compose.onNode(baseUrl).performScrollTo()
-        compose.onNode(model).performScrollTo()
 
         main!!.recreate() // tema/idioma: mesma recriação, sem mudar a orientação
-        waitText(str(R.string.settings_title))
+        waitText(str(R.string.settings_section_server))
         compose.onNode(baseUrl).performScrollTo()
-        compose.onNode(model).performScrollTo()
     }
 
     /** U-08: girar o painel da invocação não invoca de novo nem reabre o microfone. */

@@ -131,9 +131,30 @@ object LumeIcons {
     )
     val Moon: ImageVector = icon("moon", "M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z")
 
-    /** Os 19 ícones do conjunto mínimo (para a galeria/preview e testes). */
+    // Configurações em hub + páginas (docs/design/configuracoes.md §9).
+    val ChevronRight: ImageVector = icon("chevron_right", "M9 5l7 7l-7 7")
+    val Link: ImageVector = icon(
+        "link",
+        "M10.5 13.5a3.5 3.5 0 0 0 5 0l3 -3a3.5 3.5 0 0 0 -5 -5l-1 1",
+        "M13.5 10.5a3.5 3.5 0 0 0 -5 0l-3 3a3.5 3.5 0 0 0 5 5l1 -1",
+    )
+    val Info: ImageVector = icon("info", "M20.5 12a8.5 8.5 0 1 1 -17 0a8.5 8.5 0 1 1 17 0Z", "M12 11v5.5", "M12 7.6v0.4")
+    val Phone: ImageVector = icon(
+        "phone",
+        "M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1 -2 2H8a2 2 0 0 1 -2 -2v-15a2 2 0 0 1 2 -2Z",
+        "M10.5 18.5h3",
+    )
+    val Copy: ImageVector = icon(
+        "copy",
+        "M10 9h8.5a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1 -1.5 1.5H10a1.5 1.5 0 0 1 -1.5 -1.5v-8.5A1.5 1.5 0 0 1 10 9Z",
+        "M15.5 9V5.5A1.5 1.5 0 0 0 14 4H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5H8.5",
+    )
+    val Search: ImageVector = icon("search", "M17 10.5a6.5 6.5 0 1 1 -13 0a6.5 6.5 0 1 1 13 0Z", "M15.5 15.5l4.5 4.5")
+
+    /** Os 25 ícones do conjunto (19 do Lume v2 + 6 das Configurações), para a galeria/preview e testes. */
     val all: List<ImageVector> = listOf(
         Settings, Mic, MicOff, Send, ArrowUp, Stop, Close, Delete, ArrowBack, ExpandMore,
         Check, Warning, Sparkle, Headphones, Battery, Lock, Contrast, Sun, Moon,
+        ChevronRight, Link, Info, Phone, Copy, Search,
     )
 }

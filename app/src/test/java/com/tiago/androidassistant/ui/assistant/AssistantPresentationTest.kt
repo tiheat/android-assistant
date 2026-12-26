@@ -76,19 +76,16 @@ class AssistantPresentationTest {
     }
 
     @Test
-    fun `acoes da base por estado`() {
+    fun `acoes da base por estado, sem Parar escuta (issue 95)`() {
         assertEquals(listOf(MainAction.START), AssistantPresentation.actions(AssistantState.Stopped))
         assertEquals(listOf(MainAction.RETRY), AssistantPresentation.actions(AssistantState.Error("x")))
-        assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Listening))
-        assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Preparing(null)))
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Speaking))
+        assertEquals(emptyList<MainAction>(), AssistantPresentation.actions(AssistantState.Listening))
+        assertEquals(emptyList<MainAction>(), AssistantPresentation.actions(AssistantState.Preparing(null)))
+        assertEquals(listOf(MainAction.CANCEL), AssistantPresentation.actions(AssistantState.Speaking))
     }
 
     @Test
-    fun `cartao sempre ouvindo e envio de texto`() {
-        assertTrue(AssistantPresentation.showAlwaysListening(AssistantState.Listening, micDenied = false))
-        assertFalse(AssistantPresentation.showAlwaysListening(AssistantState.Thinking, micDenied = false))
-        assertFalse(AssistantPresentation.showAlwaysListening(AssistantState.Stopped, micDenied = true))
+    fun `envio de texto`() {
         assertTrue(AssistantPresentation.canSend(AssistantState.Error("x")))
         assertFalse(AssistantPresentation.canSend(AssistantState.Speaking))
     }
@@ -157,7 +154,7 @@ class AssistantPresentationTest {
         val header = AssistPanelPresentation.header(PanelPhase.LISTENING, confirming)
         assertEquals(R.string.assist_status_confirming, header.chip)
         assertTrue(header.wavesMoving)
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(confirming))
+        assertEquals(listOf(MainAction.CANCEL), AssistantPresentation.actions(confirming))
     }
 
     @Test

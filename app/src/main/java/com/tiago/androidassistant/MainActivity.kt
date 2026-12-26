@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.tiago.androidassistant.service.AppOpenListening
 import com.tiago.androidassistant.ui.AppNavHost
 import com.tiago.androidassistant.ui.AppThemeHost
 import com.tiago.androidassistant.ui.designsystem.LumeAppEnter
@@ -33,10 +34,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.onStart()
+        // Modo "Com o app aberto" (issue #95): ouve enquanto o Lume está na tela.
+        AppOpenListening.onAppStart(this)
     }
 
     override fun onStop() {
         AppVisibility.onStop()
+        AppOpenListening.onAppStop(this, changingConfigurations = isChangingConfigurations)
         super.onStop()
     }
 

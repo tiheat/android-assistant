@@ -24,7 +24,7 @@ done <<'L'
 listening|main-listen-creme-light|Diga “Hey Jarvis”|O Lume fica ouvindo e atende por voz
 conversation|main-speak-creme-light|Pergunte e ouça a resposta|Respostas faladas, em português
 appearance|settings-appearance-creme-light|Quatro temas, claro e escuro|Creme, Maré, Lavanda e Floresta
-assistant|settings-system-creme-light|Use como assistente padrão|Abre pelo gesto, até com a tela bloqueada
+assistant|settings-system-creme-light|Escolha quando o Lume ouve|Com o app aberto, sempre ou desligada
 voice|settings-voice-litellm-creme-light|Escolha a voz do Lume|No aparelho ou pelo seu servidor LiteLLM
 L
 rm -rf "$TMP"

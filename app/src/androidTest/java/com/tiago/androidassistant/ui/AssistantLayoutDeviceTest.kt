@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
 
 /**
  * Layout da principal por altura disponível (ADR 0032, issue #83), com a tela de verdade num
- * tamanho fixo: teclado aberto em celular (pouca altura) esconde avisos/"Sempre ouvindo"/botões e em
+ * tamanho fixo: teclado aberto em celular (pouca altura) esconde avisos/botões e em
  * tablet (altura folgada) mantém; deitado, conversa e campo ficam na mesma coluna, o Lume na outra;
  * com conversa, o selo "Ouvindo 'Hey Jarvis'" sai e o estado segue na descrição do orbe.
  */
@@ -73,13 +73,14 @@ class AssistantLayoutDeviceTest {
 
     private val listening = AssistantUiState(status = AssistantState.Listening, configured = true, alwaysListening = true, messages = chat)
 
+    private val speaking = listening.copy(status = AssistantState.Speaking)
+
     /** U-09: celular com teclado (~530 dp livres, abaixo de 600 dp): só conversa, estado e campo. */
     @Test
     fun u09_tecladoComPoucaAlturaEscondeAvisosEBotoes() {
-        render(360.dp, 600.dp, listening, typing = true)
-        compose.onAllNodesWithText(str(R.string.assistant_always_title)).assertCountEquals(0)
+        render(360.dp, 600.dp, speaking, typing = true)
         compose.onAllNodesWithText(str(R.string.assistant_battery_warning)).assertCountEquals(0)
-        compose.onAllNodesWithText(str(R.string.assistant_stop_listening)).assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.assistant_cancel)).assertCountEquals(0)
         compose.onNode(hasSetTextAction()).assertExists()
         compose.onNodeWithText("21h42", substring = true).assertExists()
     }
@@ -87,10 +88,26 @@ class AssistantLayoutDeviceTest {
     /** U-10: tablet/janela alta com teclado (~830 dp livres, acima de 600 dp): avisos e botões ficam. */
     @Test
     fun u10_tecladoComAlturaFolgadaMantemAvisosEBotoes() {
-        render(800.dp, 900.dp, listening, typing = true)
-        compose.onNodeWithText(str(R.string.assistant_always_title)).assertExists()
+        render(800.dp, 900.dp, speaking, typing = true)
         compose.onNodeWithText(str(R.string.assistant_battery_warning)).assertExists()
-        compose.onNodeWithText(str(R.string.assistant_stop_listening)).assertExists()
+        compose.onNodeWithText(str(R.string.assistant_cancel)).assertExists()
+    }
+
+    /**
+     * U-13 (issue #95): a principal não tem mais "Sempre ouvindo" nem "Parar escuta" (ficam em
+     * Configurações › Sistema e permissões). Ouvindo, sem botão; parada, só "Iniciar escuta".
+     */
+    @Test
+    fun u13_principalSemSempreOuvindoNemPararEscuta() {
+        render(360.dp, 800.dp, listening.copy(messages = emptyList()), typing = false)
+        compose.onAllNodesWithText("Sempre ouvindo").assertCountEquals(0)
+        compose.onAllNodesWithText("Parar escuta", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText(str(R.string.assistant_start_listening)).assertCountEquals(0)
+
+        state = AssistantUiState(status = AssistantState.Stopped, configured = true)
+        compose.waitForIdle()
+        compose.onNodeWithText(str(R.string.assistant_start_listening)).assertExists()
+        compose.onAllNodesWithText("Sempre ouvindo").assertCountEquals(0)
     }
 
     /** U-11: deitado, conversa e campo na mesma coluna (direita); Lume e avisos na outra, acima dos botões. */

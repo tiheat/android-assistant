@@ -42,26 +42,30 @@ import com.tiago.androidassistant.ui.designsystem.LumeStatusChip
 import com.tiago.androidassistant.ui.designsystem.LumeSystemBars
 import com.tiago.androidassistant.ui.designsystem.LumeTheme
 import com.tiago.androidassistant.ui.designsystem.LumeThemeId
-import com.tiago.androidassistant.ui.settings.AgentForm
-import com.tiago.androidassistant.ui.settings.AgentProfileForm
-import com.tiago.androidassistant.ui.settings.AgentSettingsSection
-import com.tiago.androidassistant.ui.settings.AlwaysListeningCard
-import com.tiago.androidassistant.ui.settings.AppearanceSection
-import com.tiago.androidassistant.ui.settings.AssistantRoleCard
-import com.tiago.androidassistant.ui.settings.AssistantRoleState
-import com.tiago.androidassistant.ui.settings.ConnectionCard
-import com.tiago.androidassistant.ui.settings.ConnectionForm
-import com.tiago.androidassistant.ui.settings.FallbackState
-import com.tiago.androidassistant.ui.settings.Feedback
-import com.tiago.androidassistant.ui.settings.PanelFallbackCard
-import com.tiago.androidassistant.ui.settings.PanelFallbackStatus
-import com.tiago.androidassistant.ui.settings.VoiceForm
-import com.tiago.androidassistant.ui.settings.VoiceSettingsSection
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.tiago.androidassistant.data.AgentProfileSettings
+import com.tiago.androidassistant.data.AgentSettings
+import com.tiago.androidassistant.data.AppSettings
+import com.tiago.androidassistant.data.ListeningMode
+import com.tiago.androidassistant.data.SettingsFieldError
+import com.tiago.androidassistant.data.SttMode
 import com.tiago.androidassistant.data.TtsEngine
 import com.tiago.androidassistant.data.VoiceSettings
-import com.tiago.androidassistant.ui.settings.TranscriptionCard
-import com.tiago.androidassistant.ui.settings.TranscriptionForm
-import com.tiago.androidassistant.data.SttMode
+import com.tiago.androidassistant.llm.ModelCatalogResult
+import com.tiago.androidassistant.llm.ModelCategory
+import com.tiago.androidassistant.llm.ServerModel
+import com.tiago.androidassistant.ui.designsystem.LumeFeedback
+import com.tiago.androidassistant.ui.designsystem.LumeFeedbackKind
+import com.tiago.androidassistant.ui.settings.ModelField
+import com.tiago.androidassistant.ui.settings.ModelPickerState
+import com.tiago.androidassistant.ui.settings.SettingsCallbacks
+import com.tiago.androidassistant.ui.settings.SettingsContent
+import com.tiago.androidassistant.ui.settings.SettingsFormState
+import com.tiago.androidassistant.ui.settings.SettingsPage
+import com.tiago.androidassistant.ui.settings.SettingsStrings
+import com.tiago.androidassistant.ui.settings.SettingsSystemState
+import com.tiago.androidassistant.ui.settings.SettingsViewModel
 import com.tiago.androidassistant.voice.AssistPanel
 
 /**
@@ -146,38 +150,177 @@ object LumePreviewCatalog {
         ),
     )
 
-    /** Estados do cartão *Transcrição da fala* (nome → formulário). */
-    val transcriptionStates: Map<String, TranscriptionForm> = linkedMapOf(
-        "settings-stt-device" to TranscriptionForm(mode = SttMode.ON_DEVICE),
-        "settings-stt-litellm" to TranscriptionForm(
-            mode = SttMode.LITELLM,
-            feedback = Feedback("Tudo certo: openai/gpt-transcribe respondeu.", isError = false),
-        ),
-        "settings-stt-testing" to TranscriptionForm(mode = SttMode.LITELLM, busy = true, testing = true),
-        "settings-stt-error" to TranscriptionForm(
-            mode = SttMode.LITELLM,
-            model = "anthropic/claude-haiku",
-            feedback = Feedback("HTTP 400: o modelo não aceita transcrição de áudio.", isError = true),
-        ),
+    /** Configurações (hub + páginas, ADR 0033): dados fictícios, sem rede nem DataStore. */
+    private class SettingsShot(
+        val page: SettingsPage,
+        val settings: AppSettings = sampleSettings,
+        val mode: ListeningMode = ListeningMode.ALWAYS,
+        val listening: Boolean = true,
+        val system: SettingsSystemState = SettingsSystemState(ignoringBattery = false),
+        val feedback: LumeFeedback? = null,
+        val picker: ModelPickerState? = null,
+        val notFound: Map<ModelField, List<String>> = emptyMap(),
+        val edit: (SettingsFormState) -> Unit = {},
     )
 
-    /** Estados de Configurações → Agente (nome → formulário; dados fictícios, ADR 0024). */
-    val agentStates: Map<String, AgentForm> = linkedMapOf(
-        "settings-agent-default" to AgentForm(feedback = Feedback("Agente salvo.", isError = false)),
-        "settings-agent-locked-writes" to AgentForm(lockedReversibleWrites = true),
-        "settings-agent-profiles" to AgentForm(
-            separateProfiles = true,
-            lockedProfile = AgentProfileForm("leve", "ha_leitura", hasStoredKey = true),
-            unlockedProfile = AgentProfileForm("medio", "ha"),
-        ),
-        "settings-agent-off" to AgentForm(enabled = false),
+    private val sampleSettings = AppSettings(
+        baseUrl = "https://litellm.casa.lan",
+        model = "medio",
+        apiKey = "chave-ficticia",
+        voice = VoiceSettings(engine = TtsEngine.LITELLM),
+        sttMode = SttMode.ON_DEVICE,
+        agent = AgentSettings(lockedModel = "leve"),
     )
 
-    val screens: List<String> = mainStates.keys.toList() + panelStates.keys +
+    private val sampleModels = ModelCatalogResult(
         listOf(
-            "settings-appearance", "settings-system", "settings-voice-device", "settings-voice-litellm",
-            "settings-voice-custom",
-        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery", "ds-conversation")
+            ServerModel("medio", ModelCategory.CHAT),
+            ServerModel("leve", ModelCategory.CHAT),
+            ServerModel("pesado", ModelCategory.CHAT),
+            ServerModel("openai/gpt-4o-mini-tts", ModelCategory.TTS),
+            ServerModel("openai/tts-1-hd", ModelCategory.TTS),
+            ServerModel("openai/gpt-transcribe", ModelCategory.STT),
+            ServerModel("whisper-1", ModelCategory.STT),
+            ServerModel("text-embedding-3-small", ModelCategory.OTHER),
+        ),
+        typed = true,
+    )
+
+    private val untypedModels = ModelCatalogResult(
+        listOf(
+            ServerModel("medio", null),
+            ServerModel("leve", null),
+            ServerModel("openai/gpt-4o-mini-tts", ModelCategory.TTS, categoryGuessed = true),
+            ServerModel("openai/gpt-transcribe", ModelCategory.STT, categoryGuessed = true),
+        ),
+        typed = false,
+    )
+
+    private fun fb(kind: LumeFeedbackKind, summary: String, details: String? = null, action: String? = null, expanded: Boolean = false) =
+        LumeFeedback(kind, summary, details, action, id = 1, expanded = expanded)
+
+    private val testOkDetails = "Ação: Testar conexão\nEndereço: litellm.casa.lan/v1/chat/completions\nModelo: medio\nChave: a do rascunho (não exibida)\nTempo: 842 ms\nHorário: 14:32:10"
+    private val testErrorDetails = "Ação: Testar conexão\nTipo do erro: LlmException.Http\nStatus HTTP: 401\nEndereço: litellm.casa.lan/v1/chat/completions\nModelo: medio\nChave: a do rascunho (não exibida)\nTempo: 311 ms\nHorário: 14:33:02"
+    private val sttErrorDetails = "Ação: Testar transcrição\nTipo do erro: LlmException.Http\nStatus HTTP: 404\nEndereço: litellm.casa.lan/v1/audio/transcriptions\nModelo: openai/whisper-x\nTempo: 205 ms\nHorário: 14:35:40"
+    private val listErrorDetails = "Ação: Listar modelos\nTipo do erro: LlmException.Timeout\nEndereço: litellm.casa.lan/v1/models\nChave: a do rascunho (não exibida)\nTempo: 10002 ms\nHorário: 14:36:12"
+
+    private val settingsShots: Map<String, SettingsShot> = linkedMapOf(
+        "settings-hub" to SettingsShot(SettingsPage.HUB),
+        "settings-hub-first" to SettingsShot(
+            SettingsPage.HUB,
+            settings = AppSettings(),
+            mode = ListeningMode.OFF,
+            listening = false,
+            system = SettingsSystemState(ignoringBattery = true, isDefaultAssistant = false, fullScreenBlocked = true),
+        ),
+        "settings-hub-dirty" to SettingsShot(SettingsPage.HUB, edit = { it.voice = it.voice.copy(voice = "cedar") }),
+        "settings-hub-ok" to SettingsShot(SettingsPage.HUB, mode = ListeningMode.APP_OPEN, system = SettingsSystemState()),
+        "settings-connection" to SettingsShot(SettingsPage.CONNECTION, feedback = fb(LumeFeedbackKind.SUCCESS, "Conexão testada com sucesso.", testOkDetails)),
+        "settings-connection-details" to SettingsShot(
+            SettingsPage.CONNECTION,
+            feedback = fb(LumeFeedbackKind.SUCCESS, "Conexão testada com sucesso.", testOkDetails, expanded = true),
+        ),
+        "settings-connection-error" to SettingsShot(SettingsPage.CONNECTION, feedback = fb(LumeFeedbackKind.ERROR, "Chave recusada pelo servidor.", testErrorDetails)),
+        "settings-connection-error-details" to SettingsShot(
+            SettingsPage.CONNECTION,
+            feedback = fb(LumeFeedbackKind.ERROR, "Chave recusada pelo servidor.", testErrorDetails, expanded = true),
+        ),
+        "settings-connection-validation" to SettingsShot(
+            SettingsPage.CONNECTION,
+            feedback = fb(LumeFeedbackKind.ERROR, "Corrija a URL base: use https://."),
+            edit = {
+                it.baseUrl = "http://192.168.0.10:4000"
+                it.baseUrlError = SettingsFieldError.CLEARTEXT_NOT_ALLOWED
+            },
+        ),
+        "settings-voice-device" to SettingsShot(SettingsPage.VOICE, settings = sampleSettings.copy(voice = VoiceSettings())),
+        "settings-voice-litellm" to SettingsShot(SettingsPage.VOICE, feedback = fb(LumeFeedbackKind.SUCCESS, "Voz e transcrição salvas.")),
+        "settings-voice-custom" to SettingsShot(
+            SettingsPage.VOICE,
+            settings = sampleSettings.copy(voice = VoiceSettings(engine = TtsEngine.LITELLM, voice = "cedar", instructions = "Fale baixinho, devagar e com calma.")),
+            feedback = fb(LumeFeedbackKind.ERROR, "Não foi possível gerar a amostra.", "Ação: Ouvir amostra\nTipo do erro: LlmException.Http\nStatus HTTP: 401"),
+        ),
+        "settings-stt-device" to SettingsShot(SettingsPage.VOICE, settings = sampleSettings.copy(voice = VoiceSettings())),
+        "settings-stt-litellm" to SettingsShot(
+            SettingsPage.VOICE,
+            settings = sampleSettings.copy(sttMode = SttMode.LITELLM),
+            feedback = fb(LumeFeedbackKind.SUCCESS, "Transcrição testada com sucesso."),
+        ),
+        "settings-stt-testing" to SettingsShot(
+            SettingsPage.VOICE,
+            settings = sampleSettings.copy(sttMode = SttMode.LITELLM),
+            feedback = fb(LumeFeedbackKind.PROGRESS, "Testando transcrição…"),
+            edit = { it.sttTesting = true },
+        ),
+        "settings-stt-error" to SettingsShot(
+            SettingsPage.VOICE,
+            settings = sampleSettings.copy(sttMode = SttMode.LITELLM, sttModel = "openai/whisper-x"),
+            feedback = fb(LumeFeedbackKind.ERROR, "Modelo de transcrição não encontrado.", sttErrorDetails),
+            notFound = mapOf(ModelField.STT to sampleModels.models.map { it.id }),
+        ),
+        "settings-agent-default" to SettingsShot(SettingsPage.AGENT, feedback = fb(LumeFeedbackKind.SUCCESS, "Agente salvo.")),
+        "settings-agent-locked-writes" to SettingsShot(SettingsPage.AGENT, settings = sampleSettings.copy(agent = AgentSettings(lockedModel = "leve", lockedReversibleWrites = true))),
+        "settings-agent-profiles" to SettingsShot(
+            SettingsPage.PROFILES,
+            settings = sampleSettings.copy(
+                agent = AgentSettings(
+                    separateProfiles = true,
+                    lockedProfile = AgentProfileSettings("leve", apiKey = "chave-ficticia", mcpServers = listOf("ha_leitura")),
+                    unlockedProfile = AgentProfileSettings("medio", mcpServers = listOf("ha")),
+                ),
+            ),
+        ),
+        "settings-agent-off" to SettingsShot(SettingsPage.AGENT, settings = sampleSettings.copy(agent = AgentSettings(enabled = false))),
+        "settings-system" to SettingsShot(SettingsPage.SYSTEM),
+        "settings-system-battery-ok" to SettingsShot(SettingsPage.SYSTEM, system = SettingsSystemState()),
+        "settings-system-app-open" to SettingsShot(SettingsPage.SYSTEM, mode = ListeningMode.APP_OPEN, system = SettingsSystemState()),
+        "settings-system-stopped" to SettingsShot(
+            SettingsPage.SYSTEM,
+            mode = ListeningMode.OFF,
+            listening = false,
+            system = SettingsSystemState(),
+            feedback = fb(LumeFeedbackKind.SUCCESS, "Escuta parada."),
+        ),
+        "settings-appearance" to SettingsShot(SettingsPage.APPEARANCE),
+        "settings-about" to SettingsShot(SettingsPage.ABOUT),
+        "settings-picker-chat" to SettingsShot(
+            SettingsPage.CONNECTION,
+            picker = ModelPickerState(ModelField.CONNECTION, result = sampleModels, host = "litellm.casa.lan"),
+        ),
+        "settings-picker-search" to SettingsShot(
+            SettingsPage.CONNECTION,
+            picker = ModelPickerState(ModelField.CONNECTION, query = "me", result = sampleModels, host = "litellm.casa.lan"),
+        ),
+        "settings-picker-tts" to SettingsShot(
+            SettingsPage.VOICE,
+            picker = ModelPickerState(ModelField.TTS, result = sampleModels, host = "litellm.casa.lan"),
+        ),
+        "settings-picker-stt" to SettingsShot(
+            SettingsPage.VOICE,
+            settings = sampleSettings.copy(sttMode = SttMode.LITELLM),
+            picker = ModelPickerState(ModelField.STT, result = untypedModels, host = "litellm.casa.lan"),
+        ),
+        "settings-picker-loading" to SettingsShot(
+            SettingsPage.CONNECTION,
+            picker = ModelPickerState(ModelField.CONNECTION, loading = true, host = "litellm.casa.lan"),
+        ),
+        "settings-picker-empty" to SettingsShot(
+            SettingsPage.VOICE,
+            picker = ModelPickerState(
+                ModelField.TTS,
+                result = ModelCatalogResult(sampleModels.models.filter { it.category == ModelCategory.CHAT }, typed = true),
+                host = "litellm.casa.lan",
+            ),
+        ),
+        "settings-picker-error" to SettingsShot(
+            SettingsPage.CONNECTION,
+            picker = ModelPickerState(
+                ModelField.CONNECTION,
+                host = "litellm.casa.lan",
+                error = fb(LumeFeedbackKind.ERROR, "Não foi possível listar os modelos.", listErrorDetails),
+            ),
+        ),
+    )
 
     private const val MOTION_SUFFIX = "-motion"
 
@@ -214,76 +357,36 @@ object LumePreviewCatalog {
             return
         }
         when (screen) {
-            "settings-appearance" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
-                AppearanceSection(
-                    AppearanceSettings(themeId, if (dark) AppearanceMode.DARK else AppearanceMode.SYSTEM),
-                    onMode = {},
-                    onTheme = {},
-                )
-            }
-            "settings-system" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
-                LumeSettingsSection("Sistema") {
-                    AssistantRoleCard(AssistantRoleState.DEFAULT, onAction = {})
-                    PanelFallbackCard(PanelFallbackStatus(FallbackState.BLOCKED, FallbackState.ALLOWED), {}, {})
-                }
-                LumeSettingsSection("Escuta") {
-                    AlwaysListeningCard(ignoringBattery = false, onAllow = {}, onOpenBatterySettings = {})
-                }
-            }
-            "settings-voice-device" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
-                VoiceSettingsSection(VoiceForm(VoiceSettings()), onChange = {}, onSave = {}, onPreview = {})
-            }
-            "settings-voice-litellm" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
-                VoiceSettingsSection(
-                    VoiceForm(VoiceSettings(engine = TtsEngine.LITELLM), feedback = Feedback("Voz salva.", isError = false)),
-                    onChange = {}, onSave = {}, onPreview = {},
-                )
-            }
-            "settings-voice-custom" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
-                VoiceSettingsSection(
-                    VoiceForm(
-                        VoiceSettings(engine = TtsEngine.LITELLM, voice = "cedar", instructions = "Fale baixinho, devagar e com calma."),
-                        previewing = true,
-                        feedback = Feedback("Não foi possível gerar a amostra. A chave da API foi recusada pelo servidor (HTTP 401).", isError = true),
-                    ),
-                    onChange = {}, onSave = {}, onPreview = {},
-                )
-            }
-            "settings-connection" -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
-                LumeSettingsSection("Conexão") {
-                    ConnectionCard(
-                        form = ConnectionForm(
-                            baseUrl = "http://192.168.1.10:4000/v1",
-                            model = "claude-sonnet-4",
-                            systemPrompt = "Você é um assistente prestativo e responde em português do Brasil.",
-                            hasStoredKey = true,
-                            feedback = Feedback("Tudo certo: conexão OK (“ok”)", isError = false),
-                            baseUrlWarning = "Build de debug: http:// é aceito sem criptografia só para desenvolvimento local.",
-                        ),
-                        onBaseUrl = {}, onModel = {}, onApiKey = {}, onSystemPrompt = {},
-                        onRemoveKey = {}, onSave = {}, onTest = {},
-                    )
-                }
-            }
-            in transcriptionStates -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
-                LumeSettingsSection("Transcrição da fala") {
-                    TranscriptionCard(
-                        form = checkNotNull(transcriptionStates[screen]),
-                        onMode = {}, onModel = {}, onSave = {}, onTest = {},
-                    )
-                }
-            }
-            in agentStates -> LumeSettingsScaffold("Configurações", "Voltar", {}, kicker = "Ajustes") {
-                LumeSettingsSection("Agente") {
-                    AgentSettingsSection(
-                        form = checkNotNull(agentStates[screen]),
-                        onChange = {}, onRemoveProfileKey = {}, onSave = {},
-                    )
-                }
-            }
+            in settingsShots -> SettingsShotView(checkNotNull(settingsShots[screen]), themeId, dark)
             "ds-conversation" -> ConversationGallery()
             else -> Gallery()
         }
+    }
+
+    @Composable
+    private fun SettingsShotView(shot: SettingsShot, themeId: LumeThemeId, dark: Boolean) {
+        val context = LocalContext.current
+        val viewModel = remember(shot) {
+            SettingsViewModel(
+                backend = PreviewSettingsBackend(shot.settings, shot.mode, shot.listening, sampleModels),
+                strings = SettingsStrings { id, args -> context.getString(id, *args) },
+                initialPage = shot.page,
+            ).also { vm ->
+                shot.edit(vm.form)
+                shot.feedback?.let { vm.feedback[shot.page.owner] = it }
+                shot.picker?.let { vm.picker = it }
+                shot.notFound.forEach { (field, ids) -> vm.fieldModels[field] = ids }
+            }
+        }
+        SettingsContent(
+            viewModel = viewModel,
+            appearance = AppearanceSettings(themeId, if (dark) AppearanceMode.DARK else AppearanceMode.SYSTEM),
+            system = shot.system,
+            listeningMode = shot.mode,
+            listening = shot.listening,
+            callbacks = SettingsCallbacks(),
+            onBack = {},
+        )
     }
 
     /** Componentes da conversa do modo agêntico (issue #80) com todos os estados do cartão. */

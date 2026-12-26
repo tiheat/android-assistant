@@ -25,8 +25,11 @@ data class HeroCopy(
 /** Cartão de erro da sessão: título do que houve + instrução útil. */
 data class ErrorCopy(@StringRes val title: Int, @StringRes val body: Int)
 
-/** Botões da base da tela principal. */
-enum class MainAction { START, RETRY, STOP, CANCEL }
+/**
+ * Botões da base da tela principal. Parar a escuta e o modo de escuta ficam em Configurações ›
+ * Sistema e permissões (issue #95); aqui só começar (avulso), tentar de novo e cancelar o turno.
+ */
+enum class MainAction { START, RETRY, CANCEL }
 
 /** Mapeamento puro estado → apresentação (testável na JVM). */
 object AssistantPresentation {
@@ -85,17 +88,16 @@ object AssistantPresentation {
         }
     }
 
-    /** Ações da base: só uma primária fora de sessão; parar (e cancelar no turno) com sessão. */
+    /**
+     * Ações da base: só uma primária fora de sessão; cancelar no turno; nada com a sessão
+     * esperando a palavra de ativação (parar fica em Configurações, issue #95).
+     */
     fun actions(status: AssistantState): List<MainAction> = when {
         status is AssistantState.Error -> listOf(MainAction.RETRY)
         !status.isSessionActive -> listOf(MainAction.START)
-        status.isTurnActive -> listOf(MainAction.CANCEL, MainAction.STOP)
-        else -> listOf(MainAction.STOP)
+        status.isTurnActive -> listOf(MainAction.CANCEL)
+        else -> emptyList()
     }
-
-    /** Cartão "Sempre ouvindo" fica nos estados calmos (sem turno, sem erro/permissão). */
-    fun showAlwaysListening(status: AssistantState, micDenied: Boolean): Boolean =
-        !micDenied && (status == AssistantState.Stopped || status is AssistantState.Preparing || status == AssistantState.Listening)
 
     /**
      * Selo de estado no cabeçalho compacto (com conversa, issue #83): o "Ouvindo 'Hey Jarvis'" de

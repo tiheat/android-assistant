@@ -37,7 +37,6 @@ class TranscriptionCardDeviceTest {
 
     @Test
     fun noAparelhoNaoMostraModeloNemTesteETrocarParaLiteLlmMostraAvisoEAcoes() {
-        var saves = 0
         var tests = 0
         compose.setContent {
             var form by remember { mutableStateOf(TranscriptionForm(mode = SttMode.ON_DEVICE)) }
@@ -45,25 +44,23 @@ class TranscriptionCardDeviceTest {
                 TranscriptionCard(
                     form = form,
                     onMode = { form = form.copy(mode = it) },
-                    onModel = { form = form.copy(model = it) },
-                    onSave = { saves++ },
                     onTest = { tests++ },
+                    modelField = { androidx.compose.material3.Text("campo-do-modelo") },
                 )
             }
         }
         compose.onAllNodesWithText("Testar transcrição").assertCountEquals(0)
         compose.onAllNodesWithText("O áudio sai do celular").assertCountEquals(0)
-        compose.onAllNodesWithText("Modelo de transcrição", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("campo-do-modelo").assertCountEquals(0)
 
         compose.onNodeWithText("LiteLLM").performClick()
         compose.onNodeWithText("O áudio sai do celular", useUnmergedTree = true).assertExists()
-        // Campo com o modelo padrão + dica "Vazio usa o padrão: …".
-        compose.onAllNodesWithText("openai/gpt-transcribe", substring = true).assertCountEquals(2)
+        // O modelo vem do seletor (campo da página); o Salvar é o do rodapé da página Voz.
+        compose.onNodeWithText("campo-do-modelo").assertExists()
+        compose.onAllNodesWithText("Salvar").assertCountEquals(0)
         compose.onNodeWithText("Testar transcrição").assertHasClickAction().performClick()
-        compose.onNodeWithText("Salvar").performClick()
         compose.waitForIdle()
         assertEquals(1, tests)
-        assertEquals(1, saves)
     }
 
     @Test
@@ -72,12 +69,11 @@ class TranscriptionCardDeviceTest {
             LumeTheme(reducedMotion = true) {
                 TranscriptionCard(
                     form = TranscriptionForm(mode = SttMode.LITELLM, busy = true, testing = true),
-                    onMode = {}, onModel = {}, onSave = {}, onTest = {},
+                    onMode = {}, onTest = {},
                 )
             }
         }
         compose.onNodeWithText("Testando…").assertIsNotEnabled()
-        compose.onNodeWithText("Salvar").assertIsNotEnabled()
     }
 
     @Test

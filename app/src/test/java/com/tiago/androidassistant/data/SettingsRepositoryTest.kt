@@ -216,6 +216,30 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `modo de escuta em tres opcoes mantem a chave do sempre ligado`() = runBlocking {
+        val file = File(tempFolder.root, "mode.preferences_pb")
+        val (_, repository) = newRepository(file)
+        assertEquals("padrão desligada", ListeningMode.OFF, repository.readListeningMode())
+
+        repository.setListeningMode(ListeningMode.APP_OPEN)
+        assertEquals(ListeningMode.APP_OPEN, repository.readListeningMode())
+        assertFalse("com o app aberto não restaura no boot", repository.isAlwaysListening())
+
+        repository.setListeningMode(ListeningMode.ALWAYS)
+        assertEquals(ListeningMode.ALWAYS, repository.readListeningMode())
+        assertTrue("o boot lê a chave antiga", repository.isAlwaysListening())
+
+        // Quem só tinha a chave antiga (versão anterior) continua no Sempre.
+        repository.setListeningMode(ListeningMode.OFF)
+        repository.setAlwaysListening(true)
+        assertEquals(ListeningMode.ALWAYS, repository.readListeningMode())
+
+        repository.setListeningMode(ListeningMode.OFF)
+        assertEquals(ListeningMode.OFF, repository.readListeningMode())
+        assertFalse(repository.isAlwaysListening())
+    }
+
+    @Test
     fun `escuta sempre ligada sobrevive a um novo processo`() = runBlocking {
         val file = File(tempFolder.root, "restart.preferences_pb")
         val first = CoroutineScope(Dispatchers.IO + SupervisorJob())

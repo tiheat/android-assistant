@@ -13,11 +13,11 @@ import com.tiago.androidassistant.data.VoicePreset
 import com.tiago.androidassistant.data.VoicePresets
 import com.tiago.androidassistant.data.VoiceSettings
 import com.tiago.androidassistant.ui.designsystem.AppTheme
-import com.tiago.androidassistant.ui.designsystem.LumeActionRow
 import com.tiago.androidassistant.ui.designsystem.LumeBadge
 import com.tiago.androidassistant.ui.designsystem.LumeButton
 import com.tiago.androidassistant.ui.designsystem.LumeButtonVariant
 import com.tiago.androidassistant.ui.designsystem.LumeCard
+import com.tiago.androidassistant.ui.designsystem.LumeDivider
 import com.tiago.androidassistant.ui.designsystem.LumeExpandable
 import com.tiago.androidassistant.ui.designsystem.LumeIcons
 import com.tiago.androidassistant.ui.designsystem.LumeNotice
@@ -35,7 +35,6 @@ data class VoiceForm(
     val voice: VoiceSettings = VoiceSettings(),
     val busy: Boolean = false,
     val previewing: Boolean = false,
-    val feedback: Feedback? = null,
 )
 
 /** Regras puras da seção Voz (testáveis na JVM). */
@@ -54,21 +53,23 @@ object VoiceSettingsUi {
 }
 
 /**
- * Configurações → **Voz**: motor (No aparelho / LiteLLM), estilos do Lume, voz, tom e modelo,
- * com "Salvar voz" e "Ouvir amostra". Segue o padrão de seções do DS (docs/design/lume-v2/README.md,
- * "Configurações extensíveis"); a URL base e a chave vêm da seção Conexão.
+ * Configurações › Voz › **Voz do Lume · respostas** (docs/design/configuracoes.md §4): motor (No
+ * aparelho / LiteLLM), aviso de privacidade, estilo do Lume, modelo de voz pelo seletor ([modelField]),
+ * "Avançado · voz e tom" recolhido e **Ouvir amostra**. O Salvar fica no rodapé da página (grava voz
+ * e transcrição juntas); a URL e a chave vêm da Conexão ([connectionNote]).
  */
 @Composable
 fun VoiceSettingsSection(
     form: VoiceForm,
     onChange: (VoiceSettings) -> Unit,
-    onSave: () -> Unit,
     onPreview: () -> Unit,
     modifier: Modifier = Modifier,
+    modelField: @Composable () -> Unit = {},
+    connectionNote: @Composable () -> Unit = {},
 ) {
     val voice = form.voice
     val remote = voice.engine == TtsEngine.LITELLM
-    LumeSettingsSection(stringResource(R.string.settings_section_voice), modifier) {
+    LumeSettingsSection(stringResource(R.string.settings_voice_section_speech), modifier) {
         LumeCard {
             Column(verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -85,23 +86,17 @@ fun VoiceSettingsSection(
                         LumeSegment(stringResource(R.string.settings_voice_engine_litellm)),
                     ),
                     selectedIndex = VoiceSettingsUi.engines.indexOf(voice.engine),
-                    onSelect = { onChange(voice.copy(engine = VoiceSettingsUi.engines[it])) },
+                    onSelect = { if (!form.busy) onChange(voice.copy(engine = VoiceSettingsUi.engines[it])) },
                 )
-                if (remote) {
+                if (!remote) {
+                    LumeText(stringResource(R.string.settings_voice_android_hint), AppTheme.typography.bodySmall, color = AppTheme.colors.muted)
+                } else {
                     LumeNotice(
                         text = stringResource(R.string.settings_voice_privacy),
                         tone = LumeTone.WARNING,
                         title = stringResource(R.string.settings_voice_privacy_title),
                     )
-                } else {
-                    LumeText(stringResource(R.string.settings_voice_android_hint), AppTheme.typography.bodySmall, color = AppTheme.colors.muted)
-                    VoiceActions(form, onSave, onPreview, showPreview = false)
-                }
-            }
-        }
-        if (remote) {
-            LumeCard {
-                Column(verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md)) {
+                    connectionNote()
                     val presetIndex = VoiceSettingsUi.presetIndex(voice)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LumeText(stringResource(R.string.settings_voice_preset_label), AppTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -110,69 +105,42 @@ fun VoiceSettingsSection(
                     LumeOptionList(
                         options = VoicePresets.ALL.map { LumeOption(stringResource(presetLabel(it)), stringResource(presetDescription(it))) },
                         selectedIndex = presetIndex,
-                        onSelect = { onChange(VoiceSettingsUi.applyPreset(voice, VoicePresets.ALL[it])) },
+                        onSelect = { if (!form.busy) onChange(VoiceSettingsUi.applyPreset(voice, VoicePresets.ALL[it])) },
                     )
                     if (presetIndex < 0) {
                         LumeText(stringResource(R.string.settings_voice_preset_custom), AppTheme.typography.bodySmall, color = AppTheme.colors.muted)
                     }
-                }
-            }
-            LumeCard {
-                Column(verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md)) {
-                    LumeText(stringResource(R.string.settings_voice_tone_title), AppTheme.typography.titleMedium)
-                    Column {
-                        LumeText(stringResource(R.string.settings_voice_current, voice.voice), AppTheme.typography.bodyMedium)
-                        LumeExpandable(stringResource(R.string.settings_voice_more, VoicePresets.OPENAI_VOICES.size)) {
+                    LumeDivider()
+                    modelField()
+                    LumeExpandable(stringResource(R.string.settings_voice_advanced)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.md)) {
+                            LumeText(stringResource(R.string.settings_voice_current, voice.voice), AppTheme.typography.bodyMedium)
                             LumeOptionList(
                                 options = VoicePresets.OPENAI_VOICES.map { LumeOption(it) },
                                 selectedIndex = VoiceSettingsUi.voiceIndex(voice),
                                 onSelect = { onChange(voice.copy(voice = VoicePresets.OPENAI_VOICES[it])) },
                             )
+                            LumeTextField(
+                                value = voice.instructions,
+                                onValueChange = { onChange(voice.copy(instructions = it)) },
+                                label = stringResource(R.string.settings_voice_instructions_label),
+                                placeholder = stringResource(R.string.settings_voice_instructions_hint),
+                                singleLine = false,
+                                minLines = 2,
+                                maxLines = 5,
+                            )
                         }
                     }
-                    LumeTextField(
-                        value = voice.instructions,
-                        onValueChange = { onChange(voice.copy(instructions = it)) },
-                        label = stringResource(R.string.settings_voice_instructions_label),
-                        placeholder = stringResource(R.string.settings_voice_instructions_hint),
-                        singleLine = false,
-                        minLines = 2,
-                        maxLines = 5,
+                    LumeButton(
+                        stringResource(if (form.previewing) R.string.settings_voice_preview_stop else R.string.settings_voice_preview),
+                        onPreview,
+                        variant = LumeButtonVariant.SOFT,
+                        icon = if (form.previewing) LumeIcons.Stop else LumeIcons.Headphones,
+                        enabled = !form.busy || form.previewing,
+                        compact = true,
                     )
-                    LumeTextField(
-                        value = voice.model,
-                        onValueChange = { onChange(voice.copy(model = it)) },
-                        label = stringResource(R.string.settings_voice_model_label),
-                        supporting = stringResource(R.string.settings_voice_model_hint),
-                    )
-                    VoiceActions(form, onSave, onPreview, showPreview = true)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun VoiceActions(form: VoiceForm, onSave: () -> Unit, onPreview: () -> Unit, showPreview: Boolean) {
-    form.feedback?.let { result ->
-        LumeNotice(text = result.text, tone = if (result.isError) LumeTone.ERROR else LumeTone.SUCCESS)
-    }
-    LumeActionRow {
-        LumeButton(
-            stringResource(R.string.settings_voice_save),
-            onSave,
-            enabled = !form.busy,
-            modifier = Modifier.weight(1f),
-        )
-        if (showPreview) {
-            LumeButton(
-                stringResource(if (form.previewing) R.string.settings_voice_preview_stop else R.string.settings_voice_preview),
-                onPreview,
-                variant = LumeButtonVariant.SOFT,
-                icon = if (form.previewing) LumeIcons.Stop else LumeIcons.Headphones,
-                enabled = !form.busy || form.previewing,
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

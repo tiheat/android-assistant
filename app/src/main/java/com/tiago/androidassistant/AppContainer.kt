@@ -49,6 +49,8 @@ import com.tiago.androidassistant.llm.ChatClient
 import com.tiago.androidassistant.llm.OpenAiChatClient
 import com.tiago.androidassistant.net.CleartextPolicy
 import com.tiago.androidassistant.net.RetryPolicy
+import com.tiago.androidassistant.llm.LiteLlmModelCatalogClient
+import com.tiago.androidassistant.llm.ModelCatalogClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -102,6 +104,12 @@ class AppContainer(context: Context) {
 
     /** STT remoto (LiteLLM `/v1/audio/transcriptions`), usado quando escolhido nas Configurações. */
     val transcriptionClient: TranscriptionClient by lazy { OpenAiTranscriptionClient(cleartextPolicy = cleartextPolicy) }
+
+    /** Lista de modelos do LiteLLM para o seletor de Configurações (§5.2; nada vai para log). */
+    val modelCatalogClient: ModelCatalogClient
+        get() = TestHooks.modelCatalog ?: liteLlmModelCatalog
+
+    private val liteLlmModelCatalog by lazy { LiteLlmModelCatalogClient(cleartextPolicy = cleartextPolicy) }
 
     val modelStore: ModelStore by lazy { ModelStore.create(appContext) }
 

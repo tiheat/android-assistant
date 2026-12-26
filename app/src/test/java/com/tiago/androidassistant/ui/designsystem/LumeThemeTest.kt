@@ -179,7 +179,7 @@ class LumeThemeTest {
 
     @Test
     fun `conjunto de icones locais tem os 19 do minimo`() {
-        assertEquals(19, LumeIcons.all.size)
-        assertEquals(19, LumeIcons.all.map { it.name }.toSet().size)
+        assertEquals(25, LumeIcons.all.size)
+        assertEquals(25, LumeIcons.all.map { it.name }.toSet().size)
     }
 }

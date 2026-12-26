@@ -22,6 +22,7 @@ import com.tiago.androidassistant.voice.LegacyAssistantCleanup
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.data.ListeningMode
 import com.tiago.androidassistant.core.ModelDownloadMode
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.observability.Attr
@@ -195,13 +196,16 @@ class AssistantService : Service() {
         }
     }
 
-    /** "Parar" (notificação): desliga também o modo sempre ligada, senão voltaria no boot. */
+    /**
+     * "Parar" (notificação ou "Parar escuta agora" em Configurações): o modo de escuta vira
+     * Desligada, senão o "Sempre" voltaria no boot e o "Com o app aberto" na próxima abertura.
+     */
     private fun stopByUser() {
         stoppedByUser = true
         retryJob?.cancel()
         controller.stop()
         scope.launch {
-            settings.setAlwaysListening(false)
+            settings.setListeningMode(ListeningMode.OFF)
             shutdown(ServiceReason.STOP_BY_USER)
         }
     }

@@ -16,6 +16,13 @@ O assistente precisa ouvir "Hey Jarvis" com a tela apagada e o app fechado, sobr
 mortes do processo/atualizações/reinício e não travar o aparelho nem ser morto pelo gerenciador
 de bateria. Android 14/15 restringem iniciar FGS de microfone pelo background.
 
+> **Atualização (26/12/2026, [ADR 0033](0033-configuracoes-hub-e-escuta.md), issue #95):** o
+> interruptor "Sempre ouvindo" e o "Parar escuta" saíram da tela principal. O modo agora é escolhido
+> em Configurações › Sistema e permissões, em 3 opções (Desligada · Com o app aberto · Sempre); o
+> Sempre continua gravado em `always_listening` (lida no boot e na restauração, sem mudança no
+> serviço) e "Com o app aberto" usa a chave nova `listen_with_app_open` (ouve com o Lume na tela,
+> não restaura). O "Parar" da notificação e o "Parar escuta agora" gravam Desligada.
+
 ## Decisão
 
 - **Switch "Sempre ouvindo":** preferência `always_listening` no DataStore, na tela principal.

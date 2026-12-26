@@ -111,6 +111,22 @@ fun AssistantRoleSection(modifier: Modifier = Modifier) {
     )
 }
 
+/** O app é o assistente digital? Relido a cada volta à tela (resumo do hub, issue #86). */
+@Composable
+fun rememberIsDefaultAssistant(): Boolean {
+    val context = LocalContext.current
+    var isDefault by remember { mutableStateOf(AssistantRole.isDefault(context)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) isDefault = AssistantRole.isDefault(context)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return isDefault
+}
+
 /** O que a seção mostra. */
 enum class AssistantRoleState {
     DEFAULT,

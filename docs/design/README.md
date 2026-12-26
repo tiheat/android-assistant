@@ -6,8 +6,10 @@ Este documento define como o design do app é aplicado, verificado e documentado
 [lume-v2-especificacao.md](lume-v2/lume-v2-especificacao.md)), mapa da implementação, padrão de
 Configurações extensíveis e prints.
 
-**Em validação:** [redesign de Configurações em hub + páginas](configuracoes.md) (proposta da
-issue #86, com mockups; ainda não implementado).
+**Configurações:** [hub + páginas](configuracoes.md) (issues #86 e #95, aprovado em 26/12/2026 e
+implementado no [ADR 0033](../decisions/0033-configuracoes-hub-e-escuta.md)): especificação,
+mockups, componentes novos do DS e prints das telas reais em
+[`configuracoes/prints/`](configuracoes/prints/).
 
 ## Regra principal
 
