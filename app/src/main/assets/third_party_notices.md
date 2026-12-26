@@ -47,7 +47,7 @@ textos listados em `INDEX.md` (pendente de implementação junto do Design Syste
 
 | Componente | Origem / versão | Licença | Aviso e link |
 | --- | --- | --- | --- |
-| **oi_lume_v3.tflite** (wake word "oi, Lume", **experimental**) | Modelo **próprio** do Lume, treinado com o microWakeWord (run v3, ADR 0027); `app/src/main/assets/wake/oi_lume_v3.tflite`, 60.808 bytes, SHA-256 `d54134d4b0667eb02ce2842b981059c737439cde251ae07d56b6a9bc71336706` conferido ao carregar | Apache-2.0 (modelo próprio) | Sem áudio de usuário no treino. Dados de treino com atribuição CC BY 4.0 (TTS-Portuguese Corpus, Hi-Fi TTS, LibriTTS-R, VCTK, MLS-pt, FLEURS, MUSAN) e pendências `verificar` (base `lessac` da voz `libritts_r`, RIR do MIT) em `licenses/MicroWakeWord-oi-lume-NOTICE.txt` e `tools/wakeword/DATA_SOURCES.md`. |
+| **oi_lume_v3.tflite** (wake word "oi, Lume", **experimental**) | Modelo **próprio** do Lume, treinado com o microWakeWord (run v3, ADR 0027); `app/src/main/assets/wake/oi_lume_v3.tflite`, 60.808 bytes, SHA-256 `d54134d4b0667eb02ce2842b981059c737439cde251ae07d56b6a9bc71336706` conferido ao carregar | Apache-2.0 (modelo próprio) | Sem áudio de usuário no treino. Dados de treino com atribuição CC BY 4.0 (TTS-Portuguese Corpus, Hi-Fi TTS, LibriTTS-R, VCTK, MLS-pt, FLEURS, MUSAN) e riscos para distribuição pública/comercial (base `lessac` da voz `libritts_r` só pesquisa; RIR do MIT CC BY 4.0 só por fontes secundárias; app privado/teste interno) em `licenses/MicroWakeWord-oi-lume-NOTICE.txt` e `tools/wakeword/DATA_SOURCES.md`. |
 
 ## Modelos e dados — baixados em runtime (não incluídos no repositório nem no APK)
 

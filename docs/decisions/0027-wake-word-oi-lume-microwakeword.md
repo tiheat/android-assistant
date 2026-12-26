@@ -347,7 +347,7 @@ aquecem com piso sintético):**
    atual (zero MB a mais, ~50× mais computação por inferência; ainda pequeno). Decisão `pendente`
    (recomendação: LiteRT empacotado, por simplicidade e fidelidade).
 4. **Distribuição:** modelo pequeno (61 KB) e, se treinado só com as fontes permissivas e com a
-   licença do `libritts_r`/`lessac` e das RIR do MIT confirmadas, publicável como Apache-2.0 + avisos
+   sem `libritts_r`/`lessac` (só pesquisa) e com RIR de licença explícita, publicável como Apache-2.0 + avisos
    CC BY. Proposta: publicar em GitHub Release deste repositório e baixar como os modelos atuais
    (`OwwModelCatalog`-like: URL, tamanho e SHA-256 fixos, `filesDir/models/mww-<versão>/`); versionar
    no git só se o tamanho e a licença permitirem (decisão `pendente`). NOTICE em
@@ -382,8 +382,11 @@ aquecem com piso sintético):**
 
 - ~~Runtime no app~~ e ~~hospedagem do modelo~~: decididos na issue #90 (LiteRT 1.4.2 empacotado;
   modelo no APK/git, abaixo).
-- Usar ou não vozes multi-locutor derivadas de `lessac` (licença da base `verificar`) e as RIR do MIT
-  (`verificar`; alternativa: RIR sintética).
+- Licenças confirmadas (pesquisa de fontes): a base `lessac` da `libritts_r` (Blizzard 2013) é só
+  pesquisa/não comercial; o Piper não adiciona licença nem garantia. As RIR do MIT são CC BY 4.0 só por
+  fontes secundárias (a oficial é omissa). Aceitável no app privado/teste interno; para distribuição
+  pública/comercial, retreinar sem `libritts_r`/`lessac` e usar RIR sintética (pyroomacoustics) ou
+  com licença explícita (junto ao retreino da issue #91).
 - Coleta de voz real do usuário (consentimento) para teste e, opcionalmente, fine-tune.
 - v6: incluir hard negatives reais da voz do usuário no treino/validação (com held-out novo),
   reequilibrar background/ruído/TV e critério de seleção de checkpoint; decidir até onde o modelo
@@ -403,7 +406,7 @@ openWakeWord/Hey Jarvis por completo** (sem rollback por configuração) e, com 
 | Front-end | **Port em Kotlin** do *micro_frontend* (TFLite Micro) + kiss_fftr de 16 bits, inteiro e bit a bit, em vez de JNI: sem código nativo próprio nem CMake/NDK no build; a fidelidade é provada por teste (features idênticas ao `pymicro-features` 2.0.2 em todos os frames). | [MicroFrontend.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/MicroFrontend.kt), `MicroFrontendTest` |
 | Runtime | **LiteRT 1.4.2** (`com.google.ai.edge.litert:litert`, Apache-2.0): executa `VAR_HANDLE`/`READ_VARIABLE`/`ASSIGN_VARIABLE` do modelo streaming; `libtensorflowlite_jni.so` ~4,5 MB arm64 / ~6,3 MB x86_64; Java puro, sem dependências. O 2.x (o `ai-edge-litert` 2.5.0 da avaliação) foi descartado no app: exige metadata Kotlin 2.4 (o projeto usa 2.2.21), puxa Guava/coroutines-guava/lifecycle e o acelerador GPU (+3 MB/ABI). Play services LiteRT descartado (depende do GMS, inicialização assíncrona). Não conflita com o ORT 1.28.2 estático do sherpa-onnx (únicos `.so` de inferência: `libsherpa-onnx-jni.so` e `libtensorflowlite_jni.so`). | [libs.versions.toml](../../gradle/libs.versions.toml), [proguard-rules.pro](../../app/proguard-rules.pro) (`-keep org.tensorflow.lite.**`) |
 | Distribuição | Modelo de 60.808 bytes **no APK e no git** (`assets/wake/oi_lume_v3.tflite`), SHA-256 conferido ao carregar (`MicroWakeWordModel`); sem download, sem rede. Removidos o download do openWakeWord (~3,7 MB do GitHub) e do KWS (~6 MB do ModelScope): a 1ª escuta baixa só Whisper + Silero (~104 MB). | [ADR 0012](0012-modelos-e-binarios.md) |
-| Licença | Modelo próprio Apache-2.0; dados de treino só permissivos (CC0/CC BY/Apache) com atribuições CC BY 4.0; **verificar** antes de distribuição pública/comercial: base `lessac` da voz `libritts_r` e RIR do MIT. O app é privado (teste interno). | [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), `licenses/MicroWakeWord-oi-lume-NOTICE.txt`, [ADR 0015](0015-licencas-e-atribuicoes.md) |
+| Licença | Modelo próprio Apache-2.0; dados de treino só permissivos (CC0/CC BY/Apache) com atribuições CC BY 4.0; **risco confirmado** para distribuição pública/comercial: base `lessac` da voz `libritts_r` é só pesquisa e as RIR do MIT têm CC BY 4.0 só por fontes secundárias (mitigação: retreinar sem elas, RIR sintética). O app é privado (teste interno). | [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), `licenses/MicroWakeWord-oi-lume-NOTICE.txt`, [ADR 0015](0015-licencas-e-atribuicoes.md) |
 | Alimentação | Mesmo `AudioRecord` 16 kHz mono do fan-out (`AudioCapture`), blocos de 100 ms; `WakeDiagRecorder`/`collect=1` intactos. `wake.conf` ganha `refractory_ms` e `window`; `threshold` aceita 0..2 (acima de 1 desliga o disparo, para coleta); um `wake.conf` antigo continua válido. | [AudioDiagnostics.kt](../../app/src/main/java/com/tiago/androidassistant/core/AudioDiagnostics.kt) |
 | UI | Selo **Experimental** (`LumeBadge`, tom `WARNING`) ao lado de "Ouvindo “oi, Lume”" no estado de espera da tela principal (com conversa o selo de espera some, #83, e o experimental junto); dica "fale perto do celular". Strings "Hey Jarvis" → "oi, Lume". | [docs/design/README.md](../design/README.md), `AssistantPresentation.HeroCopy.experimentalWake` |
 

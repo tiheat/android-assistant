@@ -35,10 +35,17 @@ Os pesos foram treinados com áudio sintético e público. Atribuições:
 - MUSAN (Snyder, Chen e Povey, 2015) — CC BY 4.0 (alguns arquivos podem ser CC BY-SA; ver o
   LICENSE de cada subpasta do MUSAN).
 - Vozes Piper pt_BR "cadu"/"jeff" (CC0) e Kokoro-82M (hexgrad, Apache-2.0).
-- MIT Environmental Impulse Responses (Traer e McDermott, 2016) — licença a confirmar
-  (verificar), usado só como reverberação no augment.
-Pendências registradas no ADR 0027: licença da base "lessac" da voz libritts_r e das RIR do MIT
-(verificar) antes de qualquer distribuição pública/comercial; o app é privado (teste interno).
+- MIT Environmental Impulse Responses (Traer e McDermott, 2016) — CC BY 4.0 declarada só por
+  fontes secundárias (Silicon Labs MLTK, mirror hashdoa); a página oficial
+  (mcdermottlab.mit.edu/Reverb/IR_Survey.html) não declara licença e o card do Hugging Face usado
+  diz "unknown". Usado só como reverberação no augment; citar: Traer & McDermott, PNAS 2016.
+Riscos registrados no ADR 0027 (licença confirmada como NÃO permissiva/ambígua):
+- A voz Piper libritts_r foi afinada da voz "lessac" (Blizzard 2013), cuja Research Licence
+  Agreement limita os materiais a pesquisa e exclui uso comercial. O Piper não impõe licença extra
+  aos checkpoints. Não há confirmação de que o áudio gerado herde a restrição, mas o checkpoint é
+  derivado de base restrita.
+- O app é privado (teste interno). Antes de distribuição pública/comercial: retreinar sem a voz
+  libritts_r/lessac e usar RIR sintética (ex.: pyroomacoustics, MIT) ou com licença explícita.
 
 Status: EXPERIMENTAL. Recall ~45% a 0,5 na voz real no Galaxy A32 e falsos aceites em frases
 parecidas com "lume", fala livre e TV (ADR 0027). Retreino v5 na issue #91.

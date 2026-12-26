@@ -12,12 +12,12 @@ só scripts e este registro.
 | [microWakeWord](https://github.com/kahrendt/microWakeWord) `4665173` | código de treino/streaming/quantização | Apache-2.0 | instalado em modo editável |
 | [Piper voices](https://huggingface.co/rhasspy/piper-voices) pt_BR `cadu`, `jeff`, `faber` e pt_PT `tugão` | positivos e adversariais TTS | dataset CC0 (MODEL_CARD); `faber`/`tugão` afinados do `hifi_tts_92` (Hi-Fi TTS, CC BY 4.0) | `piper-tts` (GPL-3.0) é só a ferramenta; o áudio gerado não herda a licença |
 | Piper pt_BR `edresson` | positivos e adversariais TTS | TTS-Portuguese Corpus, CC BY 4.0 | atribuição: Edresson Casanova |
-| Piper multi-locutor `en_US-libritts_r-medium` (904 locutores) e `en_GB-vctk-medium` (109), fonemizadas em pt-BR | positivos/adversariais com muitos pseudo-locutores (sotaque estrangeiro) | LibriTTS-R CC BY 4.0; VCTK CC BY 4.0 (afinada do `hifi_tts_92`, CC BY 4.0) | `libritts_r` foi afinada a partir da voz `lessac` (Blizzard 2013): licença da base `verificar` antes de distribuir um modelo treinado com ela |
+| Piper multi-locutor `en_US-libritts_r-medium` (904 locutores) e `en_GB-vctk-medium` (109), fonemizadas em pt-BR | positivos/adversariais com muitos pseudo-locutores (sotaque estrangeiro) | LibriTTS-R CC BY 4.0; VCTK CC BY 4.0 (afinada do `hifi_tts_92`, CC BY 4.0) | `libritts_r` foi afinada a partir da voz `lessac` (Blizzard 2013): a base é restrita a pesquisa ([Research Licence Agreement](https://www.cstr.ed.ac.uk/projects/blizzard/2013/lessac_blizzard2013/license.html), sem uso comercial); o Piper não impõe licença extra e não há garantia legal ([piper#271](https://github.com/rhasspy/piper/discussions/271)). **Risco para distribuição pública/comercial**: retreinar sem `libritts_r`/`lessac` |
 | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) + vozes `pf_dora`, `pm_alex`, `pm_santa` (+ mistura com as demais vozes como pseudo-locutores) | positivos e adversariais TTS | Apache-2.0 | fonemização pt-BR via espeak-ng (GPL-3.0, ferramenta) |
 | [MLS Portuguese](https://huggingface.co/datasets/facebook/multilingual_librispeech) (24 tarballs do train) | fala negativa pt-BR/pt-PT (audiolivros) | CC BY 4.0 | |
 | [FLEURS pt_br](https://huggingface.co/datasets/google/fleurs) train | fala negativa pt-BR e fala de fundo no augment | CC BY 4.0 | |
 | [MUSAN](https://www.openslr.org/17/) (noise, music, speech) | ruído/música/fala negativos e fundo no augment | CC BY 4.0 (README: só CC sem cláusula NC ou domínio público dos EUA; alguns arquivos podem ser CC BY-SA, ver `LICENSE` de cada subpasta) | partição 80/10/10 por hash do arquivo |
-| [MIT Environmental Impulse Responses](https://huggingface.co/datasets/davidscripka/MIT_environmental_impulse_responses) (Traer & McDermott 2016) | reverberação (RIR) | `verificar` (card do HF sem licença; site do McDermott Lab pede citação) | trocar por RIR sintética (pyroomacoustics, MIT) se a licença não se confirmar |
+| [MIT Environmental Impulse Responses](https://huggingface.co/datasets/davidscripka/MIT_environmental_impulse_responses) (Traer & McDermott 2016) | reverberação (RIR) | CC BY 4.0 só por fontes secundárias (Silicon Labs MLTK `mit_ir_survey`, mirror `hashdoa`); página oficial do McDermott Lab omissa (só citação) e card do HF "unknown" | atribuir/citar o paper; para distribuição pública, trocar por RIR sintética (pyroomacoustics, MIT) ou fonte com licença explícita |
 
 Negativos difíceis TTS do v5 (`hard`, `gen_v5.sh`): 12.000 clipes de treino e 600 de validação
 (Piper, Piper multi-locutor e Kokoro) mais 800 de teste com o `say` do macOS, gerados de
@@ -68,6 +68,7 @@ privados e não têm valores pessoais embutidos.
 O run v3 (treinado só com as fontes de **Treino** acima, sem dados do usuário) vai no APK como
 `oi_lume_v3.tflite`, Apache-2.0, com as atribuições CC BY 4.0 em
 `app/src/main/assets/licenses/MicroWakeWord-oi-lume-NOTICE.txt`. Pendências antes de distribuição
-pública/comercial (o app é privado, teste interno): base `lessac` da voz `libritts_r` e licença das
-RIR do MIT (`verificar`). Os fixtures de teste do app (`app/src/androidTest/assets/wake/`) são clipes
+pública/comercial (o app é privado, teste interno): a base `lessac` da voz `libritts_r` é de uso só
+em pesquisa (retreinar sem ela) e as RIR do MIT têm CC BY 4.0 apenas por fontes secundárias (usar RIR
+sintética ou fonte com licença explícita). Os fixtures de teste do app (`app/src/androidTest/assets/wake/`) são clipes
 Kokoro do split de validação, nunca usados no treino.

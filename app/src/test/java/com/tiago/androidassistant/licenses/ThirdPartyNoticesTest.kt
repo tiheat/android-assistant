@@ -182,7 +182,8 @@ class ThirdPartyNoticesTest {
             "micro_frontend",
             "kissfft",
             "CC BY 4.0",
-            "verificar",
+            "só pesquisa",
+            "fontes secundárias",
             "experimental",
         ).forEach { term ->
             assertTrue("aviso obrigatório ausente em THIRD_PARTY_NOTICES.md: $term", noticesText.contains(term))
