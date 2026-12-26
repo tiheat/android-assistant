@@ -220,17 +220,41 @@ data class LumeMotion(
     val backdropDriftFraction: Float = 0.06f,
     /** Aumento máximo de escala ("respiração") do brilho. */
     val backdropBreathScale: Float = 0.08f,
-    /** Orbe: período (ms) da respiração do corpo/halo (ida e volta) e amplitudes (escala do corpo; halo: raio e alpha extra). */
+    /**
+     * Lume (opção A aprovada, issue #82). Períodos em ms de um ciclo completo (sobe e desce); todos os
+     * valores são intensidade 1,0. Respiração do corpo/halo: escala do corpo e, no halo, raio e alpha extra.
+     */
     val orbBreathMs: Int = 5200,
-    val orbBreathScale: Float = 0.025f,
-    val orbHaloGrow: Float = 0.12f,
-    val orbHaloAlphaBoost: Float = 0.10f,
-    /** Anéis: períodos (ms, ida e volta; distintos para defasar), variação de raio e queda máxima de alpha (fração). */
-    val ringAMs: Int = 6800,
-    val ringBMs: Int = 8600,
-    val ringAScale: Float = 0.035f,
-    val ringBScale: Float = 0.025f,
-    val ringAlphaSwing: Float = 0.35f,
+    val orbBreathScale: Float = 0.03f,
+    val orbHaloGrow: Float = 0.16f,
+    val orbHaloAlphaBoost: Float = 0.12f,
+    /** Anel externo: alpha base→pico, encolhimento máximo do raio e período. */
+    val ringOuterMs: Int = 6200,
+    val ringOuterAlphaMin: Float = 0.18f,
+    val ringOuterAlphaMax: Float = 0.50f,
+    val ringOuterRadiusShrink: Float = 0.03f,
+    /** Anel interno: alpha base→pico, crescimento máximo do raio, período e defasagem (fração de ciclo). */
+    val ringInnerMs: Int = 7400,
+    val ringInnerAlphaMin: Float = 0.42f,
+    val ringInnerAlphaMax: Float = 0.62f,
+    val ringInnerRadiusGrow: Float = 0.03f,
+    val ringInnerPhase: Float = 0.5f,
+    /** Arco de brilho que gira no anel externo: abertura (graus), período de uma volta, alpha de pico e espessura. */
+    val ringArcSpanDeg: Float = 100f,
+    val ringArcMs: Int = 16000,
+    val ringArcPeakAlpha: Float = 0.62f,
+    val ringArcStroke: Dp = 2.2.dp,
+    /**
+     * Forma orgânica do corpo: ondas viajando no contorno (2 e 3 lobos; amplitude como fração do raio,
+     * período em ms — negativo = sentido contrário — e fase em radianos) e giro lento da forma.
+     */
+    val bodyWave2Amp: Float = 0.022f,
+    val bodyWave2Ms: Int = 9000,
+    val bodyWave2Phase: Float = 0f,
+    val bodyWave3Amp: Float = 0.016f,
+    val bodyWave3Ms: Int = -13000,
+    val bodyWave3Phase: Float = 1.3f,
+    val bodySpinMs: Int = 40000,
 )
 
 /** Parâmetros do gesto do painel (spec do painel, "Gestos e animação do swipe up"). */

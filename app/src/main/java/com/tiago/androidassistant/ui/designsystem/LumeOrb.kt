@@ -71,23 +71,83 @@ private val Static = mutableFloatStateOf(0f)
 /** Alturas base das 5 barras da boca (fallback estático em "onda"), em unidades da face. */
 private val BarBase = floatArrayOf(6f, 9.5f, 7f, 10f, 5.5f)
 
-/** Fases 0..1 do movimento ambiente do orbe (respiração do corpo/halo e os dois anéis). */
-private class OrbAmbient(val breath: State<Float>, val ringA: State<Float>, val ringB: State<Float>)
+/**
+ * Movimento ambiente do orbe (opção A, issue #82): fases 0..1 (voltas completas, lineares) de cada
+ * elemento; o desenho converte em pulso/onda. [on] falso = estático (tudo 0, desenho idêntico ao original).
+ */
+private class OrbAmbient(
+    val on: Boolean,
+    val breath: State<Float>,
+    val outer: State<Float>,
+    val inner: State<Float>,
+    val arc: State<Float>,
+    val wave2: State<Float>,
+    val wave3: State<Float>,
+    val spin: State<Float>,
+)
 
-private val OrbAmbientStatic = OrbAmbient(Static, Static, Static)
+private val OrbAmbientStatic = OrbAmbient(false, Static, Static, Static, Static, Static, Static, Static)
 
 @Composable
 private fun rememberOrbAmbient(animate: Boolean): OrbAmbient {
     if (!animate) return OrbAmbientStatic
     val motion = AppTheme.motion
     val transition = rememberInfiniteTransition(label = "lume-orb-ambient")
-    @Composable fun phase(periodMs: Int, label: String) = transition.animateFloat(
+    @Composable fun lap(periodMs: Int, label: String) = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(periodMs, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(kotlin.math.abs(periodMs), easing = LinearEasing), RepeatMode.Restart),
         label = label,
     )
-    return OrbAmbient(phase(motion.orbBreathMs, "orb-breath"), phase(motion.ringAMs, "ring-a"), phase(motion.ringBMs, "ring-b"))
+    return OrbAmbient(
+        on = true,
+        breath = lap(motion.orbBreathMs, "orb-breath"),
+        outer = lap(motion.ringOuterMs, "ring-outer"),
+        inner = lap(motion.ringInnerMs, "ring-inner"),
+        arc = lap(motion.ringArcMs, "ring-arc"),
+        wave2 = lap(motion.bodyWave2Ms, "body-wave2"),
+        wave3 = lap(motion.bodyWave3Ms, "body-wave3"),
+        spin = lap(motion.bodySpinMs, "body-spin"),
+    )
+}
+
+private const val TwoPi = (2.0 * Math.PI).toFloat()
+
+/** Pulso suave 0..1..0 numa volta completa da fase [p] (com defasagem [offset], em fração de ciclo). */
+private fun pulse(p: Float, offset: Float = 0f): Float = 0.5f - 0.5f * kotlin.math.cos(TwoPi * (p + offset))
+
+/** Contorno do blob original amostrado (40 pontos por arco) em coordenadas -0,5..0,5, com harmônicos pré-calculados. */
+private object BodyOutline {
+    const val N = 160
+    val x = FloatArray(N)
+    val y = FloatArray(N)
+    val cos2 = FloatArray(N)
+    val sin2 = FloatArray(N)
+    val cos3 = FloatArray(N)
+    val sin3 = FloatArray(N)
+
+    init {
+        var i = 0
+        fun quarter(cx: Float, cy: Float, rx: Float, ry: Float, startDeg: Float) {
+            for (n in 0 until 40) {
+                val ang = Math.toRadians((startDeg + 90f * n / 40f).toDouble())
+                x[i] = cx + rx * Math.cos(ang).toFloat() - 0.5f
+                y[i] = cy + ry * Math.sin(ang).toFloat() - 0.5f
+                i++
+            }
+        }
+        quarter(0.44f, 0.52f, 0.44f, 0.52f, 180f)
+        quarter(0.44f, 0.44f, 0.56f, 0.44f, 270f)
+        quarter(0.48f, 0.44f, 0.52f, 0.56f, 0f)
+        quarter(0.48f, 0.52f, 0.48f, 0.48f, 90f)
+        for (k in 0 until N) {
+            val th = Math.atan2(y[k].toDouble(), x[k].toDouble())
+            cos2[k] = Math.cos(2 * th).toFloat()
+            sin2[k] = Math.sin(2 * th).toFloat()
+            cos3[k] = Math.cos(3 * th).toFloat()
+            sin3[k] = Math.sin(3 * th).toFloat()
+        }
+    }
 }
 
 @Composable
@@ -181,7 +241,7 @@ private fun InfiniteTransition.earTwitch(periodMs: Int): State<Float> = animateF
 /**
  * Orbe do Lume com a carinha sempre presente. [ringed] desenha os dois anéis (hero,
  * compacto); sem anéis o blob ocupa quase todo o [size] (painel, avatar). [progress] (0..1)
- * desenha o anel de download real. [animate] liga os loops sutis das fases ativas e o movimento ambiente (respiração do corpo/halo e os anéis).
+ * desenha o anel de download real. [animate] liga os loops sutis das fases ativas e o movimento ambiente (opção A, issue #82): respiração do corpo/halo, dois anéis, arco de brilho e ondas/giro do corpo.
  */
 @Composable
 fun LumeOrb(
@@ -199,6 +259,20 @@ fun LumeOrb(
     val motion = rememberFaceMotion(phase, animate)
     val ambient = rememberOrbAmbient(animate && phase != LumeOrbPhase.DOWNLOAD)
     val m = AppTheme.motion
+    val bodyPath = remember { Path() }
+    val arcBrush = remember(b, m) {
+        // Sweep de 0 a ringArcSpanDeg: sobe até o pico no meio (perfil senoidal) e volta a 0; o resto é transparente.
+        val f = m.ringArcSpanDeg / 360f
+        Brush.sweepGradient(
+            0f to b.copy(alpha = 0f),
+            f * 0.25f to b.copy(alpha = m.ringArcPeakAlpha * 0.7071f),
+            f * 0.5f to b.copy(alpha = m.ringArcPeakAlpha),
+            f * 0.75f to b.copy(alpha = m.ringArcPeakAlpha * 0.7071f),
+            f to b.copy(alpha = 0f),
+            1f to b.copy(alpha = 0f),
+            center = Offset.Zero,
+        )
+    }
     val badgeIcon = when (phase) {
         LumeOrbPhase.ERROR -> rememberVectorPainter(LumeIcons.Warning)
         LumeOrbPhase.DENIED -> rememberVectorPainter(LumeIcons.MicOff)
@@ -217,8 +291,9 @@ fun LumeOrb(
         val u = if (blob < 80.dp.toPx()) blob / 78f else blob / 122f
         val thin = 1.dp.toPx()
 
-        // Movimento ambiente (valores 0..1 lidos aqui, na fase de desenho; 0 = estático).
-        val breath = ambient.breath.value
+        // Movimento ambiente (opção A): fases lidas aqui, na fase de desenho; estático = tudo 0.
+        val on = ambient.on
+        val breath = if (on) pulse(ambient.breath.value) else 0f
         val bodyScale = 1f + m.orbBreathScale * breath
         // Brilho difuso por baixo (o halo respira junto: um pouco mais forte e largo na inspiração).
         val haloR = blob * 0.72f * (1f + m.orbHaloGrow * breath)
@@ -228,11 +303,38 @@ fun LumeOrb(
             center = c + Offset(0f, blob * 0.12f),
         )
         if (ringed) {
-            // Anel interno sai um pouco e esmaece; o externo recua e esmaece, em períodos diferentes.
-            val ra = ambient.ringA.value
-            val rb = ambient.ringB.value
-            drawCircle(b.copy(alpha = 0.42f * (1f - m.ringAlphaSwing * ra)), radius = (blob / 2 + blob * 0.1f) * (1f + m.ringAScale * ra), center = c, style = Stroke(1.5f * thin))
-            drawCircle(b.copy(alpha = 0.18f * (1f - m.ringAlphaSwing * rb)), radius = (this.size.minDimension / 2 - thin) * (1f - m.ringBScale * rb), center = c, style = Stroke(thin))
+            // Interno: alpha sobe e raio cresce, defasado meio ciclo; externo: alpha sobe e raio encolhe.
+            val pi = if (on) pulse(ambient.inner.value, m.ringInnerPhase) else 0f
+            val po = if (on) pulse(ambient.outer.value) else 0f
+            drawCircle(
+                b.copy(alpha = m.ringInnerAlphaMin + (m.ringInnerAlphaMax - m.ringInnerAlphaMin) * pi),
+                radius = (blob / 2 + blob * 0.1f) * (1f + m.ringInnerRadiusGrow * pi),
+                center = c,
+                style = Stroke(1.5f * thin),
+            )
+            val outerR = (this.size.minDimension / 2 - thin) * (1f - m.ringOuterRadiusShrink * po)
+            drawCircle(
+                b.copy(alpha = m.ringOuterAlphaMin + (m.ringOuterAlphaMax - m.ringOuterAlphaMin) * po),
+                radius = outerR,
+                center = c,
+                style = Stroke(thin),
+            )
+            if (on) {
+                // Arco de brilho girando no anel externo (sweepGradient com centro na origem, transladado e rotacionado).
+                translate(c.x, c.y) {
+                    rotate(degrees = 360f * ambient.arc.value, pivot = Offset.Zero) {
+                        drawArc(
+                            brush = arcBrush,
+                            startAngle = 0f,
+                            sweepAngle = m.ringArcSpanDeg,
+                            useCenter = false,
+                            topLeft = Offset(-outerR, -outerR),
+                            size = Size(outerR * 2, outerR * 2),
+                            style = Stroke(m.ringArcStroke.toPx(), cap = StrokeCap.Round),
+                        )
+                    }
+                }
+            }
         }
         if (progress != null) {
             val r = if (ringed) blob / 2 + blob * 0.1f else this.size.minDimension / 2 - 3 * thin
@@ -261,8 +363,31 @@ fun LumeOrb(
             }
         }
         val topLeft = Offset(c.x - blob / 2, c.y - blob / 2)
+        val bodyShape = if (on) {
+            // Ondas viajando no contorno (2 e 3 lobos) + giro lento da forma; só o corpo, a carinha não gira.
+            val x2 = TwoPi * ambient.wave2.value * (if (m.bodyWave2Ms < 0) -1f else 1f) - m.bodyWave2Phase
+            val x3 = TwoPi * ambient.wave3.value * (if (m.bodyWave3Ms < 0) -1f else 1f) - m.bodyWave3Phase
+            val c2 = kotlin.math.cos(x2); val s2 = kotlin.math.sin(x2)
+            val c3 = kotlin.math.cos(x3); val s3 = kotlin.math.sin(x3)
+            val spin = TwoPi * ambient.spin.value
+            val cr = kotlin.math.cos(spin); val sr = kotlin.math.sin(spin)
+            bodyPath.rewind()
+            for (k in 0 until BodyOutline.N) {
+                val d = m.bodyWave2Amp * (BodyOutline.cos2[k] * c2 + BodyOutline.sin2[k] * s2) +
+                    m.bodyWave3Amp * (BodyOutline.cos3[k] * c3 + BodyOutline.sin3[k] * s3)
+                val px = BodyOutline.x[k] * (1f + d)
+                val py = BodyOutline.y[k] * (1f + d)
+                val rx = c.x + (px * cr - py * sr) * blob
+                val ry = c.y + (px * sr + py * cr) * blob
+                if (k == 0) bodyPath.moveTo(rx, ry) else bodyPath.lineTo(rx, ry)
+            }
+            bodyPath.close()
+            bodyPath
+        } else {
+            blobPath(Rect(topLeft, Size(blob, blob)))
+        }
         drawPath(
-            path = blobPath(Rect(topLeft, Size(blob, blob))),
+            path = bodyShape,
             brush = Brush.radialGradient(
                 colors = listOf(a.lighten(), a, b),
                 center = topLeft + Offset(blob * 0.32f, blob * 0.26f),
