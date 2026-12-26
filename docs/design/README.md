@@ -6,6 +6,9 @@ Este documento define como o design do app é aplicado, verificado e documentado
 [lume-v2-especificacao.md](lume-v2/lume-v2-especificacao.md)), mapa da implementação, padrão de
 Configurações extensíveis e prints.
 
+**Em validação:** [redesign de Configurações em hub + páginas](configuracoes.md) (proposta da
+issue #86, com mockups; ainda não implementado).
+
 ## Regra principal
 
 **Todo o app usa somente tokens e componentes do Design System.** Fora da camada do Design System não pode haver cores, tipografia, espaçamentos/tamanhos, raios/formas ou movimento hardcoded.
