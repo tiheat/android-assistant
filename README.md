@@ -2,8 +2,9 @@
 
 [![CI](https://github.com/tiheat/lume-android-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/tiheat/lume-android-assistant/actions/workflows/ci.yml)
 
-Assistente de voz para Android: diga **"Hey Jarvis"**, fale o pedido em português e ouça a
-resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word (openWakeWord) e VAD rodam no
+Assistente de voz para Android: diga **"oi, Lume"** (wake word **experimental**), fale o pedido em
+português e ouça a resposta de um LLM OpenAI-compatible (ex.: LiteLLM). Wake word (microWakeWord,
+modelo próprio) e VAD rodam no
 aparelho; a transcrição roda no aparelho (Whisper tiny, padrão) ou, se escolhido nas
 Configurações, no LiteLLM (`/v1/audio/transcriptions`, bem mais preciso; ver
 [docs/stt.md](docs/stt.md)). Kotlin + Jetpack Compose (Material 3),
@@ -17,7 +18,7 @@ implementação: [`docs/design/lume-v2/`](docs/design/lume-v2/README.md); regras
 ## Fluxo
 
 ```
-Stopped ─start─▶ Preparing ─▶ Listening ─"Hey Jarvis"─▶ Capturing ─fim de fala─▶ Transcribing
+Stopped ─start─▶ Preparing ─▶ Listening ─"oi, Lume"──▶ Capturing ─fim de fala─▶ Transcribing
                  (baixa/carrega   (wake word)                 (VAD, mesmo mic)          (Whisper ou LiteLLM,
                                                                                          mic solto)
                   modelos)          ▲                                                    │
@@ -64,7 +65,7 @@ Decisões e planos novos devem ser registrados ou atualizados lá no mesmo PR qu
 ## Escuta sempre ligada
 
 Switch **Sempre ouvindo** na tela principal (preferência no DataStore, `always_listening`).
-Ligado, o app ouve "Hey Jarvis" com a tela apagada e o app fechado:
+Ligado, o app ouve "oi, Lume" com a tela apagada e o app fechado:
 
 - **Serviço**: `AssistantService` (FGS `microphone`) é `START_STICKY`. Se o sistema matar o
   processo, ele é recriado e volta a escutar. Tirar o app dos recentes não para a escuta
@@ -76,9 +77,9 @@ Ligado, o app ouve "Hey Jarvis" com a tela apagada e o app fechado:
 - **Falhas** (ex.: microfone ocupado por uma ligação): a sessão é tentada de novo com espera
   crescente (30 s, 1, 2, 4, 8, até 10 min), com a notificação de pé ("Tentando de novo em…").
 - **Rede medida (4G/5G):** a restauração automática (boot, atualização, sticky e retry do
-  serviço) não baixa os modelos (~110 MB) sem o usuário ver. Ela consulta
+  serviço) não baixa os modelos (~104 MB) sem o usuário ver. Ela consulta
   `ConnectivityManager.isActiveNetworkMetered`; se faltar modelo e a rede estiver medida, adia,
-  mostra "Aguardando Wi-Fi para baixar os modelos de voz (~110 MB)…" na notificação e tenta de
+  mostra "Aguardando Wi-Fi para baixar os modelos de voz…" na notificação e tenta de
   novo com espera crescente (30 s … 10 min). A rede é rechecada a cada arquivo/bloco do
   download: se o Wi-Fi cair para 4G no meio, o download automático aborta, apaga o `.part` e
   adia; estado de rede desconhecido/exceção conta como medida (fail-closed). Quando os modelos
@@ -105,14 +106,12 @@ Ligado, o app ouve "Hey Jarvis" com a tela apagada e o app fechado:
 - **Memória**: só a wake word fica carregada escutando. VAD e Whisper são criados a cada
   interação: o Whisper carrega em paralelo com a captura e é solto logo depois da transcrição,
   antes do LLM. Na invocação pelo sistema a wake word nem carrega, e a captura começa ~1 s
-  depois do gesto. Com o KWS sherpa (motor antigo) o A32 tinha heap nativo ~33 MB e PSS
-  ~105 MB escutando; o openWakeWord (3 modelos de ~1,2 MB) ainda não foi medido no A32.
-- **Consumo**: com o KWS sherpa (motor antigo; A32, 3 min com a tela apagada e Doze profundo
-  forçado) o processo usava ~42% de um núcleo, quase tudo na decodificação contínua do KWS, e o
-  batterystats estimava ~31 mAh/h para o app. O openWakeWord gasta 1,8% de um núcleo do host
-  no emulador arm64 (`OpenWakeWordDeviceTest.custoDeCpuEMemoriaEmEscutaContinua`; 60 s de
-  áudio em 1,1 s); **no A32 ainda falta medir** (estimativa: bem abaixo dos 42%). Em Doze o
-  wake lock segue válido (FGS) e o microfone continua gravando.
+  depois do gesto. A wake word "oi, Lume" é um modelo de 61 KB (LiteRT); memória no A32
+  **verificar**.
+- **Consumo**: o microWakeWord custa ~0,1% de um núcleo do M3 Pro (features incluídas, ADR 0027),
+  ~30× menos que o openWakeWord anterior; no emulador, ver `MicroWakeWordDeviceTest.custoDeCpu…`;
+  **no A32 ainda falta medir** (verificar; o KWS sherpa antigo gastava ~42% de um núcleo). Em Doze
+  o wake lock segue válido (FGS) e o microfone continua gravando.
 
 Testar sem UI (ex.: aparelho com PIN): `AlwaysListeningControlDeviceTest` liga/desliga o modo
 (`adb shell am instrument -w -e class com.tiago.androidassistant.service.AlwaysListeningControlDeviceTest
@@ -124,7 +123,7 @@ Testar sem UI (ex.: aparelho com PIN): `AlwaysListeningControlDeviceTest` liga/d
 O app pode ser o **assistente digital** do sistema (`RoleManager.ROLE_ASSISTANT`), via
 `VoiceInteractionService` do SDK público. Nada de API privilegiada: o hotword do sistema
 (`HotwordDetectionService`/`AlwaysOnHotwordDetector`) exige app de sistema, então a wake word
-continua sendo a do próprio app (openWakeWord), com a escuta ligada.
+continua sendo a do próprio app ("oi, Lume", microWakeWord), com a escuta ligada.
 
 **Só no Android 12+ (API 31).** Até o Android 11 o sistema usa o `recognitionService` do
 assistente escolhido como reconhecedor de voz padrão, e o do app é um stub que só responde erro:
@@ -148,14 +147,14 @@ notificação (ou direto, se o usuário tiver dado "Aparecer sobre outros apps",
   `adb shell input keyevent KEYCODE_ASSIST`), com o app em segundo plano, com a tela bloqueada
   ou apagada. A `AssistantSession` abre a `AssistActivity`: painel inferior translúcido que
   aparece sobre a tela de bloqueio e acende a tela.
-- **Fluxo**: a invocação já é explícita, então o painel captura o comando sem "Hey Jarvis". Sem
+- **Fluxo**: a invocação já é explícita, então o painel captura o comando sem "oi, Lume". Sem
   escuta ligada, abre uma sessão de **uma interação** (`AssistantController.invoke`): o
   microfone abre já durante a carga dos motores (~3 s; o que for dito entra no buffer), o
   prazo de 6 s sem fala conta a partir do bipe, e no fim (resposta falada, erro ou nada ouvido)
   microfone, motores, wake lock e serviço são soltos. Com a escuta contínua ligada, a invocação
   só antecipa a próxima interação e a escuta continua depois. Invocar durante uma resposta
   interrompe e escuta de novo.
-- **"Hey Jarvis" com o app fora da tela** (outra tela, home, tela bloqueada ou apagada): a
+- **"oi, Lume" com o app fora da tela** (outra tela, home, tela bloqueada ou apagada): a
   detecção abre o mesmo painel via `VoiceInteractionService.showSession()` (o sistema mantém o
   serviço do assistente vinculado com permissão de abrir atividades em segundo plano). O painel
   só acompanha a interação já iniciada, sem invocar de novo. Com a tela principal visível, nada
@@ -173,8 +172,8 @@ notificação (ou direto, se o usuário tiver dado "Aparecer sobre outros apps",
 - **Serviço de voz desvinculado**: depois de uma parada forçada (Forçar parada, `am instrument`,
   algumas atualizações) o sistema mantém o app como assistente, mas não religa o serviço de voz
   (`dumpsys voiceinteraction`: `mBound=true mService=null`); sem ele nem a sessão nem o botão de
-  assistente abrem. O app se recupera **só sob evidência** (`VoiceRebindPolicy`): quando "Hey
-  Jarvis" dispara com o app fora da tela, o app é o assistente, o serviço continua sem vínculo
+  assistente abrem. O app se recupera **só sob evidência** (`VoiceRebindPolicy`): quando "oi,
+  Lume" dispara com o app fora da tela, o app é o assistente, o serviço continua sem vínculo
   depois de 30 s do processo no ar (no boot o sistema pode demorar a vincular) e nenhuma tela do
   app/painel está visível, alterna o estado declarado do próprio componente do serviço entre
   DEFAULT e ENABLED (continua habilitado), o que faz o sistema religar o serviço; a sessão abre
@@ -218,7 +217,7 @@ word fora da tela (ou troca de assistente/atualização); sem entrada de texto n
 | Pacote | Conteúdo |
 |---|---|
 | `core/` | `AssistantController` (máquina de estados, `StateFlow<AssistantState>`, conversa, avisos), portas (`Microphone`, `VoiceEngineLoader`, `AudioFocus`, `WakeCue`) e as implementações Android (`AudioCaptureMicrophone`, `SherpaVoiceEngineLoader`, `SttRoutingEngineLoader` (escolhe o STT pelas Configurações), `AndroidAudioFocus`, `ToneWakeCue`). |
-| `audio/` | `AudioCapture` (fan-out), `wake/` (`OpenWakeWordDetector` + `OwwModelStore`, padrão; KWS sherpa-onnx `SherpaKwsWakeWordDetector` + `KwsModelStore`, alternativo), `vad/` (Silero, com pre-roll), `stt/` (Whisper tiny INT8 + `ModelStore`; `OpenAiTranscriptionClient`/`RemoteSpeechRecognizer` para o LiteLLM e `FallbackSpeechRecognizer`), `tts/` (`AndroidTtsSynthesizer`, `SpeechTextSanitizer`, `SentenceChunker`, `StreamingTts`). |
+| `audio/` | `AudioCapture` (fan-out), `wake/` (`MicroWakeWordDetector` + `MicroFrontend` + `LiteRtMwwInference`, modelo `assets/wake/oi_lume_v3.tflite`), `vad/` (Silero, com pre-roll), `stt/` (Whisper tiny INT8 + `ModelStore`; `OpenAiTranscriptionClient`/`RemoteSpeechRecognizer` para o LiteLLM e `FallbackSpeechRecognizer`), `tts/` (`AndroidTtsSynthesizer`, `SpeechTextSanitizer`, `SentenceChunker`, `StreamingTts`). |
 | `llm/` | `OpenAiChatClient`: `POST {baseUrl}/v1/chat/completions` com SSE; `VoiceSystemPrompt` monta o prompt base de voz + o personalizado. |
 | `data/` | `SettingsRepository` (DataStore) e `SecretStore` (API key cifrada com AES-GCM no Android Keystore). |
 | `voice/` | `AssistantInteractionService` (VoiceInteractionService), `AssistantSessionService`/`AssistantSession`, `AssistantRecognitionService` (stub do schema), `AssistActivity` (painel da invocação) e `AssistantRole` (estado do papel e seletor). Metadata em `res/xml/voice_interaction_service.xml`. |
@@ -230,65 +229,53 @@ word fora da tela (ou troca de assistente/atualização); sem entrada de texto n
 O controlador roda num dispatcher de uma thread (`Dispatchers.Default.limitedParallelism(1)`):
 o estado é serializado e wake word/VAD ficam fora da main thread.
 
-**Modelos** (baixados na 1ª escuta para `filesDir/models`, com tamanho + SHA-256 conferidos):
-openWakeWord v0.5.1 "hey_jarvis" (~3,7 MB, GitHub Releases), Whisper tiny INT8 + Silero VAD
-(~104 MB, Hugging Face/GitHub). Use Wi-Fi na primeira vez; o download automático (restauração
-do modo sempre ouvindo) só acontece em rede não medida, e o manual pode baixar em 4G/5G sob
-decisão do usuário. O KWS gigaspeech 3.3M (~6 MB, ModelScope) só é baixado se o motor
-alternativo for escolhido.
+**Modelos**: a wake word "oi, Lume" (61 KB) vem **dentro do APK** (SHA-256 conferido ao carregar).
+Whisper tiny INT8 + Silero VAD (~104 MB, Hugging Face/GitHub) são baixados na 1ª escuta para
+`filesDir/models`, com tamanho + SHA-256 conferidos. Use Wi-Fi na primeira vez; o download
+automático (restauração do modo sempre ouvindo) só acontece em rede não medida, e o manual pode
+baixar em 4G/5G sob decisão do usuário.
 
-## Wake word: openWakeWord
+## Wake word: "oi, Lume" (microWakeWord, experimental)
 
-**Decisão**: o motor padrão é o [openWakeWord](https://github.com/dscripka/openWakeWord) com o
-modelo pré-treinado `hey_jarvis_v0.1` (`audio/wake/OpenWakeWord.kt`, `WakeEngine.OPEN_WAKE_WORD`
-no `AppContainer`). O KWS open-vocabulary do sherpa-onnx (gigaspeech 3.3M e zh-en) disparava com
-TTS mas não com a voz real do usuário no A32 (0–1 de 3 falas claras, mesmo com limiar/boost
-baixos, e falsos positivos em frases pt). No mesmo conjunto offline (3 falas reais, 3 TTS,
-11 negativos pt), o openWakeWord acertou 3/3 reais (scores 0,86–0,98) e 3/3 TTS, com negativos
-≤ 0,21. O KWS sherpa continua no código como `WakeEngine.SHERPA_KWS` (troca de uma linha no
-`AppContainer`). Plano B: microWakeWord `hey_jarvis` (Apache-2.0; 2/3 reais, negativos ≤ 0,004).
+**Decisão** ([ADR 0027](docs/decisions/0027-wake-word-oi-lume-microwakeword.md), issue #90): a
+única wake word é **"oi, Lume"**, um modelo **próprio** do [microWakeWord](https://github.com/kahrendt/microWakeWord)
+(run v3, `app/src/main/assets/wake/oi_lume_v3.tflite`, 60.808 bytes, Apache-2.0, treinado só com
+TTS e dados públicos de licença permissiva, sem áudio do usuário). Ela é **experimental**: a tela
+principal mostra o selo **Experimental** ao lado de "Ouvindo “oi, Lume”". O "Hey Jarvis"
+(openWakeWord, modelos CC BY-NC-SA 4.0) e o KWS do sherpa-onnx foram **removidos** do app
+([ADR 0004](docs/decisions/0004-wake-word.md), superado); não há rollback por configuração. O
+retreino v5 segue na issue #91.
 
-**Licença e atribuição do modelo**: os três modelos pré-treinados do openWakeWord v0.5.1 usados
-pelo app (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`) são
-© David Scripka, sob **[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)**:
-só **uso não comercial**, com atribuição, e derivados sob a mesma licença — o README oficial
-licencia **todos os modelos pré-treinados incluídos** sob CC BY-NC-SA 4.0
-([License](https://github.com/dscripka/openWakeWord/blob/v0.5.1/README.md#license)). O código do
-openWakeWord é Apache-2.0; `OpenWakeWordDetector`/`OnnxOwwInference` são adaptação/reimplementação
-em Kotlin do pipeline de inferência, com crédito preservado em `OpenWakeWord.kt`. Por isso
-**nenhum modelo vai no repositório nem no APK**: o app baixa os 3 arquivos em runtime de
-`github.com/dscripka/openWakeWord/releases/download/v0.5.1/` para `filesDir/models/oww-0.5.1/`,
-com URL, tamanho e SHA-256 fixados em `OwwModelCatalog`. Uso comercial do app exigiria treinar
-modelos próprios ou trocar por modelos de licença permissiva (ex.: microWakeWord, Apache-2.0).
-Avisos, textos completos e atribuições consolidados em
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), `app/src/main/assets/licenses/` e
-[ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md).
+**Limitações conhecidas do v3** (coleta guiada no A32, ADR 0027): ~45% de recall a 0,5 na voz
+real (80% perto, ~25% a 1 m ou com TV) e falsos aceites em frases parecidas com "lume" (18 em ~2
+min), em fala livre (2 em 3 min) e com TV (1 em 10 min). Fale perto do celular.
 
-**Como roda** (igual ao `AudioFeatures` da biblioteca Python, com scores idênticos aos da
-referência no WAV real): a cada 1280 amostras (80 ms), mel-espectrograma das últimas
-1280 + 480 → buffer de 76 frames → embedding de 96 → classificador sobre os últimos 16
-embeddings (~1,3 s). Dispara com score ≥ `OwwConfig.threshold` (0,5) e tem refratário de 1,5 s.
-Alimentado pelo mesmo `AudioRecord` (fan-out do `AudioCapture`).
+**Como roda** (mesmo caminho do `microwakeword/inference.py` e do ESPHome): PCM16 16 kHz em blocos
+de 10 ms → `MicroFrontend` (port Kotlin **bit a bit** do *micro_frontend* do TFLite Micro:
+janela 30 ms, 40 canais mel 125–7500 Hz, redução de ruído, PCAN, log) → 3 fatias quantizadas para
+int8 a cada **30 ms** → modelo streaming com estado interno no **LiteRT 1.4.2**
+(`com.google.ai.edge.litert:litert`; `libtensorflowlite_jni.so` ~4,5 MB arm64) → probabilidade
+uint8 → média das últimas 5 inferências. Dispara com score ≥ `MwwConfig.threshold` (0,5) e tem
+refratário de 1,5 s. Alimentado pelo mesmo `AudioRecord` (fan-out do `AudioCapture`). O ONNX
+Runtime do app é só o 1.28.2 estático do sherpa-onnx (VAD/Whisper); o LiteRT não conflita com ele.
+Por que 1.4.2 e não 2.x: o 2.x exige metadata Kotlin 2.4 (o projeto usa 2.2) e traz Guava e o
+acelerador GPU (+3 MB); a paridade com o `ai-edge-litert` 2.5.0 da avaliação é conferida no
+`MicroWakeWordDeviceTest`.
 
-**ONNX Runtime**: os 3 modelos do openWakeWord rodam no ORT Java oficial
-(`com.microsoft.onnxruntime:onnxruntime-android` **1.28.0**; nos testes JVM, `onnxruntime` desktop
-com a mesma API). Para não haver dois `libonnxruntime.so` no APK, o sherpa-onnx (VAD/Whisper)
-passou para a variante do AAR com ORT **linkado estático**
-(`sherpa-onnx-static-link-onnxruntime-2.0.4.aar`, `mise run deps`); essa variante embute
-**ONNX Runtime 1.28.2** dentro de `libsherpa-onnx-jni.so` (o ORT Java do openWakeWord continua
-1.28.0; as duas versões ficam separadas em `THIRD_PARTY_NOTICES.md` — evidência: `strings` do AAR
-com `1.28.2` e `VERS_1.28.2`), e ainda traz um `lib/x86/libonnxruntime.so`, excluído em
-`packaging.jniLibs` (x86/armv7 já ficam fora do `abiFilters`). Alternativa descartada:
-reaproveitar o `libonnxruntime.so` 1.28.2 do AAR dinâmico do sherpa com o JNI do ORT Java 1.28.0
-(economizaria ~12 MB por ABI, mas mistura builds de ORT diferentes). **Tamanho**: APK debug
-~131 MB (arm64 ~55 MB de `.so` + x86_64 ~65 MB, sem compressão); antes ~90 MB (estimativa pela
-soma das `.so`: +18 MB em arm64). Se pesar, tirar `x86_64` do `abiFilters` (só serve a emulador
-x86; o emulador local é arm64) corta ~65 MB.
+**Paridade com o Python**: `tools/wakeword/golden.py` gera, com `pymicro-features` 2.0.2 e
+`ai-edge-litert` 2.5.0 (o caminho do `evaluate.py`), as features, entradas int8, saídas e scores
+dos WAVs de `androidTest/assets/wake` (`app/src/test/resources/wake/mww_v3_golden.json`).
+`MicroFrontendTest` exige features idênticas (tolerância zero); `MicroWakeWordTest` confere
+entradas int8 idênticas e scores com |Δ| ≤ 1e-5; `MicroWakeWordDeviceTest` roda o LiteRT real no
+emulador/aparelho contra as mesmas saídas.
+
+Avisos, textos completos e atribuições em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md),
+`app/src/main/assets/licenses/` e [ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md).
 
 **Diagnóstico e calibração** (só build debuggable, logcat `Assistant`):
 
 - `KWS diag: rms=… pico=… scoreMax=…` a cada 5 s, e uma linha `KWS diag: score=… t=… s` por
-  pico de score ≥ 0,1 (quase-acertos e falsos positivos); `openWakeWord: limiar …` ao carregar.
+  pico de score ≥ 0,1 (quase-acertos e falsos positivos); `microWakeWord "oi, lume" (experimental): limiar …` ao carregar.
   Esses logs não gravam áudio.
 - **Gravação de áudio é opt-in e fica desligada por padrão, mesmo em build debug:** nenhum WAV
   é criado ou regravado enquanto `files/diag/wake.conf` não pedir explicitamente. A config é
@@ -298,23 +285,24 @@ x86; o emulador local é arm64) corta ~65 MB.
   seguinte; `collect/` já era opt-in e não é apagado automaticamente.
 - `files/diag/wake.conf` (formato `chave=valor`):
   ```sh
-  # só afinar o limiar, sem gravar áudio:
-  adb shell "run-as com.tiago.lume sh -c 'mkdir -p files/diag && printf \"threshold=0.5\n\" > files/diag/wake.conf'"
+  # só afinar limiar/refratário/média, sem gravar áudio:
+  adb shell "run-as com.tiago.lume sh -c 'mkdir -p files/diag && printf \"threshold=0.5\nrefractory_ms=1500\nwindow=5\n\" > files/diag/wake.conf'"
   # diagnóstico com áudio (opt-in): últimos 30 s em kws_last.wav + janelas em collect/:
   adb shell "run-as com.tiago.lume sh -c 'mkdir -p files/diag && printf \"dump=1\ncollect=1\nmax_files=60\n\" >> files/diag/wake.conf'"
   ```
-  `threshold` muda o limiar sem recompilar e não ativa gravação. `dump=1` grava só
+  `threshold` (0..2; acima de 1 desliga o disparo, para coleta), `refractory_ms` e `window`
+  (inferências na média) mudam o detector sem recompilar e não ativam gravação. Um `wake.conf`
+  antigo do openWakeWord continua válido (só tinha `threshold`, mesma escala 0..1). `dump=1` grava só
   `files/diag/kws_last.wav` (~0,92 MiB, últimos 30 s, sobrescrito atomicamente a cada janela —
   tamanho fixo). `collect=1` também grava cada janela de 30 s em
   `files/diag/collect/kws_<epochMs>.wav` e poda as mais antigas, mantendo no máximo `max_files`
   (padrão 60 ≈ 55 MiB; faixa 1–1000). WAVs `.tmp` órfãos com mais de 10 min são removidos em
   `diag/` e em `collect/`.
 - `mise run wake-diag-pull` puxa `files/diag` para `app/build/wake-diag` (se `files/diag` ainda
-  não existir, apenas avisa e termina sem erro), e `mise run wake-score`
-  (ou `WAV=arquivo-ou-pasta mise run wake-score`) roda o detector real na JVM e lista os picos de
-  score por arquivo e quantos passam de cada limiar candidato (0,2 a 0,8). O padrão do
-  `wake-score` é `app/build/wake-diag/files/diag/collect` (de `collect=1`); com só `dump=1`, use
-  `WAV=app/build/wake-diag/files/diag/kws_last.wav mise run wake-score`.
+  não existir, apenas avisa e termina sem erro). Para os scores, rode a referência Python
+  (ambiente em `tools/wakeword/README.md`): `python -I tools/wakeword/golden.py --model
+  app/src/main/assets/wake/oi_lume_v3.tflite app/build/wake-diag/files/diag/collect/*.wav` lista o
+  pico de score por WAV (o mesmo cálculo do app, conferido pelos testes de paridade).
 
 **Permissões**: `RECORD_AUDIO` (obrigatória) e `POST_NOTIFICATIONS` (Android 13+, só para a
 notificação aparecer) são pedidas ao tocar **Iniciar escuta**. O serviço só sobe a partir da
@@ -340,7 +328,6 @@ novo: [docs/sentry.md](docs/sentry.md).
 - JDK 17 e Gradle 9.6.1 via `mise install` (ver `mise.toml`); AGP 9.5.3 com Kotlin embutido ([ADR 0028](docs/decisions/0028-agp-9-r8-otimizado.md))
 - Android SDK com `platforms;android-37.0` e `build-tools;37.0.0` (`ANDROID_HOME` apontando para o SDK)
 - O AAR do sherpa-onnx 2.0.4 (variante com ORT estático) não está no Maven Central: `mise run deps` baixa para `app/libs/` (SHA-256 conferido); as outras tasks já dependem dela.
-- Os testes JVM do openWakeWord usam os modelos reais: `mise run oww-models` baixa em `app/build/oww-models` (dependência de `test`/`check`; sem eles o teste é pulado).
 
 ## CI (GitHub Actions)
 
@@ -352,9 +339,9 @@ Os workflows de PR/`main` não precisam de secrets; só o build de release (tag/
   dispara, só o PR. No
   `ubuntu-latest`, instala JDK 17 e Gradle pelo `mise.toml` (`jdx/mise-action`), os componentes
   do Android SDK (`platform-tools`, `platforms;android-37.0`, `build-tools;37.0.0`), usa cache do
-  Gradle (`gradle/actions/setup-gradle`) e cache de `app/libs` + `app/build/oww-models` (chave
-  pelo hash do `mise.toml`), e roda `mise run check` (`testDebugUnitTest` com os modelos reais do
-  openWakeWord, `assembleDebug` e `lintDebug`). Publica como artefato o APK debug, os relatórios
+  Gradle (`gradle/actions/setup-gradle`) e cache de `app/libs` (chave
+  pelo hash do `mise.toml`), e roda `mise run check` (`testDebugUnitTest`, inclusive a paridade
+  Kotlin × Python da wake word, `assembleDebug` e `lintDebug`). Publica como artefato o APK debug, os relatórios
   de teste e o `lint-results-debug.html` (retenção de 7 dias). Estimativa: ~3–6 min no primeiro
   run (cache frio) e ~2–4 min com cache.
 - **`design-guardrails.yml`** — mesmos gatilhos do CI principal: **pull_request** para `main`,
@@ -368,7 +355,7 @@ Os workflows de PR/`main` não precisam de secrets; só o build de release (tag/
   do emulador (`.github/scripts/ci-emulator-session.sh`). **Nightly** (todo dia, 06:23 UTC) e
   manual (`workflow_dispatch`, `suite=full`): **suíte completa** (tudo menos `@DeviceOnly`) +
   **ciclo de vida** (`install -r`, `kill -9`, tela apagada, boot simulado) em **matriz API
-  26/30/35** (release no 35; só o AVD do 35 em cache). Modelos de voz (~114 MB) em cache
+  26/30/35** (release no 35; só o AVD do 35 em cache). Modelos de voz (~104 MB) em cache
   (`mise run device-models`) e semeados em `filesDir/models` via `run-as` (só o que falta);
   `DeviceModelsAndroidJUnitRunner` confere o seed. `.github/scripts/ci-check-results.sh` falha se
   uma classe inteira foi pulada, com exceções explícitas por suíte/API (`wakeSurface` só no 35).
@@ -599,15 +586,14 @@ mise run test         # testes JVM
 mise run lint         # Android lint
 mise run check        # testDebugUnitTest + assembleDebug + lintDebug (antes de commitar)
 mise run install      # instala no device (ANDROID_SERIAL=<serial> escolhe o device)
-mise run device-test  # testes instrumentados sem desinstalar o app (mantém os ~110 MB de modelos)
+mise run device-test  # testes instrumentados sem desinstalar o app (mantém os ~104 MB de modelos)
 mise run e2e-smoke    # e2e @Smoke (o mesmo dos PRs) + permissão negada; artefatos em app/build/e2e-artifacts
 mise run e2e-full     # e2e completo do emulador (nightly) + ciclo de vida
 mise run e2e-device   # e2e no Galaxy A32, inclusive áudio real (@DeviceOnly); roteiro em docs/e2e-roteiro-device.md
 mise run e2e-lifecycle  # só install -r / kill -9 / tela apagada / boot simulado (REAL_REBOOT=true reinicia)
 mise run release-smoke  # APK release (chave de debug, só para instalar): libs nativas, abre, escuta, invoca
-mise run device-models  # baixa os modelos de voz (~114 MB, inclui KWS) para os testes instrumentados (cache do CI)
+mise run device-models  # baixa os modelos de voz (~104 MB: Whisper e VAD) para os testes instrumentados (cache do CI)
 mise run wake-diag-pull  # puxa files/diag (WAVs de diagnóstico) do app debug
-mise run wake-score      # picos de score do openWakeWord nos WAVs puxados (WAV=… escolhe)
 TEST_CLASS=com.tiago.androidassistant.core.VoicePipelineDeviceTest mise run device-test
 ```
 
@@ -626,12 +612,12 @@ passo a passo de [docs/validacao-manual-aparelho.md](docs/validacao-manual-apare
   foco recusado/perdido, modo de download (manual x restauração). `AndroidTtsSynthesizerTest`:
   watchdog proporcional à frase (frase longa), motor sem `onDone`/com erro é desligado
   (`shutdown`) e recriado, e a próxima fala usa o motor novo. `SherpaVoiceEngineLoaderTest`:
-  parar durante a carga fecha os motores criados; com o openWakeWord só os modelos dele são
+  parar durante a carga fecha os motores criados; a wake word vem do APK e só Whisper/VAD são
   baixados; download automático em rede medida é adiado sem baixar, manual e rede não medida
   seguem. `ListeningPolicyTest`: restauração em rede medida/não medida e com modelos no disco.
-  `OpenWakeWordTest` (blocos, janelas, limiar,
-  refratário, reset, com inferência fake) e `OpenWakeWordOnnxTest` (modelos reais: TTS dispara,
-  frases pt não). `LevelDiagnosticsTest`: nível, anel, picos de score e `wake.conf`.
+  `MicroFrontendTest` (features bit a bit com o pymicro-features) e `MicroWakeWordTest` (scores
+  vs Python, 30 ms por inferência, média de 5, limiar, refratário, reset, blocos de qualquer
+  tamanho, SHA-256 do modelo, `wake.conf`). `LevelDiagnosticsTest`: nível, anel, picos de score e `wake.conf`.
   Invocação do sistema: captura sem wake word, sessão de uma interação, microfone na carga,
   prazo a partir do bipe, com escuta contínua, durante a fala, fechar o painel.
   `AssistantRoleTest`: ordem do seletor de assistente e suporte só no Android 12+.
@@ -650,25 +636,22 @@ passo a passo de [docs/validacao-manual-aparelho.md](docs/validacao-manual-apare
   `OpenAiEndpointsTest` (LLM/TTS/STT), `OpenAiChatClientTest` (release recusa antes da rede) e
   `ManifestCleartextTest` (manifest principal `false`, overlay debug `true`).
 - **Device** (`app/src/androidTest`, assets em `androidTest/assets`):
-  - `OpenWakeWordDeviceTest`: openWakeWord real (modelos baixados dos URLs públicos) com
-    "Hey Jarvis" sintetizado, frases pt-BR sem disparo, refratário e custo de CPU/memória em
-    escuta contínua (60 s de áudio).
-  - `WakeWordDeviceTest`: KWS sherpa real (motor alternativo) com "Hey Jarvis" sintetizado (vozes OpenAI `alloy`/`echo`/`onyx`, ver
-    "WAVs de teste"), sem falso positivo em frases pt-BR.
-  - `VoicePipelineDeviceTest`: controlador real com openWakeWord + Silero + Whisper + TTS do device
-    (ORT Java e sherpa-onnx no mesmo processo);
-    só o microfone (WAV "Hey Jarvis" + frase) e o LLM (resposta fixa) são fakes.
+  - `MicroWakeWordDeviceTest`: LiteRT real com o modelo do APK: saídas iguais às do Python nos
+    WAVs "oi, lume" (TTS Kokoro), negativos sem disparo e custo de CPU em escuta contínua.
+  - `VoicePipelineDeviceTest`: controlador real com "oi, Lume" + Silero + Whisper + TTS do device
+    (LiteRT e sherpa-onnx no mesmo processo);
+    só o microfone (WAV "oi, lume" + frase) e o LLM (resposta fixa) são fakes.
   - `AndroidPortsDeviceTest`: tons de wake/erro, wake lock e foco de áudio reais.
   - `VoiceInteractionManifestDeviceTest`: serviço de voz, permissão e `voice-interaction-service` como o sistema lê (Android 12+).
   - `VoiceAssistantEligibilityDeviceTest`: até o 11 o app não aparece como assistente nem como
     reconhecedor; no 12+ continua elegível; a escuta (FGS) em todas as versões.
   - `SttInferenceDeviceTest`, `ModelDownloadDeviceTest`: Whisper/VAD e download dos modelos.
 
-**WAVs de teste (TTS da OpenAI):** os WAVs em `app/src/androidTest/assets/`
-(`wake/hey_jarvis_{alloy,echo,onyx}.wav` e `stt/frase{1,2,3}.wav`) são áudio sintetizado pelo modelo
+**WAVs de teste (TTS):** `stt/frase{1,2,3}.wav` são áudio sintetizado pelo modelo
 `gpt-4o-mini-tts` da OpenAI (gerado em 23/12/2026; PCM16 mono 16 kHz via
-`afconvert -f WAVE -d LEI16@16000 -c 1`). Substituem os WAVs gerados com vozes do macOS, cuja licença
-não permite redistribuição. Vozes, textos exatos e procedimento reprodutível:
+`afconvert -f WAVE -d LEI16@16000 -c 1`), que substituíram WAVs gerados com vozes do macOS (licença
+não permite redistribuição). `wake/oi_lume_*.wav` e `wake/neg_*.wav` são clipes do Kokoro-82M
+(Apache-2.0) da validação do pipeline `tools/wakeword/`; nenhum é voz de pessoa real. Vozes, textos exatos e procedimento reprodutível:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e
 [ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md).
 
@@ -694,25 +677,23 @@ O app compila e roda com `compileSdk`/`targetSdk` 37 ([ADR 0022](docs/decisions/
   bibliotecas, fontes, modelos ou outros ativos de terceiros, que permanecem sob suas próprias
   licenças ([ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)).
 - **Terceiros:** avisos, versões/origens e links em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
-  — sherpa-onnx (Apache-2.0) com ONNX Runtime estático 1.28.2 (MIT), `onnxruntime-android`/JVM
-  1.28.0 (MIT), openWakeWord (código Apache-2.0; adaptação/reimplementação em Kotlin no app),
+  — sherpa-onnx (Apache-2.0) com ONNX Runtime estático 1.28.2 (MIT), LiteRT 1.4.2 (Apache-2.0),
+  microWakeWord e micro_frontend do TFLite Micro (Apache-2.0; port em Kotlin no app), kissfft (BSD-3-Clause),
   AndroidX/Compose/Material 3, Kotlin/kotlinx, OkHttp (Public Suffix List em MPL-2.0) e Okio,
   listenablefuture, JetBrains annotations, fonte Nunito (SIL OFL 1.1), Whisper (MIT), Silero VAD
   (MIT), JUnit (EPL-1.0, só teste), Hamcrest (BSD, só teste), Gradle/AGP (build), entre outros. Os
-  textos completos obrigatórios (Apache-2.0, MIT, EPL-1.0, CC BY-NC-SA 4.0, MPL-2.0, OFL-1.1,
+  textos completos obrigatórios (Apache-2.0, MIT, EPL-1.0, BSD-3-Clause, MPL-2.0, OFL-1.1,
   `ThirdPartyNotices.txt` do ONNX Runtime e avisos) ficam em `app/src/main/assets/licenses/` (índice
   em `licenses/INDEX.md`), empacotados no APK; links não substituem os textos.
-- **Modelos openWakeWord (CC BY-NC-SA 4.0):** os três modelos pré-treinados usados
-  (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`) são © David Scripka,
-  licenciados sob [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (uso não
-  comercial, com atribuição, derivados sob a mesma licença). Nenhum modelo vai no repositório nem
-  no APK; o app baixa os três em runtime ([ADR 0004](docs/decisions/0004-wake-word.md)). A
-  Apache-2.0 do código próprio não altera essas licenças: uso comercial do app exigiria
-  substituir a wake word por licença permissiva (ex.: microWakeWord, Apache-2.0) ou usar modelo
-  próprio.
+- **Wake word "oi, Lume":** `oi_lume_v3.tflite` é **modelo próprio** do microWakeWord (Apache-2.0),
+  empacotado no APK, treinado com dados sintéticos/públicos com atribuição CC BY 4.0 e pendências
+  `verificar` (base `lessac`, RIR do MIT) em `licenses/MicroWakeWord-oi-lume-NOTICE.txt`. Os
+  modelos do openWakeWord (CC BY-NC-SA 4.0, uso não comercial) não são mais usados nem baixados
+  ([ADR 0004](docs/decisions/0004-wake-word.md), superado). A Apache-2.0 do código próprio não
+  altera as licenças de terceiros.
 - **Tela in-app de licenças:** pendente; será implementada na camada do Design System depois da
   migração das telas ([ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md)), exibindo
   `third_party_notices.md` e todos os textos listados em `licenses/INDEX.md`.
 - **WAVs de teste:** os arquivos em `app/src/androidTest/assets/` são áudio sintetizado pelo
-  `gpt-4o-mini-tts` da OpenAI (sem vozes do macOS); detalhes em **Testes** e no
+  `gpt-4o-mini-tts` da OpenAI e pelo Kokoro-82M (sem vozes do macOS nem voz de pessoa real); detalhes em **Testes** e no
   [ADR 0015](docs/decisions/0015-licencas-e-atribuicoes.md).

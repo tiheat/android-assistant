@@ -116,7 +116,7 @@ class E2eServiceLifecycleDeviceTest {
         targetContext.startService(Intent(targetContext, AssistantService::class.java).setAction(action))
     }
 
-    private val heyJarvis get() = readWavAsset("wake/hey_jarvis_alloy.wav")
+    private val oiLume get() = readWavAsset("wake/oi_lume_dora.wav")
 
     /** S-01: iniciar pelo serviço mostra a notificação "ouvindo"; parar tira a notificação e solta tudo. */
     @Smoke
@@ -146,7 +146,7 @@ class E2eServiceLifecycleDeviceTest {
         val h = harness { E2eHarness(tts = RecordingSynthesizer(utteranceMs = 8_000)) }
         h.llm.enqueueSse("Uma resposta comprida para dar tempo de cancelar.")
         startService(h)
-        h.mic.enqueue(lowNoise(0.5f), heyJarvis, lowNoise(0.4f, seed = 5), readWavAsset("stt/frase1.wav"), lowNoise(2f, seed = 6))
+        h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), readWavAsset("stt/frase1.wav"), lowNoise(2f, seed = 6))
         h.awaitState(90_000) { it == AssistantState.Speaking }
         val stops = h.tts.stopCount
         sendServiceAction(AssistantService.ACTION_CANCEL_TURN)
@@ -225,7 +225,7 @@ class E2eServiceLifecycleDeviceTest {
         Thread.sleep(1_000)
         assertEquals("escuta segue com a tela apagada", AssistantState.Listening, h.controller.state.value)
 
-        h.mic.enqueue(lowNoise(0.5f), heyJarvis, lowNoise(0.4f, seed = 5), readWavAsset("stt/frase2.wav"), lowNoise(2f, seed = 6))
+        h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), readWavAsset("stt/frase2.wav"), lowNoise(2f, seed = 6))
         waitFor(120_000, "2º pedido ao LLM") { h.llm.requestCount >= 2 }
         val locked = h.llm.takeRequestJson()!!.getJSONArray("messages")
         val roles = (0 until locked.length()).map { locked.getJSONObject(it).getString("role") }

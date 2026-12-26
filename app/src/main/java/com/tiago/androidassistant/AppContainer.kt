@@ -17,10 +17,10 @@ import com.tiago.androidassistant.audio.tts.RemoteTtsSynthesizer
 import com.tiago.androidassistant.audio.tts.remoteTtsLogMessage
 import com.tiago.androidassistant.data.awaitFirstSettings
 import com.tiago.androidassistant.audio.tts.SpeechSynthesizer
-import com.tiago.androidassistant.audio.wake.KwsModelStore
-import com.tiago.androidassistant.audio.wake.OwwConfig
-import com.tiago.androidassistant.audio.wake.OwwModelStore
-import com.tiago.androidassistant.audio.wake.WakeKeywords
+import com.tiago.androidassistant.audio.wake.LegacyWakeModels
+import com.tiago.androidassistant.audio.wake.MicroWakeWordModel
+import com.tiago.androidassistant.audio.wake.MwwConfig
+import com.tiago.androidassistant.audio.wake.microWakeWordFactory
 import com.tiago.androidassistant.core.AndroidAudioFocus
 import com.tiago.androidassistant.core.AndroidNetworkStatus
 import com.tiago.androidassistant.core.AssistantConfig
@@ -35,7 +35,6 @@ import com.tiago.androidassistant.core.SherpaVoiceEngineLoader
 import com.tiago.androidassistant.core.SttRoutingEngineLoader
 import com.tiago.androidassistant.core.WakeDiagConfig
 import com.tiago.androidassistant.core.WakeDiagRecorder
-import com.tiago.androidassistant.core.WakeEngine
 import com.tiago.androidassistant.core.AndroidCpuWakeLock
 import com.tiago.androidassistant.core.ToneAudioCues
 import com.tiago.androidassistant.voice.SystemAssistantSurface
@@ -97,7 +96,7 @@ class AppContainer(context: Context) {
         OpenAiChatClient(cleartextPolicy = cleartextPolicy, retryPolicy = RetryPolicy.Chat)
     }
 
-    /** Rede ativa medida (4G/5G/hotspot) para adiar download automático de ~108 MB. */
+    /** Rede ativa medida (4G/5G/hotspot) para adiar download automático de ~104 MB. */
     val networkStatus: NetworkStatus by lazy { AndroidNetworkStatus(appContext) }
 
     /** STT remoto (LiteLLM `/v1/audio/transcriptions`), usado quando escolhido nas Configurações. */
@@ -105,15 +104,18 @@ class AppContainer(context: Context) {
 
     val modelStore: ModelStore by lazy { ModelStore.create(appContext) }
 
-    /** KWS sherpa-onnx: motor alternativo ([WakeEngine.SHERPA_KWS]); não é baixado com o padrão. */
-    val kwsModelStore: KwsModelStore by lazy { KwsModelStore.create(appContext) }
-
-    /** openWakeWord "Hey Jarvis" (motor padrão; modelo CC BY-NC-SA 4.0 baixado em runtime). */
-    val owwModelStore: OwwModelStore by lazy { OwwModelStore.create(appContext) }
+    /**
+     * Modelo "oi, lume" (asset de 61 KB, SHA-256 conferido); lido uma vez por processo, fora da main
+     * thread (na 1ª carga do detector), que também apaga os modelos da wake word antiga.
+     */
+    private val wakeModel by lazy {
+        LegacyWakeModels.purge(appContext.filesDir).takeIf { it.isNotEmpty() }?.let { Log.i(TAG, "Wake word antiga removida: $it") }
+        MicroWakeWordModel.load(appContext)
+    }
 
     private val diagDir: File get() = File(appContext.filesDir, "diag")
 
-    /** Calibração no aparelho (`files/diag/wake.conf`), só em build debuggable. */
+    /** Calibração no aparelho (`files/diag/wake.conf`: limiar, refratário, média), só em build debuggable. */
     private fun wakeDiagConfig(): WakeDiagConfig {
         if (!debuggable) return WakeDiagConfig()
         val file = File(diagDir, "wake.conf")
@@ -207,12 +209,11 @@ class AppContainer(context: Context) {
             engineLoader = SttRoutingEngineLoader(
                 delegate = SherpaVoiceEngineLoader(
                     sttModels = modelStore,
-                    kwsModels = kwsModelStore,
-                    keywordsFile = { WakeKeywords.materialize(appContext) },
-                    owwModels = owwModelStore,
-                    wakeEngine = WakeEngine.OPEN_WAKE_WORD,
-                    owwConfig = { wakeDiagConfig().threshold?.let { OwwConfig(threshold = it) } ?: OwwConfig() },
-                    onWakeScore = audioDiagnostics.takeIf { it !== AudioDiagnostics.None }?.let { d -> d::onWakeScore },
+                    wakeConfig = { wakeDiagConfig().applyTo(MwwConfig()) },
+                    wakeFactory = { config ->
+                        val onScore = audioDiagnostics.takeIf { it !== AudioDiagnostics.None }?.let { d -> d::onWakeScore }
+                        microWakeWordFactory(wakeModel, onScore)(config)
+                    },
                     networkStatus = networkStatus,
                     log = { Log.i(TAG, it) },
                 ),

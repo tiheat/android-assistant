@@ -50,7 +50,7 @@ Relato do usuário: "o app perde o estado quando a orientação da tela é alter
      (orbe/estado, avisos abaixo, "Sempre ouvindo" rolando; botões fixos embaixo) ao lado da coluna
      do chat (conversa + campo juntos). O 480 dp foi mantido: o novo arranjo não pediu outro valor;
    - avisos sempre logo abaixo do Lume, em retrato e paisagem;
-   - com conversa, o selo "Ouvindo 'Hey Jarvis'" sai do cabeçalho (`showHeaderChip`); o orbe anuncia
+   - com conversa, o selo "Ouvindo 'oi, Lume'" sai do cabeçalho (`showHeaderChip`); o orbe anuncia
      o estado; demais estados seguem com selo;
    - teclado aberto: avisos, "Sempre ouvindo" e botões principais saem só com altura livre (janela
      menos teclado) abaixo de `typingRoomyHeight` **600 dp** — celular sim, tablet em retrato/janela

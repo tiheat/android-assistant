@@ -65,7 +65,7 @@ C-02 pode sair `SKIP` se o `run-as` não conseguir matar o processo nessa versã
    `openai/gpt-transcribe`) e toque **Testar transcrição** → "Transcrição OK"; **Salvar**.
 3. Em **Voz**, escolha a voz a validar (Android ou LiteLLM).
 4. **Iniciar escuta** → permita microfone e notificações. Na 1ª vez aparece "Preparando a voz ·
-   N%" (Wi-Fi), depois "Carregando a voz" e "Ouvindo “Hey Jarvis”". A notificação mostra o estado
+   N%" (Wi-Fi), depois "Carregando a voz" e "Ouvindo “oi, Lume” (com o selo **Experimental**)". A notificação mostra o estado
    e tem **Parar**.
 5. Assistente padrão (Android 12+): Configurações do app → **Escolher assistente digital** →
    *Lume*.
@@ -86,16 +86,16 @@ no aparelho; confira só o resultado deles em `app/build/e2e-artifacts/lifecycle
 
 | Item | Como | Esperado | e2e |
 | --- | --- | --- | --- |
-| MA-01 | Tela principal → Iniciar escuta → "Hey Jarvis, qual a previsão do tempo amanhã?" | bipe; "Ouvindo você…" → "Escrevendo o que você disse…" → "Pensando na resposta…" → "Falando…"; transcrição na tela, resposta falada, volta a "Tô te esperando!" | V-01 |
-| MA-02 | Fale frases parecidas ("hey Davis", "e aí, Jarvis?") e deixe a TV ligada 5 min | nada dispara (anote falsos positivos com horário) | V-02, D-02 |
-| MA-03 | "Hey Jarvis" e fique calado | ~6 s depois: tom de erro e "Não ouvi nenhum comando." | V-05 |
-| MA-04 | "Hey Jarvis" + uma frase de ~15 s sem pausas longas | transcrição inteira num comando | V-07 |
+| MA-01 | Tela principal → Iniciar escuta → "oi, Lume, qual a previsão do tempo amanhã?" | bipe; "Ouvindo você…" → "Escrevendo o que você disse…" → "Pensando na resposta…" → "Falando…"; transcrição na tela, resposta falada, volta a "Tô te esperando!" | V-01 |
+| MA-02 | Fale frases parecidas ("oi, Luma", "o lume", "volume", "boi lume") e deixe a TV ligada 5 min | nada deveria disparar; o v3 experimental **dispara em parte das frases parecidas** (ADR 0027): anote cada falso positivo com horário | V-02, D-02 |
+| MA-03 | "oi, Lume" e fique calado | ~6 s depois: tom de erro e "Não ouvi nenhum comando." | V-05 |
+| MA-04 | "oi, Lume" + uma frase de ~15 s sem pausas longas | transcrição inteira num comando | V-07 |
 | MA-05 | Durante uma resposta longa, aperte o botão de assistente (segurar Home/gesto) | a fala para e já escuta o novo comando | V-09 |
 | MA-06 | Durante a resposta, **Cancelar** na notificação | fala para e volta a escutar | S-02 |
-| MA-07 | Escutando, apague a tela; "Hey Jarvis, o que eu perguntei antes?" | painel acende sobre o bloqueio; a resposta **não** conhece a conversa de antes | S-05 |
+| MA-07 | Escutando, apague a tela; "oi, Lume, o que eu perguntei antes?" | painel acende sobre o bloqueio; a resposta **não** conhece a conversa de antes | S-05 |
 | MA-08 | Durante a resposta, dê play numa música (Spotify/YouTube) | a fala para; depois da música a escuta segue | S-06 |
-| MA-09 | Com o app fechado e depois com a tela bloqueada, segure o botão/gesto de assistente | o painel abre, bipa e ouve o pedido sem "Hey Jarvis"; ao terminar, a notificação some | S-12 |
-| MA-10 | Durante uma ligação real, "Hey Jarvis, que horas são?" | resposta só na tela, sem voz; aviso de áudio ocupado | S-07 |
+| MA-09 | Com o app fechado e depois com a tela bloqueada, segure o botão/gesto de assistente | o painel abre, bipa e ouve o pedido sem "oi, Lume"; ao terminar, a notificação some | S-12 |
+| MA-10 | Durante uma ligação real, "oi, Lume, que horas são?" | resposta só na tela, sem voz; aviso de áudio ocupado | S-07 |
 | MA-11 | Escutando, abra o gravador de voz e grave 10 s; feche | sem crash; a wake word volta a funcionar ao fechar o gravador (se não voltar, anote) | S-08, S-10 |
 | MA-12 | No LiteLLM, ponha `max_budget` baixo na chave e esgote | "Orçamento de uso do LLM esgotado…" (não "tente em instantes") | L-05 |
 | MA-13 | Várias perguntas rápidas com `rpm_limit` baixo na chave | o app tenta de novo uma vez (com `Retry-After` longo, "Tentando de novo…" na tela e falado); se o limite persistir, "Limite de uso do servidor atingido…" | L-06, L-16 |
@@ -103,11 +103,11 @@ no aparelho; confira só o resultado deles em `app/build/e2e-artifacts/lifecycle
 | MA-15 | Escutando, troque o modelo nas Configurações e pergunte de novo | a próxima resposta já vem do novo modelo, sem reiniciar a escuta | V-10 |
 | MA-16 | **Parar** na notificação | serviço encerra, notificação some, microfone solto (indicador verde apaga) | S-01 |
 | MA-17 | Ouça 3 respostas com cada estilo de voz configurado | voz natural em pt-BR, sem ler markdown/emoji/links, pausas aceitáveis entre trechos | T-02, T-03 |
-| MA-18 | Celular bloqueado (PIN + biometria), painel pela wake word: "Hey Jarvis, acende a luz da cozinha" | fala "Preciso que você desbloqueie o celular para …"; o bouncer aparece sobre o painel; desbloqueie pela digital → a luz acende sem nova pergunta e o Lume confirma em voz ([ADR 0026](decisions/0026-ferramentas-agente-fases-3-4.md)) | JVM (`AssistantControllerTest`) |
+| MA-18 | Celular bloqueado (PIN + biometria), painel pela wake word: "oi, Lume, acende a luz da cozinha" | fala "Preciso que você desbloqueie o celular para …"; o bouncer aparece sobre o painel; desbloqueie pela digital → a luz acende sem nova pergunta e o Lume confirma em voz ([ADR 0026](decisions/0026-ferramentas-agente-fases-3-4.md)) | JVM (`AssistantControllerTest`) |
 | MA-19 | Igual ao MA-18, mas cancele o bouncer (voltar) | "Tudo bem, não vou fazer."; nada muda na casa | JVM |
 | MA-20 | Igual ao MA-18, mas feche o painel e desbloqueie pela tela de bloqueio em até 2 min | a retomada roda pelo `ACTION_USER_PRESENT`; depois de 2 min sem desbloquear (ou apagando a tela) o pedido some com a nota no painel | JVM |
-| MA-21 | Desbloqueado: "Hey Jarvis, executa o script de teste sensível" (script `lume_sensivel` inofensivo no HA) | "Posso executar o comando …? Diga sim ou não."; o microfone reabre ~0,3 s depois da fala, sem wake word; "sim" executa, "não"/silêncio de 5 s/frase longa responde "Tudo bem, não vou fazer." e não executa; o eco da pergunta não confirma | JVM |
-| MA-22 | Desbloqueado: "Hey Jarvis, desliga a luz da sala" | executa direto, sem pergunta (escrita reversível) | JVM |
+| MA-21 | Desbloqueado: "oi, Lume, executa o script de teste sensível" (script `lume_sensivel` inofensivo no HA) | "Posso executar o comando …? Diga sim ou não."; o microfone reabre ~0,3 s depois da fala, sem wake word; "sim" executa, "não"/silêncio de 5 s/frase longa responde "Tudo bem, não vou fazer." e não executa; o eco da pergunta não confirma | JVM |
+| MA-22 | Desbloqueado: "oi, Lume, desliga a luz da sala" | executa direto, sem pergunta (escrita reversível) | JVM |
 
 ## 5. Memória e bateria
 

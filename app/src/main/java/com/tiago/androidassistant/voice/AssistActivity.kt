@@ -46,8 +46,7 @@ import com.tiago.androidassistant.ui.assistant.AssistPanelPresentation
 import com.tiago.androidassistant.ui.assistant.AssistantUiState
 import com.tiago.androidassistant.ui.assistant.AssistantViewModel
 import com.tiago.androidassistant.ui.assistant.AutoScrollToEnd
-import com.tiago.androidassistant.ui.assistant.ConversationScroll
-import com.tiago.androidassistant.ui.assistant.ConversationItem
+import com.tiago.androidassistant.ui.assistant.MessageBubble
 import com.tiago.androidassistant.ui.assistant.PanelAction
 import com.tiago.androidassistant.ui.assistant.PanelPhase
 import com.tiago.androidassistant.ui.designsystem.AppTheme
@@ -71,8 +70,8 @@ import kotlinx.coroutines.launch
  * Superfície da invocação do assistente (botão/gesto do sistema, atalho da tela de
  * bloqueio) e das interações da wake word com o app fora da tela. Painel inferior
  * translúcido que aparece também sobre a tela de bloqueio e acende a tela. Invocado pelo
- * sistema, já captura o comando (sem "Hey Jarvis"); aberto pela wake word
- * ([SOURCE_WAKE]), só acompanha a interação que o "Hey Jarvis" iniciou.
+ * sistema, já captura o comando (sem "oi, Lume"); aberto pela wake word
+ * ([SOURCE_WAKE]), só acompanha a interação que o "oi, Lume" iniciou.
  *
  * - Microfone: a sessão da invocação termina sozinha depois de uma interação; fechar o
  *   painel (voltar, Fechar, Home) também a encerra. A escuta contínua ligada pelo usuário
@@ -326,7 +325,7 @@ class AssistActivity : ComponentActivity() {
         const val SOURCE_SYSTEM = "system"
         const val SOURCE_KEYGUARD = "keyguard"
 
-        /** Aberto pela detecção de "Hey Jarvis" (a interação já começou no controlador). */
+        /** Aberto pela detecção de "oi, Lume" (a interação já começou no controlador). */
         const val SOURCE_WAKE = "wake"
 
         private const val STATE_SEEN_BY_USER = "seen_by_user"
@@ -385,13 +384,13 @@ internal fun AssistPanel(
         content = {
             if (exchange.isNotEmpty()) {
                 val listState = rememberLazyListState()
-                AutoScrollToEnd(listState, exchange.size, ConversationScroll.progress(exchange.lastOrNull()))
+                AutoScrollToEnd(listState, exchange.size, exchange.lastOrNull()?.text?.length ?: 0)
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.heightIn(max = AppTheme.sizes.panelMaxMessages),
                     verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm),
                 ) {
-                    items(exchange, key = { it.id }) { ConversationItem(it) }
+                    items(exchange, key = { it.id }) { MessageBubble(it) }
                 }
                 LumeVSpace(AppTheme.spacing.sm)
             }

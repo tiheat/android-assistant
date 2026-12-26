@@ -46,7 +46,7 @@ Logs ao vivo: `adb logcat -s E2E` (início/fim/falha de cada teste, métricas, a
 
 ### Como os testes são montados
 
-- **Motores reais** (openWakeWord, Silero, Whisper tiny) com os modelos semeados de
+- **Motores reais** ("oi, Lume" microWakeWord, Silero, Whisper tiny) com os modelos semeados de
   `app/build/device-models` (`mise run device-models`; o script copia só o que falta via `run-as`).
 - **Microfone** por WAV: `ScriptedMicrophone` entrega `assets/wake/*.wav` e `assets/stt/*.wav`
   (vozes sintéticas OpenAI, ver THIRD_PARTY_NOTICES) a ~2x o tempo real. Ruído, silêncio,
@@ -72,19 +72,19 @@ linha do catálogo tiver outra categoria ou não citar teste/script.
 
 | ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
 | --- | --- | --- | --- | --- | --- |
-| V-01 | Smoke | escuta ligada, LLM fake | "Hey Jarvis" + "qual vai ser a previsão do tempo…" | Capturing → Transcribing → Thinking → Speaking → Listening; transcrição com "tempo/previsão"; resposta DONE; TTS falou; 1 pedido; mic reaberto; métricas M-01/M-02 | `E2eVoiceScenariosDeviceTest#v01_wakeComandoSttLlmTtsVoltaAEscutar`, `VoicePipelineDeviceTest#heyJarvisMaisComandoPassaPorTodosOsEstados` (TTS real) |
-| V-02 | Full | escuta ligada | fala sem a wake word e "Hey Jarvis" invertido | nenhuma captura, nenhum pedido | `E2eVoiceScenariosDeviceTest#v02_wakeInvalidaNaoAbreCaptura`, `OpenWakeWordDeviceTest` |
+| V-01 | Smoke | escuta ligada, LLM fake | "oi, Lume" + "qual vai ser a previsão do tempo…" | Capturing → Transcribing → Thinking → Speaking → Listening; transcrição com "tempo/previsão"; resposta DONE; TTS falou; 1 pedido; mic reaberto; métricas M-01/M-02 | `E2eVoiceScenariosDeviceTest#v01_wakeComandoSttLlmTtsVoltaAEscutar`, `VoicePipelineDeviceTest#oiLumeMaisComandoPassaPorTodosOsEstados` (TTS real) |
+| V-02 | Full | escuta ligada | fala sem a wake word e "oi, lume" invertido | nenhuma captura, nenhum pedido | `E2eVoiceScenariosDeviceTest#v02_wakeInvalidaNaoAbreCaptura`, `MicroWakeWordDeviceTest` |
 | V-03 | Full | escuta ligada | 10 s de ruído branco alto (~-15 dBFS) | sem falso positivo | `E2eVoiceScenariosDeviceTest#v03_ruidoAltoNaoDisparaWake` |
 | V-04 | Full | escuta ligada | 60 s de sala silenciosa | segue Listening, sem aviso | `E2eVoiceScenariosDeviceTest#v04_silencioLongoSegueEscutando` |
-| V-05 | Smoke | escuta ligada | "Hey Jarvis" e ninguém fala | aviso "Não ouvi nenhum comando." com tom de erro em ~6 s; volta a escutar; nada vai ao LLM | `E2eVoiceScenariosDeviceTest#v05_wakeSemComandoExpiraComAviso` |
-| V-06 | Full | escuta ligada | "Hey Jarvis" + só ruído | não trava; "não ouvi"/"não entendi" (alucinação do Whisper fica no log) | `E2eVoiceScenariosDeviceTest#v06_wakeSeguidaDeRuidoNaoTrava`; JVM: `AssistantControllerTest` ("transcricao vazia avisa…") |
+| V-05 | Smoke | escuta ligada | "oi, Lume" e ninguém fala | aviso "Não ouvi nenhum comando." com tom de erro em ~6 s; volta a escutar; nada vai ao LLM | `E2eVoiceScenariosDeviceTest#v05_wakeSemComandoExpiraComAviso` |
+| V-06 | Full | escuta ligada | "oi, Lume" + só ruído | não trava; "não ouvi"/"não entendi" (alucinação do Whisper fica no log) | `E2eVoiceScenariosDeviceTest#v06_wakeSeguidaDeRuidoNaoTrava`; JVM: `AssistantControllerTest` ("transcricao vazia avisa…") |
 | V-07 | Full | escuta ligada | 4 frases seguidas com pausas < 0,5 s | um comando só, com começo e fim | `E2eVoiceScenariosDeviceTest#v07_fraseLongaViraUmComandoInteiro` |
 | V-08 | Full | escuta ligada | ~25 s de fala contínua | corta no teto do VAD (20 s) e segue; 1 pedido | `E2eVoiceScenariosDeviceTest#v08_falaAlemDoTetoECortadaESegue` |
 | V-09 | Full | resposta sendo falada | invocar o assistente durante a fala | mic fechado durante a fala (sem barge-in por voz, por desenho); invocação corta o TTS e captura o próximo comando | `E2eVoiceScenariosDeviceTest#v09_bargeInExplicitoInterrompeAFalaECaptura`; JVM: `AssistantControllerTest` ("invocacao durante a fala…") |
 | V-10 | Full | escuta ligada | trocar servidor/modelo do LLM e STT para LiteLLM sem parar a escuta | próximo turno usa o novo servidor/modelo e a transcrição remota | `E2eVoiceScenariosDeviceTest#v10_trocaDeConfiguracaoEmTempoDeExecucao` |
-| V-11 | Full | modelos semeados | WAVs "Hey Jarvis" (3 vozes) e negativos no motor real | detecta os positivos, ignora os negativos | `WakeWordDeviceTest`, `OpenWakeWordDeviceTest`; JVM: `OpenWakeWordOnnxTest` |
+| V-11 | Full | modelos semeados | WAVs "oi, lume" (3 vozes Kokoro) e negativos no motor real (LiteRT × Python) | detecta os positivos, ignora os negativos | `MicroWakeWordDeviceTest`; JVM: `MicroFrontendTest`, `MicroWakeWordTest` (paridade com o Python) |
 | V-12 | Full | modelos semeados | Whisper/Silero com as frases de teste | transcrição com recall ≥ 0,5; VAD separa frases | `SttInferenceDeviceTest` |
-| V-13 | Full | app em 2º plano, papel de assistente | 2º "Hey Jarvis" com o painel aberto | novo turno no mesmo painel, com o contexto anterior | `WakeFollowUpDeviceTest#segundoHeyJarvisComOPainelAbertoAbreNovoTurno` |
+| V-13 | Full | app em 2º plano, papel de assistente | 2º "oi, Lume" com o painel aberto | novo turno no mesmo painel, com o contexto anterior | `WakeFollowUpDeviceTest#segundoOiLumeComOPainelAbertoAbreNovoTurno` |
 | V-14 | Full | emulador/aparelho | trocar o tema salvo (Creme, Maré, Lavanda, Floresta) | só o alias do launcher do tema fica habilitado e é o único MAIN/LAUNCHER resolvido; app não é morto; tema original restaurado | `LauncherIconDeviceTest#v14_trocarOTemaTrocaOAliasDoLauncher`; JVM: `LauncherIconTest` |
 
 ### Rede e LLM
@@ -126,14 +126,14 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 | S-02 | Full | resposta sendo falada | "Cancelar" da notificação | TTS para, volta a escutar, troca guardada | `E2eServiceLifecycleDeviceTest#s02_cancelarDaNotificacaoDuranteAFala` |
 | S-03 | Smoke | sempre ouvindo ligado | restauração (caminho do boot/atualização) | volta a escutar com o serviço de pé | `E2eServiceLifecycleDeviceTest#s03_restauracaoSempreOuvindoVoltaAEscutar` |
 | S-04 | Full | sempre ouvindo desligado | restauração | serviço sai, mic não abre | `E2eServiceLifecycleDeviceTest#s04_restauracaoSemSempreOuvindoNaoSobe` |
-| S-05 | Full | escuta pelo serviço, 1 troca desbloqueada | apagar a tela; "Hey Jarvis" + comando | segue escutando; o pedido bloqueado leva só system + comando (sem a conversa anterior) | `E2eServiceLifecycleDeviceTest#s05_telaApagadaSegueEscutandoSemVazarContexto`; JVM: `AssistantControllerTest`, `DeviceLockPolicyTest` |
+| S-05 | Full | escuta pelo serviço, 1 troca desbloqueada | apagar a tela; "oi, Lume" + comando | segue escutando; o pedido bloqueado leva só system + comando (sem a conversa anterior) | `E2eServiceLifecycleDeviceTest#s05_telaApagadaSegueEscutandoSemVazarContexto`; JVM: `AssistantControllerTest`, `DeviceLockPolicyTest` |
 | S-06 | Full | resposta sendo falada | outro app pede foco de áudio (música) | fala para, volta a escutar | `E2eServiceLifecycleDeviceTest#s06_perdaDeFocoDuranteAFala` |
 | S-07 | Full | emulador (liga de verdade num celular) | ligação em curso; comando | foco recusado: resposta só na tela, sem fala/bipe, aviso de áudio ocupado | `E2eServiceLifecycleDeviceTest#s07_chamadaEmCursoRespostaSoNaTela`; JVM: `AssistantControllerTest` ("B3 - foco recusado…") |
 | S-08 | Full | escutando | o microfone falha (captura tomada por outro app/ligação) | Error "Microfone…", mic solto, sem crash; tentar de novo pelo serviço (como a UI) logo depois volta a escutar e o serviço segue de pé | `E2eServiceLifecycleDeviceTest#s08_falhaDoMicrofoneViraErroSemCrash` |
 | S-09 | Full | app aberto | liga/desliga 5x seguidas | sempre volta a escutar; sem mic preso nem erro | `E2eServiceLifecycleDeviceTest#s09_ligarEDesligarRepetidasVezes` |
 | S-10 | Full | mic real, papel de assistente | escutar em 2º plano, com o painel e depois de fechá-lo | o KWS não recebe zeros (política de captura concorrente) | `WakeMicPolicyDeviceTest` |
 | S-11 | Full | papel de assistente | processo do serviço de voz recriado | VoiceInteractionService religa sozinho | `VoiceServiceRebindDeviceTest` |
-| S-12 | Full | app em 2º plano/tela bloqueada | wake word | painel abre sobre o app/keyguard e reabre a cada wake | `WakeSurfaceDeviceTest`, `WakeFollowUpDeviceTest#painelReabreNoProximoHeyJarvisDepoisDeFechado` |
+| S-12 | Full | app em 2º plano/tela bloqueada | wake word | painel abre sobre o app/keyguard e reabre a cada wake | `WakeSurfaceDeviceTest`, `WakeFollowUpDeviceTest#painelReabreNoProximoOiLumeDepoisDeFechado` |
 | C-01 | Host | sempre ouvindo ligado | `adb install -r` (atualização) | `MY_PACKAGE_REPLACED` restaura: serviço de pé ou notificação "toque para reativar" (Android 14+ restringe) | `.github/scripts/e2e-lifecycle.sh` |
 | C-02 | Host | serviço de pé | `kill -9` no processo (como root no emulador; `run-as` no aparelho) | pid novo; serviço sticky volta e restaura. Sem root, se o `run-as` não matar o processo (`unknown pid`, API 30), sai SKIP com o motivo | `.github/scripts/e2e-lifecycle.sh` |
 | C-03 | Host | serviço de pé | tela apagada por 30 s | serviço e processo seguem vivos | `.github/scripts/e2e-lifecycle.sh` |
@@ -155,7 +155,7 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 | U-09 | Full | principal com conversa, 360×600 dp (≈ 530 dp livres: celular com teclado) | teclado aberto | avisos, "Sempre ouvindo" e botões saem; conversa, estado e campo ficam | `AssistantLayoutDeviceTest#u09_tecladoComPoucaAlturaEscondeAvisosEBotoes`; JVM: `AssistantLayoutTest` |
 | U-10 | Full | principal com conversa, 800×900 dp (≈ 830 dp livres: tablet com teclado) | teclado aberto | avisos, "Sempre ouvindo" e botões continuam | `AssistantLayoutDeviceTest#u10_tecladoComAlturaFolgadaMantemAvisosEBotoes`; JVM: `AssistantLayoutTest` |
 | U-11 | Full | principal com conversa, 800×360 dp (deitado) | — | conversa e campo na mesma coluna (campo embaixo); Lume e avisos (abaixo dele) na outra | `AssistantLayoutDeviceTest#u11_deitadoCampoJuntoDaConversaEAvisosAbaixoDoLume` |
-| U-12 | Full | principal ouvindo a wake word | com e sem conversa | com conversa, sem o selo "Ouvindo 'Hey Jarvis'" (orbe anuncia o estado); sem conversa e em outros estados, selo fica | `AssistantLayoutDeviceTest#u12_comConversaSeloOuvindoSaiEOutrosEstadosFicam`, `AssistantLayoutDeviceTest#u12_semConversaSeloOuvindoContinua`; JVM: `AssistantLayoutTest` |
+| U-12 | Full | principal ouvindo a wake word | com e sem conversa | com conversa, sem o selo "Ouvindo 'oi, Lume'" (orbe anuncia o estado); sem conversa e em outros estados, selo fica | `AssistantLayoutDeviceTest#u12_comConversaSeloOuvindoSaiEOutrosEstadosFicam`, `AssistantLayoutDeviceTest#u12_semConversaSeloOuvindoContinua`; JVM: `AssistantLayoutTest` |
 
 ### Voz de saída (TTS)
 
@@ -169,9 +169,9 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 
 | ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
 | --- | --- | --- | --- | --- | --- |
-| R-01 | Smoke | — | `assembleRelease -PreleaseDebugSigning=true` | libs nativas arm64-v8a + x86_64 (sherpa, ORT), sem x86/armv7; informa o alinhamento de 16 KB | `.github/scripts/release-smoke.sh` |
+| R-01 | Smoke | — | `assembleRelease -PreleaseDebugSigning=true` | libs nativas arm64-v8a + x86_64 (sherpa com ORT estático, LiteRT `libtensorflowlite_jni.so`), sem x86/armv7; informa o alinhamento de 16 KB | `.github/scripts/release-smoke.sh` |
 | R-02 | Smoke | emulador com o debug | `install -r` do release e abrir | instala por cima, abre sem crash | `.github/scripts/release-smoke.sh` |
-| R-03 | Smoke | permissões | "Iniciar escuta" | notificação "ouvindo" (motores nativos carregados). **Passe fraco** (`WEAK`) se o microfone do emulador não abrir: os modelos e o openWakeWord carregaram, mas só o R-04 exercita o sherpa-onnx; no aparelho o esperado é o texto de escuta | `.github/scripts/release-smoke.sh` |
+| R-03 | Smoke | permissões | "Iniciar escuta" | notificação "ouvindo" (motores nativos carregados). **Passe fraco** (`WEAK`) se o microfone do emulador não abrir: os modelos e a wake word "oi, Lume" (LiteRT) carregaram, mas só o R-04 exercita o sherpa-onnx; no aparelho o esperado é o texto de escuta | `.github/scripts/release-smoke.sh` |
 | R-04 | Smoke | Android 12+ | `KEYCODE_ASSIST` | invocação captura sem `UnsatisfiedLinkError`/crash nem erro de JNI/R8 no processo do app (`NoSuchFieldError`, `NoSuchMethodError`, `ClassNotFoundException`, `JNI DETECTED ERROR`; o release usa R8, [ADR 0025](decisions/0025-r8-minify-release.md)) | `.github/scripts/release-smoke.sh` |
 
 ### Métricas de não-regressão
@@ -190,7 +190,7 @@ automatizado: a medição fica na [validação manual](validacao-manual-aparelho
 
 | ID | Categoria | Pré-condição | Passos | Resultado esperado | Teste |
 | --- | --- | --- | --- | --- | --- |
-| D-01 | DeviceOnly | A32, silêncio no ambiente | quando o log pedir: "Hey Jarvis" … bipe … "que horas são?" | comando chega ao LLM fake, resposta falada pelo TTS real, volta a escutar; métricas `device` | `E2eRealAudioDeviceOnlyTest#d01_vozRealHeyJarvisComandoEResposta` |
+| D-01 | DeviceOnly | A32, silêncio no ambiente | quando o log pedir: "oi, Lume" … bipe … "que horas são?" | comando chega ao LLM fake, resposta falada pelo TTS real, volta a escutar; métricas `device` | `E2eRealAudioDeviceOnlyTest#d01_vozRealOiLumeComandoEResposta` |
 | D-02 | DeviceOnly | A32 | 60 s (ou `quietSeconds`) de conversa/TV SEM a wake word | nenhuma captura | `E2eRealAudioDeviceOnlyTest#d02_semWakeWordNaoDisparaComAudioReal` |
 
 ## Roteiro no Galaxy A32
@@ -203,7 +203,7 @@ automatizado: a medição fica na [validação manual](validacao-manual-aparelho
    ```bash
    adb devices                      # anote o serial do A32
    export ANDROID_SERIAL=<serial>
-   mise run deps && mise run device-models   # AAR nativo e modelos (~114 MB, uma vez)
+   mise run deps && mise run device-models   # AAR nativo e modelos (~104 MB, uma vez)
    ```
 3. Os testes instalam o **APK debug** por cima (mesma assinatura do seu debug: dados e
    configurações ficam). Se o app no aparelho for de outra assinatura, desinstale antes.
@@ -240,7 +240,7 @@ restaurado, mas a escuta só volta ao abrir o app (ou no próximo boot/atualiza�
 mise run e2e-device
 ```
 
-- Quando aparecer `>>> FALE AGORA` no log (D-01), diga **"Hey Jarvis"**, espere o bipe e diga
+- Quando aparecer `>>> FALE AGORA` no log (D-01), diga **"oi, Lume"**, espere o bipe e diga
   **"que horas são?"**. Você deve ouvir "Teste do assistente concluído. A voz funcionou.".
 - Em D-02 (`>>> NÃO diga a wake word`), converse normalmente ou deixe a TV ligada por 60 s.
 - No fim, o ciclo de vida (C-01..C-04) roda pelo host; C-04 aparece como SKIP (sem `adb root` no

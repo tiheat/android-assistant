@@ -3,14 +3,15 @@
     <string name="assistant_status_stopped">Desligado</string>
     <string name="assistant_status_downloading">Preparando a voz · %1$d%%</string>
     <string name="assistant_status_loading">Carregando a voz</string>
-    <string name="assistant_status_listening">Ouvindo “Hey Jarvis”</string>
+    <string name="assistant_status_listening">Ouvindo “oi, Lume”</string>
+    <string name="assistant_wake_experimental">Experimental</string>
     <string name="assistant_status_capturing">Ouvindo você…</string>
     <string name="assistant_status_transcribing">Escrevendo o que você disse…</string>
     <string name="assistant_status_thinking">Pensando na resposta…</string>
     <string name="assistant_status_speaking">Falando…</string>
     <string name="assistant_status_error">Erro</string>
     <string name="assistant_hint_stopped">Toque em **Iniciar escuta** para usar a voz. Mensagens digitadas são respondidas só na tela.</string>
-    <string name="assistant_hint_listening">Diga **“Hey Jarvis”** e, depois do bipe, faça o seu pedido.</string>
+    <string name="assistant_hint_listening">Diga **“oi, Lume”** e, depois do bipe, faça o seu pedido. A palavra de ativação é experimental: fale perto do celular.</string>
     <string name="assistant_hint_capturing">Quando você terminar, eu envio.</string>
     <string name="assistant_hint_capturing_speech">Estou ouvindo. Pare de falar para enviar.</string>
     <string name="assistant_hint_speaking">Volto a te ouvir quando eu terminar de falar.</string>
@@ -28,20 +29,6 @@
     <string name="assistant_send">Enviar</string>
     <string name="assistant_role_user">Você</string>
     <string name="assistant_role_assistant">Lume</string>
-    <!-- Itens do modo agêntico (issue #80, ADR 0030) -->
-    <string name="assistant_role_interim">Lume · enquanto trabalha</string>
-    <string name="assistant_actions_title_one">Ação do Lume</string>
-    <string name="assistant_actions_title_many">Ações do Lume</string>
-    <string name="assistant_action_running">Executando…</string>
-    <string name="assistant_action_done">Executado</string>
-    <string name="assistant_action_awaiting_confirmation">Aguardando confirmação</string>
-    <string name="assistant_action_awaiting_unlock">Aguardando desbloqueio</string>
-    <string name="assistant_action_unlocked">Desbloqueado: retomando</string>
-    <string name="assistant_action_denied">Recusado pelo app</string>
-    <string name="assistant_action_declined">Não autorizado</string>
-    <string name="assistant_action_failed">Falhou</string>
-    <string name="assistant_action_timed_out">Tempo esgotado</string>
-    <string name="assistant_action_interrupted">Interrompido</string>
     <string name="assistant_error_not_configured">Configure a URL base e o modelo do LLM para o assistente responder.</string>
     <string name="assist_open_app">Abrir</string>
     <string name="assist_close">Fechar</string>
@@ -62,7 +49,7 @@
     <string name="settings_assistant_role_title">Assistente padrão do Android</string>
     <string name="settings_assistant_role_on">Abre pelo botão ou gesto de assistente e já escuta o pedido, mesmo com a tela bloqueada.</string>
     <string name="settings_assistant_role_off">Escolha “Lume” em Assistente digital (na Samsung: Aplic. auxílio aparelho) para abrir pelo botão ou gesto de assistente.</string>
-    <string name="settings_assistant_role_unsupported">Neste Android (11 ou anterior) o app não pode ser o assistente digital sem quebrar a digitação por voz dos outros apps. “Hey Jarvis” continua funcionando; fora do app, o painel abre pela notificação (ou direto, se “Aparecer sobre outros apps” estiver permitido).</string>
+    <string name="settings_assistant_role_unsupported">Neste Android (11 ou anterior) o app não pode ser o assistente digital sem quebrar a digitação por voz dos outros apps. “oi, Lume” continua funcionando; fora do app, o painel abre pela notificação (ou direto, se “Aparecer sobre outros apps” estiver permitido).</string>
     <string name="settings_assistant_role_stub_recognizer">Neste Android (11 ou anterior) o app não pode ser o assistente digital. A digitação por voz ainda aponta para este app, que não reconhece fala: escolha outro serviço em Entrada de voz.</string>
     <string name="settings_assistant_role_voice_input_button">Abrir Entrada de voz</string>
     <string name="settings_assistant_role_button">Escolher assistente digital</string>
@@ -138,7 +125,7 @@
 
     <string name="assistant_title_stopped">Oi! Quando quiser, é só chamar</string>
     <string name="assistant_title_preparing">Só um minutinho…</string>
-    <string name="assistant_hint_downloading">Estou baixando os modelos de voz. São ~110 MB, só na primeira vez — melhor com Wi-Fi.</string>
+    <string name="assistant_hint_downloading">Estou baixando os modelos de voz. São ~104 MB, só na primeira vez — melhor com Wi-Fi.</string>
     <string name="assistant_hint_loading">Carregando os modelos de voz no aparelho.</string>
     <string name="assistant_title_listening">Tô te esperando!</string>
     <string name="assistant_title_capturing">Pode falar!</string>
@@ -172,7 +159,7 @@
     <string name="assist_status_transcribing">Transcrevendo…</string>
     <string name="assist_status_thinking">Pensando…</string>
     <string name="assist_status_speaking">Falando…</string>
-    <string name="assist_hint_wake">Diga “Hey Jarvis” para fazer outro pedido.</string>
+    <string name="assist_hint_wake">Diga “oi, Lume” para fazer outro pedido.</string>
     <string name="assist_status_done">Pronto</string>
     <string name="assist_hint_done">Feche ou chame de novo pela wake word ou pelo botão de assistente.</string>
     <string name="assist_status_error">Não consegui responder</string>

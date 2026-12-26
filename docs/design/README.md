@@ -32,7 +32,7 @@ API dos tokens (implementada no Lume v2):
 
 Componentes: `LumeButton`, `LumeTextAction`, `LumeIconButton`, `LumeStatusChip`, `LumeBadge`, `LumeCard`,
 `LumeNotice`, `LumeSwitch`/`LumeSwitchRow`, `LumeTextField`, `LumeSegmented`, `LumeThemeCard`,
-`LumeMessageBubble`, `LumeInterimBubble` e `LumeActionCard` (conversa do modo agêntico, [ADR 0030](../decisions/0030-transparencia-modo-agentico.md)), `LumeComposer`, `LumeOrb`, `LumeProgressBar`, `LumeTopBar`, `LumeExpandable`,
+`LumeMessageBubble`, `LumeComposer`, `LumeOrb`, `LumeProgressBar`, `LumeTopBar`, `LumeExpandable`,
 `LumeSettingsScaffold`/`LumeSettingsSection`/`LumeOptionList`, `LumeAssistSheet`, `LumeAppEnter` e os
 ícones `LumeIcons` (ver [lume-v2/README.md](lume-v2/README.md)).
 
@@ -66,6 +66,21 @@ O que ele verifica fora de `ui/designsystem` (ignorando comentários, strings e 
 
 Para atualizar a baseline depois de uma migração, rode o guardrail: a falha mostra a baseline sugerida com as contagens atuais; copie as linhas atualizadas para `config/design-system-baseline.txt` (nunca adicione contagens para código novo).
 
+## Wake word experimental
+
+A wake word é **"oi, Lume"** (microWakeWord v3, **experimental**, [ADR 0027](../decisions/0027-wake-word-oi-lume-microwakeword.md), issue #90). Na tela principal, no estado de espera da wake word (fase `LISTEN`, sem conversa), o selo de estado "Ouvindo “oi, Lume”" ganha ao lado um **`LumeBadge("Experimental", LumeTone.WARNING)`** (mesmo componente dos selos pequenos de Configurações), na mesma linha e dentro da região viva; o subtítulo pede para falar perto do celular. Regras:
+
+- só em `LISTEN` (`HeroCopy.experimentalWake`); capturando, pensando, falando, erro, sem permissão e preparando ficam sem o selo;
+- com conversa, o selo de espera sai (#83) e o "Experimental" sai junto — o aviso fica no estado vazio, onde a pessoa aprende a chamar o Lume;
+- painel e notificação só trocam o texto ("Diga “oi, Lume” …"), sem selo novo;
+- sai quando um modelo deixar de ser experimental (v5+, issue #91): remover `experimentalWake` e a string `assistant_wake_experimental`.
+
+| Ouvindo — Creme claro | Ouvindo — Maré escuro | Ouvindo com conversa (sem selos) — Creme claro |
+| --- | --- | --- |
+| ![creme](lume-v2/previews/wake-experimental/listen-creme-light.webp) | ![maré](lume-v2/previews/wake-experimental/listen-mare-dark.webp) | ![conversa](lume-v2/previews/wake-experimental/listen-chat-creme-light.webp) |
+
+Previews: `Principal · ouvindo` (as mesmas do catálogo, `screen=listen` na `DesignPreviewActivity`).
+
 ## Estado de tela e rotação
 
 Girar a tela recria a Activity (sem `configChanges`, [ADR 0032](../decisions/0032-estado-na-rotacao.md)). Regras:
@@ -78,7 +93,7 @@ Girar a tela recria a Activity (sem `configChanges`, [ADR 0032](../decisions/003
 **Layout da principal por altura disponível** ([issue #83](https://github.com/tiheat/lume-android-assistant/issues/83)), nunca por tipo de aparelho:
 
 - **Avisos abaixo do Lume** (retrato e paisagem): sem conversa, abaixo do título/subtítulo do orbe grande; com conversa, logo abaixo do cabeçalho compacto.
-- **Selo com conversa:** ouvindo a wake word, o cabeçalho compacto não mostra "Ouvindo 'Hey Jarvis'" (o orbe leva a descrição do estado na região viva). Capturando, confirmando, pensando, falando, erro, sem permissão e preparando seguem com selo; sem conversa o selo fica.
+- **Selo com conversa:** ouvindo a wake word, o cabeçalho compacto não mostra "Ouvindo 'oi, Lume'" (o orbe leva a descrição do estado na região viva). Capturando, confirmando, pensando, falando, erro, sem permissão e preparando seguem com selo; sem conversa o selo fica.
 - **Janela baixa** (altura da janela, sem o teclado, abaixo de `AppTheme.sizes.compactHeight` = **480 dp** — celular deitado): **coluna do Lume** (orbe/estado, avisos abaixo, "Sempre ouvindo", rolando; botões principais fixos embaixo) ao lado da **coluna do chat** (conversa com o campo de texto embaixo, juntos).
 - **Teclado aberto:** se a altura livre (janela menos teclado e barras) ficar abaixo de `AppTheme.sizes.typingRoomyHeight` = **600 dp**, avisos, "Sempre ouvindo" e botões principais saem até o teclado fechar (celular em retrato ≈ 500–560 dp livres; tablet deitado ≈ 450 dp). Acima (tablet em retrato ≈ 880 dp, janelas altas), ficam. Lado a lado nunca saem: ficam na coluna do Lume, que rola sem apertar o chat.
 

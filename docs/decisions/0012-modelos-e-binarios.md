@@ -4,12 +4,22 @@
 - **Registrado em:** 22/12/2026
 - **Evidências:** [mise.toml](../../mise.toml), [.gitignore](../../.gitignore),
   [app/build.gradle.kts](../../app/build.gradle.kts),
-  [OwwModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt),
+  [MicroWakeWord.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/MicroWakeWord.kt),
   [ModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt),
   [ModelHttpClient.kt](../../app/src/main/java/com/tiago/androidassistant/audio/stt/ModelHttpClient.kt),
-  [README — Modelos](../../README.md#arquitetura), [README — Wake word](../../README.md#wake-word-openwakeword)
+  [README — Modelos](../../README.md#arquitetura), [README — Wake word](../../README.md#wake-word-oi-lume-microwakeword-experimental)
 
 ## Contexto
+
+> **Atualização (26/12/2026, issue #90):** a wake word passou a ser o modelo próprio "oi, Lume"
+> (microWakeWord v3, **60.808 bytes**, Apache-2.0), **versionado no git e empacotado no APK**
+> (`app/src/main/assets/wake/oi_lume_v3.tflite`, SHA-256 conferido ao carregar) — exceção
+> deliberada a esta regra, por ser pequeno, de licença permissiva e sem download. O openWakeWord e o
+> KWS sherpa saíram do app: não há mais download deles, nem `mise run oww-models`/`wake-score`, nem
+> cache `app/build/oww-models`; `device-models` e o seed do CI ficam só com Whisper + Silero
+> (~104 MB). Os itens abaixo sobre openWakeWord/KWS são histórico. Ver
+> [ADR 0027](0027-wake-word-oi-lume-microwakeword.md#integração-no-app-issue-90).
+
 
 Os modelos de voz são grandes (Whisper + VAD ~104 MB; openWakeWord ~3,7 MB; KWS sherpa ~6 MB), os
 três modelos pré-treinados do openWakeWord (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e
@@ -73,6 +83,6 @@ pesado, com binários de licença restritiva e builds lentos.
 ## Links
 
 - [README — Arquitetura (Modelos)](../../README.md#arquitetura)
-- [README — Wake word: licença e ONNX Runtime](../../README.md#wake-word-openwakeword)
+- [README — Wake word "oi, Lume"](../../README.md#wake-word-oi-lume-microwakeword-experimental)
 - [README — Requisitos](../../README.md#requisitos)
 - [PR #1 — openWakeWord e AAR estático](https://github.com/tiheat/lume-android-assistant/pull/1)

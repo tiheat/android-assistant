@@ -40,7 +40,7 @@ versionado junto do código.
 | [0001](0001-stack-base.md) | Stack e arquitetura base | aprovada |
 | [0002](0002-segredos-identidade.md) | Segredos, identidade e privacidade | aprovada |
 | [0003](0003-llm-litellm.md) | LLM via LiteLLM (OpenAI-compatible, SSE) | aprovada (validação no A32: verificar) |
-| [0004](0004-wake-word.md) | Wake word openWakeWord `hey_jarvis` | validada (A32); nome da wake word pendente |
+| [0004](0004-wake-word.md) | Wake word openWakeWord `hey_jarvis` (histórico) | validada (A32) — substituída pelo [0027](0027-wake-word-oi-lume-microwakeword.md) na issue #90: Hey Jarvis/openWakeWord e KWS sherpa removidos do app |
 | [0005](0005-stt.md) | STT on-device e frente via LiteLLM | on-device aprovada; LiteLLM em andamento (PR #12 em revisão, já no padrão Lume; A32 pendente) |
 | [0006](0006-tts.md) | TTS Android + sanitização e frente via LiteLLM | Android/sanitização validada (A32); LiteLLM implementado (PR #10 mergeado em `5aa38d7`, seção Voz no DS; A32 pendente) |
 | [0007](0007-sempre-ouvindo.md) | Modo Sempre ouvindo (FGS, wake lock, restauração) | validada (A32) |
@@ -63,10 +63,9 @@ versionado junto do código.
 | [0024](0024-ferramentas-agente-fase-2.md) | Ferramentas do agente, fase 2: `tool_calls` no SSE, laço no app (4 voltas, 8 s/ferramenta, 120 s), modo bloqueado só leitura (guarda do app), alias por estado (`leve`/`medio`), perfis separados opt-in, `buscar_web` | em andamento (validado contra o LiteLLM real em emulador/JVM, `allowed_tools` aplicado; voz e A32/S23 `verificar`) |
 | [0025](0025-r8-minify-release.md) | R8 no release: minify/ofuscação (full mode), `shrinkResources`, keep só para JNI do sherpa-onnx/ORT, mapping ao Sentry | em andamento (check, `release-smoke` API 37 e LLM fake/download no API 30 verdes; dex −84%, APK −5,3%; Whisper com fala, upload do mapping e A32 `verificar`; entra no 0.1.4, que vai ao teste interno para essa validação; o 0.1.3 saiu sem R8) |
 | [0026](0026-ferramentas-agente-fases-3-4.md) | Ferramentas do agente, fases 3 e 4: `solicitar_desbloqueio` e pedido pendente (2 min, mesmo período de bloqueio, `requestDismissKeyguard` + `ACTION_USER_PRESENT`, retomada desbloqueada sem confirmação extra), escrita por risco (reversível × sensível pelos argumentos; desconhecida = sensível) e confirmação por voz no aparelho (5 s após a cauda de 300 ms; silêncio/ambíguo = não) | em andamento (JVM e emulador; LiteLLM/HA reais, bouncer e voz no A32/S23 `verificar`) |
-| [0027](0027-wake-word-oi-lume-microwakeword.md) | Wake word "oi, lume" com microWakeWord (modelo próprio Apache-2.0, dados permissivos, treino no Mac) | em andamento — etapa 1 concluída: pipeline em `tools/wakeword/`; candidato v3 (61 KB) ainda abaixo do `hey_jarvis` no teste com voz desconhecida; motor padrão inalterado; etapa 2 (v3 com voz real no A32): coleta guiada (110 "oi, lume", 30 "hey jarvis", 15 min negativos): v3 45% @0,5 (80% perto, 25% a 1 m), dispara em frases parecidas com "lume"; **v5 (issue #91) treinado e avaliado**: fine-tune do v3 com hard negatives/mineração/mídia privada (Jellyfin/Dispatcharr) e voz real no treino; recall real held-out 100% (40/40) e 20/20 nos clipes externos, mas frases parecidas ainda 20 disparos/2 min (v3: 22), FA/h pior em ruído/música (12,4 vs 2,5) e filmes/séries (22,5 vs 5,0), recall sintético 65% (v3: 83%); v5 não pronto, próximo v6; integração pendente |
+| [0027](0027-wake-word-oi-lume-microwakeword.md) | Wake word "oi, lume" com microWakeWord (modelo próprio Apache-2.0, dados permissivos, treino no Mac) | em andamento — **v3 integrado como única wake word, experimental** (issue #90: frontend Kotlin bit a bit com o pymicro-features, LiteRT 1.4.2, modelo de 61 KB no APK, selo "Experimental" na principal); v3 ~45% de recall a 0,5 na voz real e falsos aceites em frases parecidas com "lume" (riscos aceitos); retreino **v5 (issue #91) treinado e avaliado, não pronto** (recall real held-out 100% mas FA/h pior em ruído/música e filmes/séries, recall sintético 65%; próximo v6; detalhes no ADR); validação do app no A32 `verificar` |
 | [0028](0028-agp-9-r8-otimizado.md) | AGP 9.5.3 + Gradle 9.6.1 (Kotlin embutido, sem suppress do `compileSdk` 37); R8 com redução de recursos otimizada e reempacotamento de classes (padrões do AGP 9, sem opt-out); tabela de símbolos nativos no AAB (`SYMBOL_TABLE`, NDK 30.0 fixado; só o JNI Java do ORT contribui) | em andamento (check, `release-inspect` e smokes no emulador API 37; dex −3,4%; Play Console da próxima versão e A32 `verificar`) |
 | [0029](0029-telemetria-pipeline-voz.md) | Telemetria do pipeline de voz no Sentry: porta `Telemetry` com vocabulário fechado (enums/números/booleanos), spans `voice.turn`/`voice.prepare` a 100%, logs e erros tratados com teto, Release Health explícito, dashboards/alertas especificados | em andamento (JVM e `check` verdes; dados reais no Sentry e dashboards/alertas `verificar`) |
-| [0030](0030-transparencia-modo-agentico.md) | Modo agêntico transparente (issues #79/#80): fala intermediária, cartão de ações (descrição natural + desfecho, sem JSON/argumentos/resultados) e resposta final em itens separados; histórico do LLM e privacidade da tela bloqueada inalterados; uma voz por turno no TTS LiteLLM (troca remota → aparelho no máximo uma vez, só por falha) | em andamento (JVM, guardrail e prints no emulador; voz LiteLLM e telas no S23/A32 `verificar`) |
 | [0032](0032-estado-na-rotacao.md) | Estado sobrevive à rotação sem `configChanges`: principal por altura disponível (deitado: coluna do Lume + conversa com campo; avisos abaixo do Lume; sem selo de espera com conversa; teclado esconde avisos/botões só com < 600 dp livres — #83), rascunho e ações de Configurações num `SettingsViewModel` (lido uma vez, `viewModelScope`), conversa sem pular ao fim ao recriar, `LumeExpandable` saveable, painel não repede o desbloqueio | em andamento (check e `E2eRotationDeviceTest` no emulador API 37; A32 `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
@@ -78,7 +77,8 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 ### Validado no Galaxy A32 (Android 13)
 
 - **Wake word openWakeWord `hey_jarvis` (limiar 0,5)** — calibração e evidências no
-  [ADR 0004](0004-wake-word.md).
+  [ADR 0004](0004-wake-word.md); **substituída** pelo "oi, Lume" (issue #90, [ADR 0027](0027-wake-word-oi-lume-microwakeword.md)),
+  que ainda não foi validado no A32 pelo app.
 - **TTS Android + prompt/sanitização** (`VoiceSystemPrompt` + `SpeechTextSanitizer`) — evidências
   no [ADR 0006](0006-tts.md).
 - **Modo Sempre ouvindo** (restauração no boot/atualização, inclusive tela bloqueada) —
@@ -155,6 +155,14 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 
 ### Em andamento
 
+- **Wake word "oi, Lume" (issue #90, `openchamber/feat-wakeword-oi-lume`)**: microWakeWord v3 como
+  única wake word, **experimental**; `MicroFrontend` (port Kotlin bit a bit do micro_frontend),
+  `MicroWakeWordDetector` + LiteRT 1.4.2, modelo de 61 KB no APK (sem download), selo
+  "Experimental" na principal; openWakeWord/Hey Jarvis, KWS sherpa, ORT Java e seus downloads,
+  testes e licenças removidos (modelos antigos apagados do aparelho na 1ª carga). Paridade Kotlin ×
+  Python em JVM e no emulador; A32 `verificar` (passos no
+  [ADR 0027](0027-wake-word-oi-lume-microwakeword.md#integração-no-app-issue-90)). Retreino na #91.
+
 - **Telemetria do pipeline de voz no Sentry** (`openchamber/feat-observabilidade-sentry`): porta
   `Telemetry` em `observability/` (no-op sem DSN, `safe()` nunca quebra o fluxo) com spans
   `voice.turn` (filhos capture/stt/llm/tool/confirm/tts) e `voice.prepare` a 100%, logs
@@ -187,16 +195,6 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   (janela de 5 s; silêncio/ambíguo = não). Ajuste opt-in de ações simples com o celular bloqueado.
   JVM e emulador; LiteLLM/HA reais, bouncer e voz no A32/S23 `verificar`.
   [ADR 0026](0026-ferramentas-agente-fases-3-4.md), [docs/design/lume-v2/README.md](../design/lume-v2/README.md#confirmação-e-desbloqueio).
-
-- **Modo agêntico transparente — issues #79/#80** (`openchamber/feat-agente-transparencia`): a
-  conversa mostra em itens separados a fala intermediária (frase de espera, "Tentando de novo…",
-  preâmbulo, pergunta de confirmação, aviso falado), um cartão por volta de ferramentas (descrição
-  de `ToolPolicy.actionLabel` + desfecho: executando, executado, aguardando confirmação/desbloqueio,
-  recusado, não autorizado, falhou, tempo esgotado, interrompido) e a resposta final; o histórico do
-  LLM e o painel bloqueado não mudam. Causa da voz diferente: fallback por trecho do TTS LiteLLM
-  (cooldown que acaba no meio do turno ou trecho já baixado depois de uma falha); agora a voz é
-  fixa no turno. JVM, guardrail e prints no emulador; S23 (logcat `Voz do turno`) e A32 `verificar`.
-  [ADR 0030](0030-transparencia-modo-agentico.md), [docs/design/lume-v2/README.md](../design/lume-v2/README.md#conversa-do-modo-agêntico).
 
 - **Ferramentas do agente — fase 2** (`openchamber/feat-agentic-tools-phase2`): o cliente de chat monta
   `tool_calls` do SSE, o app roda o laço de ferramentas (até 4 voltas, 8 s por ferramenta, teto de
@@ -278,8 +276,8 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
 
 ### Aguardando decisão do usuário
 
-- **Wake word:** manter "Hey Jarvis" ou adotar uma nova (ex.: "Hey Lume")?
-  [ADR 0004](0004-wake-word.md).
+- ~~**Wake word:** manter "Hey Jarvis" ou adotar uma nova?~~ Decidido (26/12/2026): "oi, Lume"
+  (microWakeWord v3, experimental) e Hey Jarvis removido — [ADR 0027](0027-wake-word-oi-lume-microwakeword.md).
 - **"Aparecer sobre outros apps" (`SYSTEM_ALERT_WINDOW`):** o PR #23 só mostra estado e atalho
   em Configurações (sem pedir automaticamente); pedir automaticamente segue não adotado —
   [ADR 0008](0008-assistente-painel-continuidade.md), `verificar` decisão final.
@@ -300,7 +298,7 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   [ADR 0017](0017-testes-e2e-ci.md).
 
 - Confirmação no A32 da tela bloqueada no wake surface e da qualidade/desempenho do Whisper e do
-  openWakeWord no aparelho ([ADR 0004](0004-wake-word.md), [ADR 0005](0005-stt.md),
+  "oi, Lume" (recall, falsos aceites, CPU/bateria com tela ligada/apagada e sempre ouvindo) no aparelho ([ADR 0027](0027-wake-word-oi-lume-microwakeword.md#integração-no-app-issue-90), [ADR 0005](0005-stt.md),
   [ADR 0008](0008-assistente-painel-continuidade.md)).
 - Validação no A32 das frentes STT/TTS LiteLLM (os prints do TTS estão no PR #10; os do STT estão
   no PR #12); validação no A32 do Lume v2 (PR #23 mergeado: temas/modo,

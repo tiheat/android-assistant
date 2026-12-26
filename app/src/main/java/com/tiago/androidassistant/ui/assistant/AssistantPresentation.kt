@@ -5,8 +5,6 @@ import com.tiago.androidassistant.R
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.ConversationMessage
-import com.tiago.androidassistant.core.ToolActivityState
-import com.tiago.androidassistant.ui.designsystem.LumeActionState
 import com.tiago.androidassistant.core.isSessionActive
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
@@ -20,6 +18,8 @@ data class HeroCopy(
     val waves: Boolean = false,
     /** Mini ondas se mexem (só enquanto ouve: aguardando a wake word ou capturando o comando). */
     val wavesMoving: Boolean = false,
+    /** Selo "Experimental" ao lado do estado: esperando a wake word "oi, Lume" v3 (ADR 0027). */
+    val experimentalWake: Boolean = false,
 )
 
 /** Cartão de erro da sessão: título do que houve + instrução útil. */
@@ -53,7 +53,7 @@ object AssistantPresentation {
                 if (downloading) R.string.assistant_hint_downloading else R.string.assistant_hint_loading,
             )
         }
-        LumeOrbPhase.LISTEN -> HeroCopy(R.string.assistant_status_listening, R.string.assistant_title_listening, R.string.assistant_hint_listening, waves = true, wavesMoving = true)
+        LumeOrbPhase.LISTEN -> HeroCopy(R.string.assistant_status_listening, R.string.assistant_title_listening, R.string.assistant_hint_listening, waves = true, wavesMoving = true, experimentalWake = true)
         LumeOrbPhase.CAPTURE -> if (status is AssistantState.Confirming) {
             HeroCopy(R.string.assistant_status_confirming, R.string.assistant_title_confirming, R.string.assistant_hint_confirming, waves = true, wavesMoving = true)
         } else {
@@ -98,7 +98,7 @@ object AssistantPresentation {
         !micDenied && (status == AssistantState.Stopped || status is AssistantState.Preparing || status == AssistantState.Listening)
 
     /**
-     * Selo de estado no cabeçalho compacto (com conversa, issue #83): o "Ouvindo 'Hey Jarvis'" de
+     * Selo de estado no cabeçalho compacto (com conversa, issue #83): o "Ouvindo 'oi, Lume'" de
      * espera sai, porque com o chat iniciado ele só repete o orbe. Os outros estados (capturando,
      * confirmando, pensando, falando, erro, permissão, preparando) seguem com o selo. Sem selo, o
      * estado continua anunciado pela descrição do orbe na região viva.
@@ -183,33 +183,4 @@ object AssistPanelPresentation {
 
     /** Privacidade sobre a tela de bloqueio: só a troca desta invocação (mensagens depois de [since]). */
     fun exchange(messages: List<ConversationMessage>, since: Long): List<ConversationMessage> = messages.filter { it.id > since }
-}
-
-/** Itens do modo agêntico na conversa (issue #80): textos e aparência das ações, testáveis na JVM. */
-object ConversationPresentation {
-    @StringRes
-    fun actionsTitle(count: Int): Int = if (count == 1) R.string.assistant_actions_title_one else R.string.assistant_actions_title_many
-
-    @StringRes
-    fun statusText(state: ToolActivityState): Int = when (state) {
-        ToolActivityState.RUNNING -> R.string.assistant_action_running
-        ToolActivityState.DONE -> R.string.assistant_action_done
-        ToolActivityState.AWAITING_CONFIRMATION -> R.string.assistant_action_awaiting_confirmation
-        ToolActivityState.AWAITING_UNLOCK -> R.string.assistant_action_awaiting_unlock
-        ToolActivityState.UNLOCKED -> R.string.assistant_action_unlocked
-        ToolActivityState.DENIED -> R.string.assistant_action_denied
-        ToolActivityState.DECLINED -> R.string.assistant_action_declined
-        ToolActivityState.FAILED -> R.string.assistant_action_failed
-        ToolActivityState.TIMED_OUT -> R.string.assistant_action_timed_out
-        ToolActivityState.INTERRUPTED -> R.string.assistant_action_interrupted
-    }
-
-    fun look(state: ToolActivityState): LumeActionState = when (state) {
-        ToolActivityState.RUNNING -> LumeActionState.RUNNING
-        ToolActivityState.DONE, ToolActivityState.UNLOCKED -> LumeActionState.DONE
-        ToolActivityState.AWAITING_CONFIRMATION -> LumeActionState.CONFIRM
-        ToolActivityState.AWAITING_UNLOCK -> LumeActionState.UNLOCK
-        ToolActivityState.DENIED, ToolActivityState.DECLINED, ToolActivityState.INTERRUPTED -> LumeActionState.STOPPED
-        ToolActivityState.FAILED, ToolActivityState.TIMED_OUT -> LumeActionState.ERROR
-    }
 }

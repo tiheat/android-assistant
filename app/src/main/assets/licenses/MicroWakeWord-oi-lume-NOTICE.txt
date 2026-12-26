@@ -1,0 +1,44 @@
+Wake word "oi, Lume" — modelo microWakeWord próprio do Lume (v3, experimental)
+=============================================================================
+
+Arquivo: assets/wake/oi_lume_v3.tflite (60.808 bytes, TFLite streaming com estado interno,
+int8; SHA-256 d54134d4b0667eb02ce2842b981059c737439cde251ae07d56b6a9bc71336706).
+
+Modelo treinado pelo projeto Lume (Tiago Almeida, 2026) com o código do microWakeWord e
+distribuído sob a Apache License 2.0 (licenses/Apache-2.0.txt). Nenhum áudio de usuário entrou
+no treino. Pipeline, fontes e licenças: tools/wakeword/ e tools/wakeword/DATA_SOURCES.md do
+repositório https://github.com/tiheat/lume-android-assistant (ADR 0027).
+
+Código de terceiros usado no motor do app
+-----------------------------------------
+- microWakeWord (https://github.com/kahrendt/microWakeWord, commit 4665173),
+  © 2024 Kevin Ahrendt e © The Google Research Authors — Apache-2.0. MicroWakeWordDetector segue o caminho de
+  inferência streaming de microwakeword/inference.py (fatias de 3 × 40 features, saída uint8,
+  média das últimas 5 inferências).
+- micro_frontend do TensorFlow Lite Micro
+  (tensorflow/lite/experimental/microfrontend), © 2018 The TensorFlow Authors — Apache-2.0,
+  na configuração do pymicro-features 2.0.2 (https://github.com/rhasspy/pymicro-features,
+  Apache-2.0). MicroFrontend.kt é um port em Kotlin, bit a bit, dessa biblioteca.
+- kissfft de ponto fixo (© 2003-2010 Mark Borgerding) — BSD-3-Clause
+  (licenses/kissfft-BSD-3-Clause.txt).
+- LiteRT / TensorFlow Lite (com.google.ai.edge.litert:litert 1.4.2), © The TensorFlow
+  Authors — Apache-2.0, com o aviso do Caffe (BSD) em licenses/LiteRT-LICENSE.txt.
+
+Atribuição dos dados de treino (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)
+--------------------------------------------------------------------------------------
+Os pesos foram treinados com áudio sintético e público. Atribuições:
+- TTS-Portuguese Corpus (Edresson Casanova) — CC BY 4.0, via voz Piper pt_BR "edresson".
+- Hi-Fi TTS (hifi_tts_92) — CC BY 4.0, via vozes Piper "faber"/"tugão" e VCTK.
+- LibriTTS-R e VCTK — CC BY 4.0, via vozes Piper multi-locutor.
+- Multilingual LibriSpeech (MLS) Portuguese (Meta) — CC BY 4.0.
+- FLEURS pt_br (Google) — CC BY 4.0.
+- MUSAN (Snyder, Chen e Povey, 2015) — CC BY 4.0 (alguns arquivos podem ser CC BY-SA; ver o
+  LICENSE de cada subpasta do MUSAN).
+- Vozes Piper pt_BR "cadu"/"jeff" (CC0) e Kokoro-82M (hexgrad, Apache-2.0).
+- MIT Environmental Impulse Responses (Traer e McDermott, 2016) — licença a confirmar
+  (verificar), usado só como reverberação no augment.
+Pendências registradas no ADR 0027: licença da base "lessac" da voz libritts_r e das RIR do MIT
+(verificar) antes de qualquer distribuição pública/comercial; o app é privado (teste interno).
+
+Status: EXPERIMENTAL. Recall ~45% a 0,5 na voz real no Galaxy A32 e falsos aceites em frases
+parecidas com "lume", fala livre e TV (ADR 0027). Retreino v5 na issue #91.

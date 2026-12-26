@@ -17,7 +17,6 @@ import com.tiago.androidassistant.agent.AgentTools
 import com.tiago.androidassistant.agent.AgentTurn
 import com.tiago.androidassistant.agent.ToolAssessment
 import com.tiago.androidassistant.agent.ToolDecision
-import com.tiago.androidassistant.agent.ToolGuard
 import com.tiago.androidassistant.agent.ToolInfo
 import com.tiago.androidassistant.agent.ToolMessages
 import com.tiago.androidassistant.agent.ToolOutcome
@@ -85,7 +84,6 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
@@ -201,9 +199,6 @@ class AssistantController(
     private var pendingExpiry: Job? = null
     private var nextPendingId = 1L
 
-    /** Cartão de ações do pedido pendente ([pendingUnlock]); recebe o desfecho ao resolver. */
-    private var pendingCardId: Long? = null
-
     /** Retomada esperando a sessão ficar livre (só no dispatcher de [scope]). */
     private var resumeQueued: PendingUnlock? = null
 
@@ -291,7 +286,7 @@ class AssistantController(
 
     /**
      * Invocação explícita (botão/gesto de assistente do sistema): captura o comando já,
-     * sem esperar "Hey Jarvis". Sem sessão, abre uma sessão de UMA interação, que termina
+     * sem esperar "oi, Lume". Sem sessão, abre uma sessão de UMA interação, que termina
      * sozinha (microfone e motores soltos). Com a escuta contínua ligada, só antecipa a
      * próxima interação e volta a escutar depois; uma interação em curso é cancelada.
      */
@@ -306,7 +301,7 @@ class AssistantController(
      */
     suspend fun hasActiveSession(): Boolean = lifecycle.withLock { session?.isActive == true }
 
-    /** `true` se ainda falta baixar algum modelo (~108 MB quando faltam STT/VAD). */
+    /** `true` se ainda falta baixar algum modelo (~104 MB quando faltam STT/VAD). */
     fun requiresModelDownload(): Boolean = engineLoader.requiresDownload()
 
     /**
@@ -445,13 +440,13 @@ class AssistantController(
             val period = runCatching { deviceLock.lockPeriod() }.getOrNull()
             if (!pending.matches(clock(), period)) {
                 log("Desbloqueio ($source) não vale para o pedido pendente", null)
+                clearPending()
                 val expired = pending.isExpired(clock())
-                clearPending(if (expired) ToolActivityState.TIMED_OUT else ToolActivityState.INTERRUPTED)
                 telemetry.event(if (expired) TelemetryEvent.UNLOCK_EXPIRED else TelemetryEvent.UNLOCK_DISCARDED)
                 _notice.value = if (expired) NOTICE_UNLOCK_EXPIRED else NOTICE_UNLOCK_DISCARDED
                 return@launch
             }
-            clearPending(ToolActivityState.UNLOCKED)
+            clearPending()
             log("Desbloqueio ($source): retomando o pedido pendente", null)
             // O keyguard pode ainda estar saindo: o modo do turno vem do aparelho, não do aviso.
             val unlocked = withTimeoutOrNull(config.unlockSettleMs) {
@@ -484,7 +479,7 @@ class AssistantController(
     fun onUnlockCancelled() {
         scope.launch {
             if (_pendingUnlock.value == null) return@launch
-            clearPending(ToolActivityState.DECLINED)
+            clearPending()
             telemetry.event(TelemetryEvent.UNLOCK_CANCELLED)
             addMessage(MessageRole.ASSISTANT, REPLY_UNLOCK_CANCELLED)
             if (turn?.isActive == true) return@launch // não fala por cima de outro turno
@@ -508,38 +503,31 @@ class AssistantController(
         }
     }
 
-    private fun createPending(text: String, reason: String, period: Long?, cardId: Long?) {
+    private fun createPending(text: String, reason: String, period: Long?) {
         clearPending()
         if (period == null) {
             log("Sem período de bloqueio: pedido pendente não criado", null)
-            cardId?.let { closeOpenActions(it, ToolActivityState.INTERRUPTED) }
             return
         }
         val now = clock()
         val pending = PendingUnlock(nextPendingId++, text, reason, period, now, now + config.pendingUnlockTtlMs)
         _pendingUnlock.value = pending
-        pendingCardId = cardId
         pendingExpiry = scope.launch {
             delay(config.pendingUnlockTtlMs)
             if (_pendingUnlock.value?.id == pending.id) {
                 log("Pedido pendente expirou sem desbloqueio", null)
                 telemetry.event(TelemetryEvent.UNLOCK_EXPIRED)
                 _pendingUnlock.value = null
-                pendingCardId?.let { closeOpenActions(it, ToolActivityState.TIMED_OUT) }
-                pendingCardId = null
                 _notice.value = NOTICE_UNLOCK_EXPIRED
             }
         }
     }
 
-    /** Descarta o pedido pendente; o cartão dele fecha com [cardState] (padrão: interrompido). */
-    private fun clearPending(cardState: ToolActivityState = ToolActivityState.INTERRUPTED) {
+    private fun clearPending() {
         pendingExpiry?.cancel()
         pendingExpiry = null
         _pendingUnlock.value = null
         resumeQueued = null
-        pendingCardId?.let { closeOpenActions(it, cardState) }
-        pendingCardId = null
     }
 
     /** Retomada sem sessão de escuta (a invocação já terminou): turno com voz, sem microfone. */
@@ -932,18 +920,12 @@ class AssistantController(
         /** Resposta final (ou fim por limite/erro já tratado). */
         data object Done : SegmentEnd
 
-        /** O pedido exige desbloqueio: a frase foi dita e o pedido fica pendente; [cardId] = cartão da volta. */
-        class Unlock(val reason: String, val cardId: Long) : SegmentEnd
+        /** O pedido exige desbloqueio: a frase foi dita e o pedido fica pendente. */
+        class Unlock(val reason: String) : SegmentEnd
 
-        /** Ações sensíveis esperando o "sim": a pergunta foi dita; [approved] é a volta inteira. */
-        class Confirm(val approved: Approved) : SegmentEnd
+        /** Ações sensíveis esperando o "sim": a pergunta foi dita; [calls] é a volta inteira. */
+        class Confirm(val calls: List<ToolCall>) : SegmentEnd
     }
-
-    /** Volta de ferramentas esperando (ou com) o "sim", e o cartão dela na tela. */
-    private class Approved(val calls: List<ToolCall>, val cardId: Long)
-
-    /** Fala fora da resposta na fila do TTS; [show] = a caixa intermediária aparece quando a fala entra. */
-    private class Spoken(val text: String, val show: Boolean)
 
     /**
      * [speak]: fala a resposta e toca o tom de erro nas falhas (caminho de voz). [audio]: canal
@@ -1037,11 +1019,9 @@ class AssistantController(
         )
 
         val request = context.messages() + ChatMessage(ConversationHistory.ROLE_USER, text)
+        val replyId = addMessage(MessageRole.ASSISTANT, "", MessageStatus.STREAMING)
         _state.value = AssistantState.Thinking
 
-        // Texto do turno para o histórico/contexto do LLM: o mesmo de antes da issue #80 (texto do
-        // modelo nas voltas + frases fixas que fecham o turno). Frases de espera/retry/avisos e
-        // cartões de ação nunca entram; a tela mostra o turno em itens separados (ADR 0030).
         val reply = StringBuilder()
         var completed = false
         var failure: Throwable? = null
@@ -1061,63 +1041,6 @@ class AssistantController(
         val llmStartedAt = clock()
         val toolTraces = HashMap<String, ToolTrace>()
 
-        // ---- itens da tela (issue #80). Tudo aqui roda no dispatcher de [scope] (uma thread).
-        // Bolha de texto da volta atual: nasce vazia (pontinhos) e vira fala intermediária se a
-        // volta terminar pedindo ferramentas, ou fica como resposta final.
-        var bubbleId: Long? = null
-        val bubbleText = StringBuilder()
-        val cards = mutableListOf<Long>()
-
-        fun openBubble() {
-            if (bubbleId != null) return
-            bubbleText.clear()
-            bubbleId = addMessage(MessageRole.ASSISTANT, "", MessageStatus.STREAMING)
-        }
-
-        fun appendBubble(delta: String) {
-            openBubble()
-            bubbleText.append(delta)
-            bubbleId?.let { id -> updateMessage(id, bubbleText.toString(), MessageStatus.STREAMING) }
-        }
-
-        /** Fecha a bolha da volta como [kind]/[status]; vazia some da tela. */
-        fun closeBubble(kind: MessageKind, status: MessageStatus) {
-            val id = bubbleId ?: return
-            bubbleId = null
-            val shown = bubbleText.toString()
-            if (shown.isBlank()) {
-                removeMessage(id)
-            } else {
-                _messages.value = _messages.value.map { if (it.id == id) it.copy(text = shown, status = status, kind = kind) else it }
-            }
-        }
-
-        /** Fala intermediária em caixa própria; a bolha vazia (pontinhos) continua por último. */
-        fun addInterim(phrase: String) {
-            val shown = phrase.trim()
-            if (shown.isEmpty()) return
-            val placeholder = bubbleId?.takeIf { bubbleText.isEmpty() }
-            if (placeholder != null) {
-                removeMessage(placeholder)
-                bubbleId = null
-            }
-            addMessage(MessageRole.ASSISTANT, shown, MessageStatus.DONE, MessageKind.INTERIM)
-            if (placeholder != null) openBubble()
-        }
-
-        /** Frase fixa que fecha o turno (desbloqueio, limite, "não vou fazer"): resposta final. */
-        fun finalPhrase(phrase: String) {
-            closeBubble(MessageKind.INTERIM, MessageStatus.DONE)
-            appendBubble(phrase)
-        }
-
-        fun addCard(calls: List<ToolCall>, assessments: List<ToolAssessment>, state: ToolActivityState): Long {
-            val activities = calls.zip(assessments).map { (call, assessment) ->
-                ToolActivity(ToolPolicy.actionLabel(assessment.info, ToolGuard.parseArguments(call.arguments)), state)
-            }
-            return addMessage(MessageRole.ASSISTANT, "", MessageStatus.DONE, MessageKind.ACTIONS, activities).also { cards += it }
-        }
-
         fun summarize() {
             trace.span.set(Attr.LLM_REQUESTS, llmRequests)
             trace.span.set(Attr.TOOL_ROUNDS, toolRounds)
@@ -1125,7 +1048,7 @@ class AssistantController(
             firstTokenMs?.let { trace.span.set(Attr.FIRST_TOKEN_MS, it) }
         }
 
-        fun onRetry(spoken: Channel<Spoken>): (RetryNotice) -> Unit = { retry ->
+        fun onRetry(spoken: Channel<String>): (RetryNotice) -> Unit = { retry ->
             retries++
             telemetry.event(
                 TelemetryEvent.LLM_RETRY,
@@ -1136,8 +1059,8 @@ class AssistantController(
             )
             // Espera de retry (ADR 0020): avisa na tela só se for perceptível (> 2 s).
             if (retry.delayMs > RETRY_NOTICE_UI_MS) _notice.value = NOTICE_RETRYING
-            // Voz: só se a espera for longa (> 4 s); a caixa aparece quando a fala entra na fila.
-            if (speak && retry.delayMs > RETRY_NOTICE_SPOKEN_MS) spoken.trySend(Spoken(SPOKEN_RETRYING, show = true))
+            // Voz: só se a espera for longa (> 4 s).
+            if (speak && retry.delayMs > RETRY_NOTICE_SPOKEN_MS) spoken.trySend(SPOKEN_RETRYING)
         }
 
         suspend fun FlowCollector<String>.line(textLine: String) {
@@ -1145,16 +1068,9 @@ class AssistantController(
             emit(textLine)
         }
 
-        suspend fun runRound(calls: List<ToolCall>, confirmed: Boolean, cardId: Long) {
-            setActions(cardId) { _, _ -> ToolActivityState.RUNNING }
+        suspend fun FlowCollector<String>.runRound(calls: List<ToolCall>, confirmed: Boolean) {
             val outcomes = coroutineScope {
-                calls.mapIndexed { index, call ->
-                    async {
-                        runTool(call, turn, confirmed, trace.span, toolTraces[call.id]).also { outcome ->
-                            setActions(cardId) { i, current -> if (i == index) outcomeState(outcome) else current }
-                        }
-                    }
-                }.awaitAll()
+                calls.map { call -> async { runTool(call, turn, confirmed, trace.span, toolTraces[call.id]) } }.awaitAll()
             }
             calls.zip(outcomes).forEach { (call, outcome) ->
                 if (outcome.denied) deniedTools = true
@@ -1167,21 +1083,19 @@ class AssistantController(
          * um request em streaming; o texto vai para a tela e o TTS; `tool_calls` passam pela
          * guarda: executam, pedem desbloqueio (fim do turno) ou pedem confirmação (fim do trecho).
          */
-        fun segment(spoken: Channel<Spoken>, approved: Approved?, notConfirmed: Boolean): Flow<String> = flow {
+        fun segment(spoken: Channel<String>, approved: List<ToolCall>?, notConfirmed: Boolean): Flow<String> = flow {
             segmentEnd = SegmentEnd.Done
             if (notConfirmed) {
                 line(REPLY_NOT_CONFIRMED)
-                finalPhrase(REPLY_NOT_CONFIRMED)
                 return@flow
             }
             if (approved != null) {
-                runRound(approved.calls, confirmed = true, cardId = approved.cardId)
+                runRound(approved, confirmed = true)
                 separate = true
             }
             while (true) {
                 val roundText = StringBuilder()
                 var calls: List<ToolCall> = emptyList()
-                openBubble()
                 llmRequests++
                 val llm = trace.span.child(SpanOp.LLM)
                 llm.set(Attr.ROUND, llmRequests)
@@ -1202,7 +1116,6 @@ class AssistantController(
                                     if (reply.isNotEmpty()) emit("\n")
                                 }
                                 roundText.append(event.delta)
-                                if (event.delta.isNotEmpty()) appendBubble(event.delta)
                                 emit(event.delta)
                             }
                             is ChatEvent.ToolCalls -> calls = event.calls
@@ -1221,13 +1134,10 @@ class AssistantController(
                 llm.set(Attr.RESULT, StageResult.OK)
                 llm.finish(SpanResult.OK)
                 if (calls.isEmpty()) break
-                // O texto antes das ferramentas é um preâmbulo: caixa de fala intermediária.
-                closeBubble(MessageKind.INTERIM, MessageStatus.DONE)
                 if (toolRounds >= config.maxToolRounds) {
                     log("Limite de ${config.maxToolRounds} voltas de ferramentas atingido", null)
                     telemetry.event(TelemetryEvent.TOOL_LIMIT, TelemetryAttrs.of { put(Attr.TOOL_ROUNDS, toolRounds) })
                     line(REPLY_TOOL_LIMIT)
-                    finalPhrase(REPLY_TOOL_LIMIT)
                     break
                 }
                 toolRounds++
@@ -1244,47 +1154,39 @@ class AssistantController(
                 if (unlock != null) {
                     log("Pedido exige desbloqueio (${assessments.joinToString { it.info.risk.name }})", null)
                     telemetry.event(TelemetryEvent.UNLOCK_REQUIRED, TelemetryAttrs.of { put(Attr.TOOL_CALLS, calls.size) })
-                    val cardId = addCard(calls, assessments, ToolActivityState.AWAITING_UNLOCK)
-                    val phrase = ToolPolicy.unlockPhrase(unlock.reason)
-                    line(phrase)
-                    finalPhrase(phrase)
-                    segmentEnd = SegmentEnd.Unlock(unlock.reason, cardId)
+                    line(ToolPolicy.unlockPhrase(unlock.reason))
+                    segmentEnd = SegmentEnd.Unlock(unlock.reason)
                     break
                 }
                 // Sensível desbloqueado: pergunta e espera o "sim" antes de executar a volta inteira.
                 val confirmations = assessments.mapNotNull { (it.decision as? ToolDecision.RequireConfirmation)?.action }
                 if (confirmations.isNotEmpty()) {
                     log("Ação sensível: pedindo confirmação por voz", null)
-                    val cardId = addCard(calls, assessments, ToolActivityState.AWAITING_CONFIRMATION)
-                    val question = ToolPolicy.confirmationQuestion(confirmations)
-                    line(question)
-                    addInterim(question)
-                    segmentEnd = SegmentEnd.Confirm(Approved(calls, cardId))
+                    line(ToolPolicy.confirmationQuestion(confirmations))
+                    segmentEnd = SegmentEnd.Confirm(calls)
                     break
                 }
                 if (speak && !waitSpoken && roundText.isBlank()) {
                     waitSpoken = true
-                    val phrase = waitPhrase(calls)
-                    spoken.trySend(Spoken(phrase, show = false))
-                    addInterim(phrase) // na hora, antes do cartão (a fala sai na mesma ordem)
+                    spoken.trySend(waitPhrase(calls))
                 }
-                runRound(calls, confirmed = false, cardId = addCard(calls, assessments, ToolActivityState.RUNNING))
+                runRound(calls, confirmed = false)
                 if (roundText.isNotBlank()) separate = true
             }
         }
 
         /** Fala (ou só coleta) um trecho; `true` = terminou inteiro, sem erro nem cancelamento. */
-        suspend fun play(approved: Approved?, notConfirmed: Boolean = false): Boolean {
+        suspend fun play(approved: List<ToolCall>?, notConfirmed: Boolean = false): Boolean {
             var done = false
             _state.value = AssistantState.Thinking
             // Falas fora da resposta (aviso de retry, frase de espera das ferramentas): mesma fila do
-            // TTS da resposta, sem fala concorrente; aparecem como fala intermediária na tela e não
-            // entram no histórico.
-            val spoken = Channel<Spoken>(Channel.UNLIMITED)
+            // TTS da resposta, sem fala concorrente; não entram no texto da tela nem no histórico.
+            val spoken = Channel<String>(Channel.UNLIMITED)
             val deltas = segment(spoken, approved, notConfirmed)
                 .onEach { delta ->
                     if (_notice.value == NOTICE_RETRYING) _notice.value = null
                     reply.append(delta)
+                    updateMessage(replyId, reply.toString(), MessageStatus.STREAMING)
                 }
                 .onCompletion { cause ->
                     spoken.close()
@@ -1318,11 +1220,7 @@ class AssistantController(
                             }
                         }
                     }
-                    val extra = spoken.receiveAsFlow().map { item ->
-                        if (item.show) addInterim(item.text)
-                        item.text
-                    }
-                    val speech = streamingTts.speak(merge(extra, deltas))
+                    val speech = streamingTts.speak(merge(spoken.receiveAsFlow(), deltas))
                     try {
                         speech.join()
                         // Teto por frase estourou (sintetizador sem onDone): além de
@@ -1357,124 +1255,103 @@ class AssistantController(
             return done && failure == null
         }
 
-        /** Fim do turno nos itens da tela: bolha final com [status] e cartões abertos fechados. */
-        fun closeTurn(status: MessageStatus, keepCard: Long? = null) {
-            closeBubble(MessageKind.REPLY, status)
-            cards.filter { it != keepCard }.forEach { closeOpenActions(it, ToolActivityState.INTERRUPTED) }
-        }
-
         var timedOut = false
-        var unlock: SegmentEnd.Unlock? = null
-        // Voz fixa no turno (issue #79): todas as falas até o fim do converse saem no mesmo motor.
-        if (speak) synthesizer.beginTurn()
+        var unlockReason: String? = null
         try {
-            try {
-                // B2: teto para LLM travado ou TTS sem onDone (o microfone está fechado). Vale para
-                // o turno inteiro, inclusive a janela de confirmação.
-                val finished = withTimeoutOrNull(config.replyTimeoutMs) {
-                    var approved: Approved? = null
-                    while (true) {
-                        if (!play(approved)) break
-                        when (val end = segmentEnd) {
-                            SegmentEnd.Done -> {
+            // B2: teto para LLM travado ou TTS sem onDone (o microfone está fechado). Vale para
+            // o turno inteiro, inclusive a janela de confirmação.
+            val finished = withTimeoutOrNull(config.replyTimeoutMs) {
+                var approved: List<ToolCall>? = null
+                while (true) {
+                    if (!play(approved)) break
+                    when (val end = segmentEnd) {
+                        SegmentEnd.Done -> {
+                            completed = true
+                            break
+                        }
+                        is SegmentEnd.Unlock -> {
+                            unlockReason = end.reason
+                            completed = true
+                            break
+                        }
+                        is SegmentEnd.Confirm -> {
+                            // A pergunta está inteira na tela: sem "recebendo…" enquanto espera o "sim".
+                            updateMessage(replyId, reply.toString(), MessageStatus.DONE)
+                            val answer = confirmByVoice(speak, audio, trace)
+                            log("Confirmação por voz: $answer", null)
+                            if (answer.approved) {
+                                approved = end.calls
+                            } else {
+                                // "Não", silêncio ou ambíguo: nada da volta executa e o turno termina.
+                                confirmDenied = true
+                                approved = null
+                                if (!play(null, notConfirmed = true)) break
                                 completed = true
                                 break
-                            }
-                            is SegmentEnd.Unlock -> {
-                                unlock = end
-                                completed = true
-                                break
-                            }
-                            is SegmentEnd.Confirm -> {
-                                val answer = confirmByVoice(speak, audio, trace)
-                                log("Confirmação por voz: $answer", null)
-                                if (answer.approved) {
-                                    approved = end.approved
-                                } else {
-                                    // "Não", silêncio ou ambíguo: nada da volta executa e o turno termina.
-                                    confirmDenied = true
-                                    closeOpenActions(end.approved.cardId, ToolActivityState.DECLINED)
-                                    approved = null
-                                    if (!play(null, notConfirmed = true)) break
-                                    completed = true
-                                    break
-                                }
                             }
                         }
                     }
-                    true
                 }
-                timedOut = finished == null
-            } catch (e: CancellationException) {
-                summarize()
-                // Cancelado: se o texto já tinha chegado inteiro, a troca vale para o contexto.
-                if (completed) {
-                    closeTurn(MessageStatus.DONE)
-                    finishReply(text, reply.toString(), locked && epoch == lockedEpoch)
-                } else {
-                    closeTurn(MessageStatus.INTERRUPTED)
-                }
-                throw e
+                true
             }
-
+            timedOut = finished == null
+        } catch (e: CancellationException) {
             summarize()
-            if (timedOut) {
-                log("Resposta passou de ${config.replyTimeoutMs} ms", null)
-                trace.outcome(TurnOutcome.TIMEOUT)
-                telemetry.event(TelemetryEvent.LLM_TIMEOUT, TelemetryAttrs.of { put(Attr.LLM_REQUESTS, llmRequests) })
-                if (completed) {
-                    closeTurn(MessageStatus.DONE)
-                    finishReply(text, reply.toString(), locked && epoch == lockedEpoch)
-                } else {
-                    closeTurn(MessageStatus.INTERRUPTED)
-                }
-                warn(NOTICE_REPLY_TIMEOUT, tone = speak)
-                return
+            // Cancelado: se o texto já tinha chegado inteiro, a troca vale para o contexto.
+            if (completed) {
+                finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
+            } else {
+                endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
             }
-            val error = failure
-            when {
-                error != null -> {
-                    closeTurn(MessageStatus.FAILED)
-                    logLlmFailure(error)
-                    trace.outcome(TurnOutcome.LLM_ERROR)
-                    telemetry.event(TelemetryEvent.LLM_FAILED, llmFailureAttrs(error))
-                    if (error !is LlmException) trace.report(ErrorCategory.LLM, null, error)
-                    warn(llmErrorMessage(error), tone = speak)
-                    // Orçamento do mês esgotado (HTTP 422 budget_exceeded): não passa com o tempo,
-                    // então o aviso também é falado (e aparece como fala intermediária).
-                    if (speak && error is LlmException.Http && error.isBudgetExceeded) {
-                        addMessage(MessageRole.ASSISTANT, SPOKEN_BUDGET_EXCEEDED, MessageStatus.DONE, MessageKind.INTERIM)
-                        speakNotice(SPOKEN_BUDGET_EXCEEDED)
-                    }
-                }
-                !completed -> {
-                    trace.outcome(TurnOutcome.CANCELLED)
-                    closeTurn(MessageStatus.INTERRUPTED)
-                }
-                reply.isBlank() -> {
-                    trace.outcome(TurnOutcome.EMPTY_REPLY)
-                    closeTurn(MessageStatus.DONE)
-                    warn(NOTICE_EMPTY_REPLY, tone = speak)
-                }
-                else -> {
-                    trace.outcome(
-                        when {
-                            unlock != null -> TurnOutcome.UNLOCK_REQUIRED
-                            confirmDenied -> TurnOutcome.CONFIRM_DENIED
-                            else -> TurnOutcome.COMPLETED
-                        },
-                    )
-                    ttsError?.let { telemetry.event(TelemetryEvent.TTS_FAILED) }
-                    val pending = unlock
-                    closeTurn(MessageStatus.DONE, keepCard = pending?.cardId)
-                    finishReply(text, reply.toString(), locked && epoch == lockedEpoch)
-                    pending?.let { createPending(text, it.reason, period, it.cardId) }
-                    if (deniedTools && _notice.value == null) _notice.value = NOTICE_TOOL_DENIED
-                    ttsError?.let { warn("Sem voz: $it", tone = speak) }
-                }
+            throw e
+        }
+
+        summarize()
+        if (timedOut) {
+            log("Resposta passou de ${config.replyTimeoutMs} ms", null)
+            trace.outcome(TurnOutcome.TIMEOUT)
+            telemetry.event(TelemetryEvent.LLM_TIMEOUT, TelemetryAttrs.of { put(Attr.LLM_REQUESTS, llmRequests) })
+            if (completed) finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
+            else endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
+            warn(NOTICE_REPLY_TIMEOUT, tone = speak)
+            return
+        }
+        val error = failure
+        when {
+            error != null -> {
+                endReply(replyId, reply.toString(), MessageStatus.FAILED)
+                logLlmFailure(error)
+                trace.outcome(TurnOutcome.LLM_ERROR)
+                telemetry.event(TelemetryEvent.LLM_FAILED, llmFailureAttrs(error))
+                if (error !is LlmException) trace.report(ErrorCategory.LLM, null, error)
+                warn(llmErrorMessage(error), tone = speak)
+                // Orçamento do mês esgotado (HTTP 422 budget_exceeded): não passa com o tempo,
+                // então o aviso também é falado.
+                if (speak && error is LlmException.Http && error.isBudgetExceeded) speakNotice(SPOKEN_BUDGET_EXCEEDED)
             }
-        } finally {
-            if (speak) synthesizer.endTurn()
+            !completed -> {
+                trace.outcome(TurnOutcome.CANCELLED)
+                endReply(replyId, reply.toString(), MessageStatus.INTERRUPTED)
+            }
+            reply.isBlank() -> {
+                trace.outcome(TurnOutcome.EMPTY_REPLY)
+                endReply(replyId, "", MessageStatus.DONE)
+                warn(NOTICE_EMPTY_REPLY, tone = speak)
+            }
+            else -> {
+                trace.outcome(
+                    when {
+                        unlockReason != null -> TurnOutcome.UNLOCK_REQUIRED
+                        confirmDenied -> TurnOutcome.CONFIRM_DENIED
+                        else -> TurnOutcome.COMPLETED
+                    },
+                )
+                ttsError?.let { telemetry.event(TelemetryEvent.TTS_FAILED) }
+                finishReply(replyId, text, reply.toString(), locked && epoch == lockedEpoch)
+                unlockReason?.let { reason -> createPending(text, reason, period) }
+                if (deniedTools && _notice.value == null) _notice.value = NOTICE_TOOL_DENIED
+                ttsError?.let { warn("Sem voz: $it", tone = speak) }
+            }
         }
     }
 
@@ -1643,42 +1520,25 @@ class AssistantController(
         if (tone) cues.onError()
     }
 
-    /** A troca vai para o contexto do LLM: só a pergunta e o texto do turno (nunca falas/cartões). */
-    private fun finishReply(user: String, reply: String, locked: Boolean) {
+    private fun finishReply(id: Long, user: String, reply: String, locked: Boolean) {
+        updateMessage(id, reply, MessageStatus.DONE)
         history.add(user, reply)
         if (locked) lockedHistory.add(user, reply)
     }
 
-    private fun removeMessage(id: Long) {
-        _messages.value = _messages.value.filterNot { it.id == id }
-    }
-
-    private fun addMessage(
-        role: MessageRole,
-        text: String,
-        status: MessageStatus = MessageStatus.DONE,
-        kind: MessageKind = MessageKind.of(role),
-        actions: List<ToolActivity> = emptyList(),
-    ): Long {
-        val id = nextMessageId++
-        _messages.value = (_messages.value + ConversationMessage(id, role, text, status, kind, actions)).takeLast(config.maxUiMessages)
-        return id
-    }
-
-    /** Muda o estado de cada ação do cartão [id]: ([índice], estado atual) → novo estado. */
-    private fun setActions(id: Long, transform: (Int, ToolActivityState) -> ToolActivityState) {
-        _messages.value = _messages.value.map { message ->
-            if (message.id != id) {
-                message
-            } else {
-                message.copy(actions = message.actions.mapIndexed { i, action -> action.copy(state = transform(i, action.state)) })
-            }
+    /** Fecha a resposta com [status]; resposta vazia some da tela. */
+    private fun endReply(id: Long, text: String, status: MessageStatus) {
+        if (text.isBlank()) {
+            _messages.value = _messages.value.filterNot { it.id == id }
+        } else {
+            updateMessage(id, text, status)
         }
     }
 
-    /** Fecha com [state] as ações ainda sem desfecho do cartão [id]. */
-    private fun closeOpenActions(id: Long, state: ToolActivityState) {
-        setActions(id) { _, current -> if (current.isOpen) state else current }
+    private fun addMessage(role: MessageRole, text: String, status: MessageStatus = MessageStatus.DONE): Long {
+        val id = nextMessageId++
+        _messages.value = (_messages.value + ConversationMessage(id, role, text, status)).takeLast(config.maxUiMessages)
+        return id
     }
 
     private fun updateMessage(id: Long, text: String, status: MessageStatus) {
@@ -1868,14 +1728,6 @@ class AssistantController(
         const val REPLY_TOOL_LIMIT = "Não consegui concluir o pedido com as consultas que fiz."
         const val SPOKEN_BUDGET_EXCEEDED = "O limite de uso do mês acabou. Ajuste o orçamento no servidor."
         private const val SPOKEN_NOTICE_TIMEOUT_MS = 10_000L
-
-        /** Desfecho de uma ferramenta no cartão (sem o conteúdo do resultado). */
-        internal fun outcomeState(outcome: ToolOutcome): ToolActivityState = when {
-            outcome.denied -> ToolActivityState.DENIED
-            outcome.content == ToolMessages.TIMEOUT -> ToolActivityState.TIMED_OUT
-            outcome.isError -> ToolActivityState.FAILED
-            else -> ToolActivityState.DONE
-        }
 
         /** Frase curta falada ao receber o primeiro pedido de ferramenta do turno (sem texto antes). */
         internal fun waitPhrase(calls: List<ToolCall>): String =

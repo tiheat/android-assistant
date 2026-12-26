@@ -62,3 +62,12 @@ privados e não têm valores pessoais embutidos.
   avisa que modelos treinados com elas são só para uso pessoal não comercial.
 - Common Voice: CC0, mas a distribuição saiu do Hugging Face; fica como candidato para uma rodada
   futura (mais locutores pt-BR reais).
+
+## Modelo distribuído no app (v3, issue #90)
+
+O run v3 (treinado só com as fontes de **Treino** acima, sem dados do usuário) vai no APK como
+`oi_lume_v3.tflite`, Apache-2.0, com as atribuições CC BY 4.0 em
+`app/src/main/assets/licenses/MicroWakeWord-oi-lume-NOTICE.txt`. Pendências antes de distribuição
+pública/comercial (o app é privado, teste interno): base `lessac` da voz `libritts_r` e licença das
+RIR do MIT (`verificar`). Os fixtures de teste do app (`app/src/androidTest/assets/wake/`) são clipes
+Kokoro do split de validação, nunca usados no treino.

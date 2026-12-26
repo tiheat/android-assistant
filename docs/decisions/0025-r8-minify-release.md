@@ -132,3 +132,11 @@ com o nome original os 8 componentes do manifest (`AssistantApplication`, `MainA
 - [ADR 0018 — Sentry](0018-sentry.md) (mapping e plugin)
 - [ADR 0019 — Build de release](0019-build-de-release.md) (workflow, token obrigatório com minify)
 - [ADR 0017 — Testes e2e](0017-testes-e2e-ci.md) e [roteiro](../e2e-roteiro-device.md) (R-01..R-04)
+
+## Atualização (26/12/2026, issue #90)
+
+O ORT Java (`ai.onnxruntime`, openWakeWord) saiu do app; a regra `-keep class ai.onnxruntime.**` foi
+trocada por `-keep class org.tensorflow.lite.**` (LiteRT 1.4.2 da wake word "oi, Lume": o
+`TensorFlowLite` carrega o `InterpreterFactoryImpl` por `Class.forName` e o JNI usa classes do
+pacote pelo nome). `release-smoke` R-01 passa a exigir `libsherpa-onnx-jni.so` +
+`libtensorflowlite_jni.so` ([ADR 0027](0027-wake-word-oi-lume-microwakeword.md#integração-no-app-issue-90)).

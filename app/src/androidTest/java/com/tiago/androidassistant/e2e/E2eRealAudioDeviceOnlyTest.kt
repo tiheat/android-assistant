@@ -52,12 +52,12 @@ class E2eRealAudioDeviceOnlyTest {
     private val waitSeconds: Long get() = instrumentationArgs.getString("speakWithinSeconds")?.toLongOrNull() ?: 60
 
     /**
-     * D-01: diga "Hey Jarvis" e, depois do bipe, "que horas são?". Passa quando o comando falado
+     * D-01: diga "oi, Lume" e, depois do bipe, "que horas são?". Passa quando o comando falado
      * chega ao LLM fake e a resposta é falada pelo TTS real até voltar a escutar. Registra latência
      * por etapa e PSS (E2E_METRIC).
      */
     @Test
-    fun d01_vozRealHeyJarvisComandoEResposta() {
+    fun d01_vozRealOiLumeComandoEResposta() {
         val server = FakeLlmServer().also { llm = it }
         server.enqueueSse("Teste do assistente concluído. ", "A voz funcionou.")
         TestHooks.install { settings = { server.settings() } }
@@ -67,7 +67,7 @@ class E2eRealAudioDeviceOnlyTest {
         runBlocking { withTimeout(180_000) { controller.state.first { it == AssistantState.Listening } } }
         E2eMetrics.check("listening_ready_ms", SystemClock.elapsedRealtime() - t0, "ms", "D-01")
         E2eMetrics.check("pss_listening_kb", E2eMetrics.pssKb(), "KB", "D-01")
-        e2eLog(">>> FALE AGORA: \"Hey Jarvis\" … (bipe) … \"que horas são?\" (até $waitSeconds s)")
+        e2eLog(">>> FALE AGORA: \"oi, Lume\" … (bipe) … \"que horas são?\" (até $waitSeconds s)")
 
         val capturing = runBlocking { withTimeout(waitSeconds * 1000) { controller.state.first { it is AssistantState.Capturing } } }
         val tCapture = SystemClock.elapsedRealtime()

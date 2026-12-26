@@ -35,7 +35,7 @@ object ListeningPolicy {
 
     /**
      * P2-8: o serviço chama isto antes de restaurar. Com modelos já no disco, restaura mesmo
-     * em rede medida (não vai baixar nada); se falta baixar ~108 MB em 4G/5G, adia até uma
+     * em rede medida (não vai baixar nada); se falta baixar ~104 MB em 4G/5G, adia até uma
      * rede não medida, com aviso e nova tentativa. O uso manual na UI não passa por aqui.
      */
     fun restoreAction(

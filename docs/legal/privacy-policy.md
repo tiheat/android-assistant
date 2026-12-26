@@ -1,12 +1,12 @@
 # Política de Privacidade do Lume - Android Assistant
 
-**Versão 1.1 · Vigência e última atualização: 26 de dezembro de 2026**
+**Versão 1.2 · Vigência e última atualização: 26 de dezembro de 2026** (1.2: wake word "oi, Lume" com modelo dentro do app; deixa de baixar modelos do ModelScope e do openWakeWord)
 
 Esta política explica quais dados o aplicativo **Lume - Android Assistant** ("Lume", "app"; identificador `com.tiago.lume`) trata, para quê, para onde eles vão e quais são os seus direitos, conforme a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018). Ela descreve o que o app faz **hoje**; se isso mudar, esta política é atualizada (seção 13).
 
 ## 1. Resumo
 
-- O Lume é um assistente de voz: você diz "Hey Jarvis", fala um pedido em português e ouve a resposta de um modelo de linguagem (LLM).
+- O Lume é um assistente de voz: você diz "oi, Lume", fala um pedido em português e ouve a resposta de um modelo de linguagem (LLM).
 - **O Lume não tem servidor próprio nem IA hospedada pelo desenvolvedor.** Quem escolhe o servidor de IA é você, informando a URL do seu servidor LiteLLM (ou outro servidor compatível com a API da OpenAI) nas Configurações.
 - **O desenvolvedor não recebe o conteúdo das suas conversas, o seu áudio nem as suas configurações.**
 - Não há conta, cadastro, anúncios, analytics próprio nem venda ou compartilhamento de dados para marketing.
@@ -26,13 +26,13 @@ Os dados que ficam só no seu aparelho ou vão ao servidor que você configurou 
 
 | Dado | Onde é tratado | Observação |
 | --- | --- | --- |
-| **Áudio do microfone** | No aparelho | O microfone é usado para detectar "Hey Jarvis" (wake word), recortar o seu comando (detecção de fala, VAD) e, por padrão, transcrevê-lo (Whisper no aparelho). O áudio ambiente **não é gravado em arquivo nem enviado** durante a escuta. |
+| **Áudio do microfone** | No aparelho | O microfone é usado para detectar "oi, Lume" (wake word, modelo dentro do app), recortar o seu comando (detecção de fala, VAD) e, por padrão, transcrevê-lo (Whisper no aparelho). O áudio ambiente **não é gravado em arquivo nem enviado** durante a escuta. |
 | **Áudio do comando (opcional)** | Enviado ao **seu** servidor | Só se você escolher **Transcrição da fala → LiteLLM** nas Configurações: o áudio de cada comando, depois da palavra de ativação, vai ao endpoint `/v1/audio/transcriptions` da URL que você configurou. |
 | **Texto do comando e da conversa** | Enviado ao **seu** servidor | O texto transcrito ou digitado, o prompt de sistema e até as últimas 10 trocas da conversa vão ao endpoint de chat do servidor que você configurou, para gerar a resposta. |
 | **Texto das respostas (opcional)** | Enviado ao **seu** servidor | Só se você escolher a voz do LiteLLM: o texto de cada resposta vai ao endpoint `/v1/audio/speech` para gerar a fala. Por padrão a resposta é falada pelo motor de voz do Android, no aparelho. |
 | **Configurações** | No aparelho | URL base, modelo, prompt de sistema, voz, transcrição, tema, modo "Sempre ouvindo" e demais preferências ficam no armazenamento do app. A **API key é cifrada** com uma chave guardada no Android Keystore e não é guardada em texto puro. |
 | **Histórico da conversa** | Só na memória do app | Não é gravado no armazenamento. A tela guarda até 100 mensagens e o app envia ao LLM as últimas 10 trocas. O botão **Limpar** zera tudo, e fechar o app também. |
-| **Modelos de reconhecimento** | No aparelho | Na primeira escuta o app baixa, por HTTPS, modelos de voz (Whisper tiny, Silero VAD, openWakeWord/KWS) de GitHub, Hugging Face e ModelScope. Esses sites podem ver o endereço IP do aparelho na requisição de download, conforme as próprias políticas. Os modelos ficam no armazenamento do app. |
+| **Modelos de reconhecimento** | No aparelho | Na primeira escuta o app baixa, por HTTPS, modelos de voz (Whisper tiny e Silero VAD) de GitHub e Hugging Face; o modelo da wake word já vem dentro do app. Esses sites podem ver o endereço IP do aparelho na requisição de download, conforme as próprias políticas. Os modelos ficam no armazenamento do app. |
 | **Relatórios técnicos de erro** | Enviados ao **Sentry** (builds de release) | Ver a seção 6. |
 
 O app **não** acessa localização, contatos, calendário, fotos, arquivos pessoais nem identificadores de publicidade. O app desativa o backup do Android (`allowBackup=false`); as configurações não são copiadas para a nuvem do Google.
@@ -55,7 +55,7 @@ O app consulta se existe um motor de síntese de voz instalado (declaração `qu
 
 1. **O servidor LLM que você configurou.** O Lume envia texto (e, se você optar, áudio) para a URL base informada por você, normalmente um servidor LiteLLM na sua casa ou acessado por VPN (como Tailscale), ou um servidor remoto. **Esse servidor não é operado pelo Lume nem pelo desenvolvedor.** Ele pode encaminhar o conteúdo ao provedor do modelo (por exemplo, OpenAI) conforme a sua configuração. A política de privacidade e a retenção desse servidor e do provedor do modelo se aplicam, e a escolha e a responsabilidade por eles são suas.
 2. **Sentry** (relatórios técnicos de erro, builds de release), operado por Functional Software, Inc. (Sentry). Política: <https://sentry.io/privacy/>.
-3. **Sites de download de modelos** (GitHub, Hugging Face, ModelScope), apenas ao baixar os modelos.
+3. **Sites de download de modelos** (GitHub, Hugging Face), apenas ao baixar os modelos.
 4. **Google Play**, na distribuição do app, conforme a política do Google. O Lume não recebe dados pessoais seus pela Play Store além do que o Google disponibiliza ao desenvolvedor (por exemplo, relatórios agregados e de falhas, se você os permitir).
 
 **Segurança em trânsito:** nos builds de release, o app **só aceita conexões HTTPS** (tráfego em texto puro é bloqueado pelo sistema e recusado pelo app). Redirecionamentos que trocariam `https` por `http` não são seguidos. Conexões `http://` existem apenas em builds de desenvolvimento (debug), que não são distribuídos aos usuários.

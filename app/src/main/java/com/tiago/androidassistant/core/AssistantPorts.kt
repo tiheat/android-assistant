@@ -60,7 +60,7 @@ interface VoiceEngineLoader {
     /** `true` se algum modelo ainda falta no disco (precisaria baixar). */
     fun requiresDownload(): Boolean
 
-    /** KWS "Hey Jarvis" (residente durante a escuta contínua). */
+    /** KWS "oi, Lume" (residente durante a escuta contínua). */
     suspend fun loadWake(): WakeWordDetector
 
     /** Silero VAD (leve) para a captura de um comando. */

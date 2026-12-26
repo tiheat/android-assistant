@@ -86,7 +86,7 @@ O feedback foi atendido: a carinha **nunca some**. Em cada estado mudam olhos, s
 |---|---|---|---|
 | Desligado | olhos fechados + sorriso | nenhum | igual |
 | Baixando | olhos fechados + sorriso; anel de progresso real | nenhum (só progresso real) | igual |
-| Ouvindo “Hey Jarvis” | olhos abertos + sorriso + orelhas atentas | piscada 1×/4,8 s; orelhas inclinam levemente no mesmo ciclo | olhos abertos + orelhas paradas |
+| Ouvindo “oi, Lume” | olhos abertos + sorriso + orelhas atentas | piscada 1×/4,8 s; orelhas inclinam levemente no mesmo ciclo | olhos abertos + orelhas paradas |
 | Ouvindo você (captura) | olhos atentos + boca em 5 barras + orelhas | boca 0,9 s (4–11 dp), orelhas 3,4 s | olhos atentos + barras na altura base |
 | Transcrevendo | olhar para cima + 3 pontinhos + sorriso pequeno | pontinhos 1,3 s (3 dp) | olhar para cima + pontinhos fixos |
 | Pensando (streaming) | mesma de transcrição; na tela principal vira orbe compacto de 96 dp acima do selo | pontinhos 1,3 s | igual estático |

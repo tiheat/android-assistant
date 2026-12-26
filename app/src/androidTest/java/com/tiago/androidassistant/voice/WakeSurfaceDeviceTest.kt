@@ -22,7 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Painel da wake word com o app fora da tela: "Hey Jarvis" → [SystemAssistantSurface] →
+ * Painel da wake word com o app fora da tela: "oi, Lume" → [SystemAssistantSurface] →
  * `showSession()` → [AssistActivity] (origem wake), em segundo plano e com a tela bloqueada.
  *
  * Mexe no aparelho (papel de assistente, tecla Home, tela, PIN temporário 1234): só roda com

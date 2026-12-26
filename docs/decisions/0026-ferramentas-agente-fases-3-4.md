@@ -116,10 +116,8 @@ ferramenta e os argumentos (`name`, `area`, `floor`, `domain`, `device_class`).
 12. **Sim:** executa a volta inteira (o sensível com `confirmed`) e o laço segue (outra ação
     sensível numa volta seguinte pergunta de novo; limite de 4 voltas e 120 s do turno inteiro,
     janela incluída). **Não:** o turno termina com "Tudo bem, não vou fazer." sem nova volta ao
-    modelo. ~~A pergunta e a resposta ficam na mesma bolha~~ — desde o
-    [ADR 0030](0030-transparencia-modo-agentico.md) a pergunta é uma fala intermediária, o cartão de
-    ações mostra "Aguardando confirmação"/"Aguardando desbloqueio" e o desfecho, e a resposta fica
-    na bolha final; o histórico guarda a pergunta do usuário e o texto do turno, como antes.
+    modelo. A pergunta e a resposta ficam na mesma bolha; o histórico guarda a pergunta do usuário
+    e o texto final, como antes.
 13. **UI (DS Lume):** estado `Confirming` (orbe e selo de escuta, "Confirmando…"/"Diga sim ou
     não", nota curta), painel "Esperando o desbloqueio" com nota de 2 min, notas de pedido
     expirado/descartado e o switch novo do Agente. Notificação do serviço: "Esperando sua

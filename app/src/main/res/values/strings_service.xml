@@ -5,7 +5,7 @@
     <string name="assistant_service_title">Lume</string>
     <string name="assistant_service_preparing">Carregando os modelos de voz…</string>
     <string name="assistant_service_downloading">Baixando os modelos de voz: %1$d%%</string>
-    <string name="assistant_service_listening">Diga “Hey Jarvis”</string>
+    <string name="assistant_service_listening">Diga “oi, Lume”</string>
     <string name="assistant_service_capturing">Ouvindo o comando…</string>
     <string name="assistant_service_transcribing">Transcrevendo…</string>
     <string name="assistant_service_thinking">Pensando…</string>
@@ -18,7 +18,7 @@
     <string name="assistant_wake_title">Lume ouvindo</string>
     <string name="assistant_wake_text">Toque para ver o painel do Lume.</string>
     <string name="assistant_service_retrying">Erro: %1$s. Tentando de novo em %2$d s</string>
-    <string name="assistant_service_waiting_unmetered">Aguardando Wi-Fi para baixar os modelos de voz (~110 MB). Tentando de novo em %1$d s</string>
+    <string name="assistant_service_waiting_unmetered">Aguardando Wi-Fi para baixar os modelos de voz (~104 MB). Tentando de novo em %1$d s</string>
     <string name="assistant_restore_title">Escuta pausada</string>
-    <string name="assistant_restore_text">O sistema não deixou a escuta voltar sozinha. Toque para reativar “Hey Jarvis”.</string>
+    <string name="assistant_restore_text">O sistema não deixou a escuta voltar sozinha. Toque para reativar “oi, Lume”.</string>
 </resources>

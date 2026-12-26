@@ -47,7 +47,7 @@ object AppVisibility {
 }
 
 /**
- * Mostra o painel do assistente quando "Hey Jarvis" dispara com o app fora da tela.
+ * Mostra o painel do assistente quando "oi, Lume" dispara com o app fora da tela.
  *
  * - Assistente digital com o serviço de voz vinculado: `showSession()`. É o caminho documentado
  *   para assistentes; a sessão abre a [AssistActivity] (showWhenLocked/turnScreenOn), como na

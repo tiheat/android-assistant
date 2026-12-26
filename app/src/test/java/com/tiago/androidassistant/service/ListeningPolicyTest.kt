@@ -36,7 +36,7 @@ class ListeningPolicyTest {
 
     @Test
     fun `restauracao automatica adia download em rede medida e segue em rede nao medida`() {
-        // Faltam modelos (~108 MB) em 4G/5G: espera Wi-Fi em vez de baixar sozinho.
+        // Faltam modelos (~104 MB) em 4G/5G: espera Wi-Fi em vez de baixar sozinho.
         assertEquals(
             RestoreAction.WAIT_FOR_UNMETERED_NETWORK,
             ListeningPolicy.restoreAction(
