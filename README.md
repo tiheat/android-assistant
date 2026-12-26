@@ -433,8 +433,8 @@ Decisões e limitações no [ADR 0019](docs/decisions/0019-build-de-release.md).
    (environment **`release-prod`**, aprovação do `tiheat`, confirmação digitada). Não compila nada;
    promove o mesmo `versionCode` que já está no internal.
 
-O app é **privado por enquanto** (internal/closed testing); produção só depois do R8
-([abaixo](#limitações)).
+O app é **privado por enquanto** (internal/closed testing); o release já sai com R8
+([abaixo](#limitações)) e a produção ainda depende das pendências do ADR 0019.
 
 ```sh
 # Release normal (envia sempre ao internal; aprove o environment `release` quando o run pedir)
@@ -576,10 +576,11 @@ do Sentry com o escopo mínimo de upload de debug files/releases do projeto.
   como qualquer APK distribuído.
 - Sem a upload key (só em build ad-hoc), o artefato sai assinado com a **chave de debug gerada no
   runner**: serve para instalar e testar, não para a Play, e não atualiza a instalação de outro run.
-- <a id="limitações"></a>**Sem R8 por enquanto:** `isMinifyEnabled` continua `false`; os builds do
-  internal/closed saem sem ofuscação. **Antes da produção** é preciso ligar o R8 (regras para o
-  sherpa-onnx/ONNX Runtime/JNI), integrar o plugin do Sentry para enviar o mapping e gerar os
-  símbolos nativos (`ndk.debugSymbolLevel`); está registrado como pendência no ADR 0019.
+- <a id="limitações"></a>**R8 ligado no release** (minify, ofuscação, full mode e
+  `shrinkResources`; o debug não usa R8): regras e porquês em `app/proguard-rules.pro`, medições no
+  [ADR 0025](docs/decisions/0025-r8-minify-release.md). Mudou JNI, reflexão ou biblioteca? Rode
+  `mise run release-smoke`. Sem `SENTRY_AUTH_TOKEN` o build local avisa que o mapping não será
+  enviado. Ainda pendente antes da produção: símbolos nativos (`ndk.debugSymbolLevel`), no ADR 0019.
 - `mise run release-version-test` cobre o cálculo de versão/regras de tag e o script da Play (sem
   rede); roda também dentro de `mise run check`. O fluxo completo no GitHub (tag, aprovação, upload
   real) só pode ser exercitado depois do merge.

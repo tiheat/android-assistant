@@ -66,9 +66,10 @@ serviço de monitoramento.
     das Configurações em chamadas da API do Sentry.
 - **Session Replay: fora (decisão do usuário).** A tela mostra transcrições, respostas e
   Configurações, e o mascaramento do Replay é best-effort (inclusive no Compose).
-- **Stack traces:** com `isMinifyEnabled = false` os frames já chegam legíveis. Se o minify for
-  ligado, o plugin envia o mapping no `assembleRelease` quando houver `SENTRY_AUTH_TOKEN`; sem
-  token, não envia e o build não falha.
+- **Stack traces:** o release sai com R8 desde o [ADR 0025](0025-r8-minify-release.md) (linhas
+  mantidas, `SourceFile` renomeado). O plugin envia o mapping no `assembleRelease` quando houver
+  `SENTRY_AUTH_TOKEN`; sem token, localmente não envia, avisa no Gradle e o build não falha; no
+  `release.yml` a falta do token falha o run.
 - **CI (decisão do usuário):** o build de release fica no job da outra frente
   ([ADR 0019](0019-build-de-release.md), [PR #34](https://github.com/tiheat/lume-android-assistant/pull/34), `workflow_dispatch`). Este ADR só fixa o contrato:
   - env `SENTRY_DSN` (obrigatória para monitorar);
@@ -133,7 +134,8 @@ serviço de monitoramento.
 - Validação no A32 com o build do dia a dia (debug com `sentry.dsn` no `local.properties`):
   `pendente`.
 - Primeiro build de release com `SENTRY_DSN` pelo job do PR #34 (environment `production`,
-  tracing 0.1): `pendente`. Ligar o minify exige conferir o upload do mapping num erro novo.
+  tracing 0.1): `pendente`. O minify foi ligado ([ADR 0025](0025-r8-minify-release.md)): conferir o
+  upload do mapping e um erro novo desofuscado no primeiro release (`verificar`).
 - Issue de teste ANDROID-ASSISTANT-1 pode ser resolvida no Sentry.
 - Revisão do PR #35 (P2/P3): tags, extras e contexts limpos; host sem esquema e IPv6 cobertos;
   `Bearer`/`Basic` sem falso positivo; `SentrySetupTest` adicionado.

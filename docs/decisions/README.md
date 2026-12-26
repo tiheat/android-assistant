@@ -58,12 +58,13 @@ versionado junto do código.
 | [0016](0016-assistente-android-12-voice-service.md) | Assistente digital só no Android 12+ e religamento do serviço de voz sob evidência | em andamento (PR #20 mergeado em `bcbd069`); validação A32, Android 8–11/update API 29–30 e prints pendentes |
 | [0017](0017-testes-e2e-ci.md) | Testes e2e: categorias, injeção debug-only e CI em emulador (issue #30) | em andamento — suíte/CI implementados; smoke verde no CI; matriz completa pós-merge falhou (C-04, TTS no Android 11) e foi corrigida em `fix/e2e-matrix` (novo run `verificar`); roteiro no A32 pendente |
 | [0018](0018-sentry.md) | Sentry: erros, crashes, ANR, tracing e logs sem dados sensíveis (sem Session Replay) | aprovada — verificada em emulador (issue ANDROID-ASSISTANT-1); Sentry obrigatório no release desde 24/12/2026; A32 e primeiro release com DSN pendentes |
-| [0019](0019-build-de-release.md) | Build de release, versionamento e publicação na Play (tag `vX.Y.Z`, `version.properties`, upload ao internal obrigatório em toda tag, sem opção de pular, e promoção manual) | em andamento ([PR #34](https://github.com/tiheat/lume-android-assistant/pull/34) + fluxo de tag/Play deste PR; upload key, service account, primeiro AAB manual, environment `release-prod` e R8 pendentes) |
+| [0019](0019-build-de-release.md) | Build de release, versionamento e publicação na Play (tag `vX.Y.Z`, `version.properties`, upload ao internal obrigatório em toda tag, sem opção de pular, e promoção manual) | em andamento ([PR #34](https://github.com/tiheat/lume-android-assistant/pull/34) + fluxo de tag/Play deste PR; upload key, service account, primeiro AAB manual, environment `release-prod` e símbolos nativos pendentes; R8 no [0025](0025-r8-minify-release.md)) |
 | [0020](0020-politica-de-retry.md) | Política de retry de rede/LLM (1 retry pré-resposta; nunca em read timeout/stream cortado/4xx/422) | em andamento ([PR #36](https://github.com/tiheat/lume-android-assistant/pull/36); e2e no emulador/aparelho `verificar`; 0018 reservado ao Sentry) |
 | [0021](0021-rebrand-lume.md) | Rebrand para Lume: nome, `applicationId` `com.tiago.lume` (package Kotlin intacto), ícone A (Creme fixo) e splash | em andamento (implementado no PR do rebrand; repo e projeto do Sentry renomeados; reinstalação no A32 `verificar`) |
 | [0022](0022-target-sdk-37.md) | Target/compile SDK 37 (Android 17): exigência da Play (≥36), AGP 8.13 com suppress, permissão de rede local, `versionName` 0.1.1 (depois 0.1.2 e 0.1.3) | em andamento (teclado: `adjustNothing` na MainActivity; build, testes JVM e smoke e2e no emulador API 37; A32 e Play `verificar`) |
 | [0023](0023-icone-por-tema.md) | Ícone do launcher acompanha o tema (activity-alias por tema, `DONT_KILL_APP`; splash e notificação ficam Creme) | em andamento (JVM e emulador API 30 verdes; correção do fechamento ao trocar de tema na próxima versão, emulador API 37 verde; launcher visual e A32 `verificar`) |
 | [0024](0024-ferramentas-agente-fase-2.md) | Ferramentas do agente, fase 2: `tool_calls` no SSE, laço no app (4 voltas, 8 s/ferramenta, 120 s), modo bloqueado só leitura (guarda do app), alias por estado (`leve`/`medio`), perfis separados opt-in, `buscar_web` | em andamento (validado contra o LiteLLM real em emulador/JVM, `allowed_tools` aplicado; voz e A32/S23 `verificar`) |
+| [0025](0025-r8-minify-release.md) | R8 no release: minify/ofuscação (full mode), `shrinkResources`, keep só para JNI do sherpa-onnx/ORT, mapping ao Sentry | em andamento (check, `release-smoke` API 37 e LLM fake/download no API 30 verdes; dex −84%, APK −5,3%; Whisper com fala, upload do mapping e A32 `verificar`; entra no 0.1.4, o 0.1.3 saiu sem R8) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -185,8 +186,9 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   closed/produção em `promote.yml` com environment `release-prod` e confirmação digitada; aprovador
   único `tiheat`. Os `.der` do Console são certificados públicos do Play App Signing (não são a
   upload key). **Pendente:** upload key e secrets, service account, primeiro AAB manual, política de
-  tags `v*` e environment `release-prod`, primeiro run no GitHub e **R8 + mapping Sentry + símbolos
-  nativos antes da produção** (minify segue desligado).
+  tags `v*` e environment `release-prod`, primeiro run no GitHub e **símbolos nativos antes da
+  produção**; o R8 foi ligado no [ADR 0025](0025-r8-minify-release.md) (upload do mapping no
+  primeiro run `verificar`).
 
 - **Sentry — `feat/sentry`:** SDK 8.69.1 com init manual, DSN fora do git, Data Collection
   desligada, `SentryScrubber` em todo envio e sem Session Replay (decisão do usuário); o build de

@@ -62,10 +62,11 @@ Gradle:
 
 ## Stack traces legíveis
 
-- Hoje `isMinifyEnabled = false`: os frames chegam legíveis sem mapping.
-- Ao ligar o minify, o plugin do Sentry (`io.sentry.android.gradle`) gera o UUID do mapping e o
-  envia no `assembleRelease` quando `SENTRY_AUTH_TOKEN` existir. Confira um erro novo depois do
-  primeiro release minificado.
+- O release sai com R8 (`isMinifyEnabled = true`, [ADR 0025](decisions/0025-r8-minify-release.md)):
+  sem o mapping, os frames chegam ofuscados. O plugin do Sentry (`io.sentry.android.gradle`) gera o
+  UUID do mapping e o envia no `assembleRelease` quando `SENTRY_AUTH_TOKEN` existir; sem token o
+  build local segue com aviso (`skipping upload`) e o `release.yml` falha. Confira um erro novo
+  depois do primeiro release minificado (`verificar`).
 - Símbolos nativos (`uploadNativeSymbols`) estão desligados: os `.so` de terceiros vêm do AAR sem
   símbolos de depuração.
 

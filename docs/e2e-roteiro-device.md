@@ -165,7 +165,7 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 | R-01 | Smoke | — | `assembleRelease -PreleaseDebugSigning=true` | libs nativas arm64-v8a + x86_64 (sherpa, ORT), sem x86/armv7; informa o alinhamento de 16 KB | `.github/scripts/release-smoke.sh` |
 | R-02 | Smoke | emulador com o debug | `install -r` do release e abrir | instala por cima, abre sem crash | `.github/scripts/release-smoke.sh` |
 | R-03 | Smoke | permissões | "Iniciar escuta" | notificação "ouvindo" (motores nativos carregados). **Passe fraco** (`WEAK`) se o microfone do emulador não abrir: os modelos e o openWakeWord carregaram, mas só o R-04 exercita o sherpa-onnx; no aparelho o esperado é o texto de escuta | `.github/scripts/release-smoke.sh` |
-| R-04 | Smoke | Android 12+ | `KEYCODE_ASSIST` | invocação captura sem `UnsatisfiedLinkError`/crash | `.github/scripts/release-smoke.sh` |
+| R-04 | Smoke | Android 12+ | `KEYCODE_ASSIST` | invocação captura sem `UnsatisfiedLinkError`/crash nem erro de JNI/R8 no processo do app (`NoSuchFieldError`, `NoSuchMethodError`, `ClassNotFoundException`, `JNI DETECTED ERROR`; o release usa R8, [ADR 0025](decisions/0025-r8-minify-release.md)) | `.github/scripts/release-smoke.sh` |
 
 ### Métricas de não-regressão
 
