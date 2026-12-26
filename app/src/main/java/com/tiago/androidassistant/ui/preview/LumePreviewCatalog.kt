@@ -177,11 +177,7 @@ object LumePreviewCatalog {
         listOf(
             "settings-appearance", "settings-system", "settings-voice-device", "settings-voice-litellm",
             "settings-voice-custom",
-<<<<<<< HEAD
-        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery", "ds-conversation")
-=======
-        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery", "backdrop")
->>>>>>> c256c50 (feat(design): anima os círculos de fundo do LumeBackground (deriva e respiração leves, só em primeiro plano))
+        ) + transcriptionStates.keys + listOf("settings-connection") + agentStates.keys + listOf("ds-gallery", "ds-conversation", "backdrop")
 
     private const val MOTION_SUFFIX = "-motion"
 
@@ -285,12 +281,9 @@ object LumePreviewCatalog {
                     )
                 }
             }
-<<<<<<< HEAD
             "ds-conversation" -> ConversationGallery()
-=======
             // Só o fundo (círculos de brilho): estático nas previews; "backdrop-motion" liga a deriva/respiração.
             "backdrop" -> LumeBackground { }
->>>>>>> c256c50 (feat(design): anima os círculos de fundo do LumeBackground (deriva e respiração leves, só em primeiro plano))
             else -> Gallery()
         }
     }
