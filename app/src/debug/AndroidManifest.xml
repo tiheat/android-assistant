@@ -12,6 +12,7 @@
         <activity
             android:name=".debug.DesignPreviewActivity"
             android:exported="true"
+            android:windowSoftInputMode="adjustNothing"
             android:theme="@style/Theme.Lume" />
     </application>
 </manifest>

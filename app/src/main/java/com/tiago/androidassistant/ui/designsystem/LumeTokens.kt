@@ -178,6 +178,14 @@ data class LumeSizes(
     val panelMaxMessages: Dp = 300.dp,
     val panelSheetMaxWidth: Dp = 560.dp,
     val divider: Dp = 1.dp,
+    /** Abaixo desta altura (celular deitado) a principal põe conversa e controles lado a lado. */
+    val compactHeight: Dp = 480.dp,
+    /**
+     * Altura livre (janela menos teclado e barras) a partir da qual a principal, com o teclado aberto,
+     * mantém avisos, "Sempre ouvindo" e os botões principais. Abaixo (celular em retrato, tablet
+     * deitado), eles saem até o teclado fechar (issue #83).
+     */
+    val typingRoomyHeight: Dp = 600.dp,
 )
 
 /** Durações (ms) e parâmetros de movimento (seção 9). As specs ficam em [LumeAnimations]. */

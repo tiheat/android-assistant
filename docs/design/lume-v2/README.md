@@ -34,6 +34,12 @@ implementados na camada `com.tiago.androidassistant.ui.designsystem` (o `applica
    `app/src/main/assets/licenses/OFL-1.1-Nunito.txt`), com fallback do sistema.
 9. **19 ícones vetoriais locais** (`LumeIcons`), sem `material-icons-extended`.
 10. **Escopo:** UI/UX + preferências locais; pipeline de voz/LLM/STT/TTS inalterado.
+11. **Principal por altura disponível (ADR 0032, issue #83):** avisos logo abaixo do Lume; com
+    conversa, o selo "Ouvindo 'Hey Jarvis'" sai do cabeçalho (o orbe anuncia o estado; outros estados
+    seguem com selo); janela baixa (< `compactHeight` 480 dp, celular deitado) = coluna do Lume
+    (orbe/estado, avisos, "Sempre ouvindo", botões) + coluna do chat (conversa + campo); teclado
+    aberto esconde avisos/"Sempre ouvindo"/botões só com altura livre < `typingRoomyHeight` 600 dp.
+    Ver [docs/design/README.md](../README.md#estado-de-tela-e-rotação).
 
 **Contraste aceito (decisão do usuário, 22/12/2026):** `outlineStrong` fica em 1,6–2,4:1 (abaixo
 de 3:1 não textual) e `onPrimary` sobre `tertiary` em 4,09:1 no Creme claro. Os tokens aprovados
@@ -52,6 +58,7 @@ foram mantidos; ver [ADR 0009](../../decisions/0009-design-lume-v2.md#contraste-
 | Padrão de Configurações (`LumeSettingsScaffold`, `LumeSettingsSection`, `LumeOptionList`, `LumeNote`, `LumeGrid2`) | [`LumeSettings.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeSettings.kt) |
 | Folha do painel, gesto e entrada do app (`LumeAssistSheet`, `PanelGesturePolicy`, `LumeAppEnter`) | [`LumePanel.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumePanel.kt) |
 | Estado → apresentação (tela principal e painel) | [`AssistantPresentation.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/assistant/AssistantPresentation.kt) |
+| Layout da principal por altura (lado a lado, teclado) | [`AssistantLayout.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/assistant/AssistantLayout.kt) |
 | Previews e catálogo para prints | [`LumePreviewCatalog.kt`](../../../app/src/main/java/com/tiago/androidassistant/ui/preview/LumePreviewCatalog.kt), `DesignPreviewActivity` (só debug) |
 
 ## Configurações extensíveis
@@ -148,4 +155,6 @@ Telas: `idle`, `download`, `listen`, `capture`, `transcribe`, `think`, `speak`, 
 `settings-voice-custom` (PR #10), `settings-stt-device`, `settings-stt-litellm`, `settings-stt-testing`,
 `settings-stt-error` (PR #12), `settings-connection`, `settings-agent-default`, `settings-agent-profiles`,
 `settings-agent-off` (ADR 0024), `confirm`, `panel-confirming`, `panel-awaiting-unlock`,
-`panel-unlock-expired`, `settings-agent-locked-writes` (ADR 0026), `ds-gallery`.
+`panel-unlock-expired`, `settings-agent-locked-writes` (ADR 0026), `ds-gallery`, `listen-chat`
+(ADR 0032). Telas da principal aceitam o sufixo `-typing` (como se o teclado estivesse aberto;
+o que sai depende da altura livre da janela).

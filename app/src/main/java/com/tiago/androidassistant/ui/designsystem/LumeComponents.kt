@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -898,7 +899,8 @@ fun LumeTopBar(title: String, backDescription: String, onBack: () -> Unit, modif
 /** Seção recolhível (ex.: "Passos para Samsung (One UI)"). */
 @Composable
 fun LumeExpandable(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
+    // Saveable: aberta continua aberta depois de girar a tela (ADR 0032).
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, AppTheme.animations.content(), label = "chevron")
     Column(modifier.fillMaxWidth().animateContentSize(AppTheme.animations.content())) {
         Row(

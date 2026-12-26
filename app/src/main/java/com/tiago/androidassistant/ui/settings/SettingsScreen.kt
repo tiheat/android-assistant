@@ -8,17 +8,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -77,7 +76,6 @@ import kotlinx.coroutines.withContext
 import com.tiago.androidassistant.llm.LlmConfig
 import com.tiago.androidassistant.llm.LlmException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -92,50 +90,40 @@ data class Feedback(val text: String, val isError: Boolean)
 fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory),
 ) {
     val context = LocalContext.current
+    // As ações seguem no escopo do ViewModel depois de uma rotação: textos pelo contexto do app,
+    // para não segurar a Activity destruída.
+    val appContext = context.applicationContext
     val container = remember { AppContainer.get(context) }
     val cleartextPolicy = remember(container) { container.cleartextPolicy }
-    val scope = rememberCoroutineScope()
+    val form = viewModel.form
+    val scope = viewModel.scope
 
-    var baseUrl by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf("") }
-    var systemPrompt by remember { mutableStateOf("") }
-    var apiKeyInput by remember { mutableStateOf("") }
-    var hasStoredKey by remember { mutableStateOf(false) }
+    // Rascunho no ViewModel (ADR 0032): sobrevive à recriação da Activity e não é relido do disco.
+    var baseUrl by form::baseUrl
+    var model by form::model
+    var systemPrompt by form::systemPrompt
+    var apiKeyInput by form::apiKeyInput
+    var hasStoredKey by form::hasStoredKey
 
-    var baseUrlError by remember { mutableStateOf<SettingsFieldError?>(null) }
-    var modelError by remember { mutableStateOf<SettingsFieldError?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
-    var isTesting by remember { mutableStateOf(false) }
-    var feedback by remember { mutableStateOf<Feedback?>(null) }
+    var baseUrlError by form::baseUrlError
+    var modelError by form::modelError
+    var isSaving by form::isSaving
+    var isTesting by form::isTesting
+    var feedback by form::feedback
 
-    var voice by remember { mutableStateOf(VoiceSettings()) }
-    var voiceFeedback by remember { mutableStateOf<Feedback?>(null) }
-    var isSavingVoice by remember { mutableStateOf(false) }
-    var previewJob by remember { mutableStateOf<Job?>(null) }
-    var sttMode by remember { mutableStateOf(SttMode.ON_DEVICE) }
-    var sttModel by remember { mutableStateOf(DEFAULT_REMOTE_STT_MODEL) }
-    var sttBusy by remember { mutableStateOf(false) }
-    var sttTesting by remember { mutableStateOf(false) }
-    var sttFeedback by remember { mutableStateOf<Feedback?>(null) }
-    var agentForm by remember { mutableStateOf(AgentForm()) }
-
-    LaunchedEffect(Unit) {
-        val saved = container.settingsRepository.read()
-        baseUrl = saved.baseUrl
-        // Instalação nova: sugere o alias padrão do desbloqueado (ADR 0024); só grava ao salvar.
-        model = saved.model.ifBlank { AgentSettings.DEFAULT_UNLOCKED_MODEL }
-        systemPrompt = saved.systemPrompt
-        hasStoredKey = saved.hasApiKey
-        voice = saved.voice
-        sttMode = saved.sttMode
-        sttModel = saved.sttModel
-        agentForm = AgentForm.from(saved.agent)
-        // URL http:// salva por build debug/versão anterior: sinaliza já ao abrir em release.
-        baseUrlError = SettingsValidator.validateBaseUrl(saved.baseUrl, cleartextPolicy)
-            .takeUnless { it == SettingsFieldError.REQUIRED }
-    }
+    var voice by form::voice
+    var voiceFeedback by form::voiceFeedback
+    var isSavingVoice by form::isSavingVoice
+    var previewJob by form::previewJob
+    var sttMode by form::sttMode
+    var sttModel by form::sttModel
+    var sttBusy by form::sttBusy
+    var sttTesting by form::sttTesting
+    var sttFeedback by form::sttFeedback
+    var agentForm by form::agentForm
 
     fun validateFields(): Boolean {
         baseUrlError = SettingsValidator.validateBaseUrl(baseUrl, cleartextPolicy)
@@ -159,7 +147,7 @@ fun SettingsScreen(
                 )
                 hasStoredKey = container.settingsRepository.read().hasApiKey
                 if (newKey != null) apiKeyInput = ""
-                feedback = Feedback(context.getString(R.string.settings_saved), isError = false)
+                feedback = Feedback(appContext.getString(R.string.settings_saved), isError = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -171,22 +159,14 @@ fun SettingsScreen(
     }
 
     // Android 17+: LAN (inclusive nome DNS que resolve para ela) exige ACCESS_LOCAL_NETWORK.
-    var afterLocalNetworkRequest by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val localNetworkLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) {
-        afterLocalNetworkRequest?.invoke()
-        afterLocalNetworkRequest = null
-    }
-
     fun localNetworkGranted() = Build.VERSION.SDK_INT < 37 ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) ==
+        ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_LOCAL_NETWORK) ==
         PackageManager.PERMISSION_GRANTED
 
     suspend fun connectionFailureMessage(e: Throwable): String {
         val blocked = (e is LlmException.Timeout || e is LlmException.Network) &&
             !localNetworkGranted() && withContext(Dispatchers.IO) { LocalNetwork.needsPermission(baseUrl) }
-        return if (blocked) context.getString(R.string.settings_test_local_network_denied) else settingsErrorMessage(e)
+        return if (blocked) appContext.getString(R.string.settings_test_local_network_denied) else settingsErrorMessage(e)
     }
 
     fun testConnection(permissionAsked: Boolean = false) {
@@ -200,9 +180,9 @@ fun SettingsScreen(
                     withContext(Dispatchers.IO) { LocalNetwork.needsPermission(baseUrl) }
                 ) {
                     // Pede a permissão e refaz o teste com a resposta (concedida ou não).
-                    afterLocalNetworkRequest = { testConnection(permissionAsked = true) }
+                    form.retestAfterLocalNetwork = true
                     isTesting = false
-                    localNetworkLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                    form.localNetworkRequested = true
                     return@launch
                 }
                 val storedKey = container.settingsRepository.read().apiKey
@@ -223,14 +203,14 @@ fun SettingsScreen(
                 }
                 feedback = if (firstChunk != null) {
                     Feedback(
-                        context.getString(
+                        appContext.getString(
                             R.string.settings_test_success,
                             firstChunk.delta.trim().take(60),
                         ),
                         isError = false,
                     )
                 } else {
-                    Feedback(context.getString(R.string.settings_test_empty_response), isError = false)
+                    Feedback(appContext.getString(R.string.settings_test_empty_response), isError = false)
                 }
             } catch (e: TimeoutCancellationException) {
                 feedback = Feedback(connectionFailureMessage(LlmException.Timeout()), isError = true)
@@ -244,6 +224,23 @@ fun SettingsScreen(
         }
     }
 
+    // ACCESS_LOCAL_NETWORK do teste de conexão: o pedido e o "refazer o teste" ficam no rascunho
+    // (o launcher é desta composição); uma rotação com o diálogo aberto não perde a resposta.
+    val localNetworkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        if (form.retestAfterLocalNetwork) {
+            form.retestAfterLocalNetwork = false
+            testConnection(permissionAsked = true)
+        }
+    }
+    LaunchedEffect(form.localNetworkRequested) {
+        if (form.localNetworkRequested) {
+            form.localNetworkRequested = false
+            localNetworkLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+    }
+
     fun saveVoice() {
         if (isSavingVoice) return
         voiceFeedback = null
@@ -252,7 +249,7 @@ fun SettingsScreen(
             try {
                 container.settingsRepository.saveVoice(voice)
                 container.onVoiceSettingsChanged()
-                voiceFeedback = Feedback(context.getString(R.string.settings_voice_saved), isError = false)
+                voiceFeedback = Feedback(appContext.getString(R.string.settings_voice_saved), isError = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -271,7 +268,7 @@ fun SettingsScreen(
             try {
                 container.settingsRepository.saveTranscription(sttMode, sttModel)
                 sttModel = container.settingsRepository.read().sttModel
-                sttFeedback = Feedback(context.getString(R.string.settings_stt_saved), isError = false)
+                sttFeedback = Feedback(appContext.getString(R.string.settings_stt_saved), isError = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -301,15 +298,15 @@ fun SettingsScreen(
                     voice = voice.copy(engine = TtsEngine.LITELLM),
                 ).remoteTtsConfig(cleartextPolicy)
                 if (config == null) {
-                    voiceFeedback = Feedback(context.getString(R.string.settings_voice_preview_needs_url), isError = true)
+                    voiceFeedback = Feedback(appContext.getString(R.string.settings_voice_preview_needs_url), isError = true)
                 } else {
-                    container.previewVoice(config, context.getString(R.string.settings_voice_preview_text))
+                    container.previewVoice(config, appContext.getString(R.string.settings_voice_preview_text))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 voiceFeedback = Feedback(
-                    context.getString(R.string.settings_voice_preview_failed, remoteTtsUserMessage(e).resolve(context)),
+                    appContext.getString(R.string.settings_voice_preview_failed, remoteTtsUserMessage(e).resolve(appContext)),
                     isError = true,
                 )
             } finally {
@@ -329,7 +326,7 @@ fun SettingsScreen(
         if (urlError != null) {
             baseUrlError = urlError
             sttFeedback = Feedback(
-                context.getString(
+                appContext.getString(
                     if (urlError == SettingsFieldError.CLEARTEXT_NOT_ALLOWED) {
                         R.string.settings_error_https_required
                     } else {
@@ -355,7 +352,7 @@ fun SettingsScreen(
                 withTimeout(TEST_TIMEOUT_MS) {
                     container.transcriptionClient.transcribe(config, encodeWav16(FloatArray(STT_SAMPLE_RATE / 2)))
                 }
-                sttFeedback = Feedback(context.getString(R.string.settings_stt_test_success, audioModel), isError = false)
+                sttFeedback = Feedback(appContext.getString(R.string.settings_stt_test_success, audioModel), isError = false)
             } catch (e: TimeoutCancellationException) {
                 sttFeedback = Feedback(LlmException.Timeout().message.orEmpty(), isError = true)
             } catch (e: CancellationException) {
@@ -381,7 +378,7 @@ fun SettingsScreen(
                     unlockedApiKey = form.unlockedProfile.apiKey.takeIf { it.isNotBlank() },
                 )
                 AgentForm.from(container.settingsRepository.read().agent)
-                    .copy(feedback = Feedback(context.getString(R.string.settings_agent_saved), isError = false))
+                    .copy(feedback = Feedback(appContext.getString(R.string.settings_agent_saved), isError = false))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -399,7 +396,7 @@ fun SettingsScreen(
                 agentForm = agentForm.copy(
                     lockedProfile = agentForm.lockedProfile.copy(hasStoredKey = saved.lockedProfile.hasApiKey, apiKey = ""),
                     unlockedProfile = agentForm.unlockedProfile.copy(hasStoredKey = saved.unlockedProfile.hasApiKey, apiKey = ""),
-                    feedback = Feedback(context.getString(R.string.settings_key_removed), isError = false),
+                    feedback = Feedback(appContext.getString(R.string.settings_key_removed), isError = false),
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -407,10 +404,6 @@ fun SettingsScreen(
                 agentForm = agentForm.copy(feedback = Feedback(settingsErrorMessage(e), isError = true))
             }
         }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { container.stopVoicePreview() }
     }
 
     fun removeStoredKey() {
@@ -421,7 +414,7 @@ fun SettingsScreen(
                 container.settingsRepository.clearApiKey()
                 hasStoredKey = false
                 apiKeyInput = ""
-                feedback = Feedback(context.getString(R.string.settings_key_removed), isError = false)
+                feedback = Feedback(appContext.getString(R.string.settings_key_removed), isError = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

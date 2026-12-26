@@ -149,6 +149,13 @@ resposta (`retryOnConnectionFailure`, ADR 0017 decisão 6) — o pedido pode che
 | U-03 | Full | escuta ligada pela tela | recriar a Activity (rotação/tema/idioma) | escuta continua, mic não reabre | `E2eUiDeviceTest#u03_recriarActivityMantemAEscuta` |
 | U-04 | Smoke | RECORD_AUDIO revogada antes | "Iniciar escuta" → "Não permitir" | aviso "Permissão de microfone negada" + "Abrir ajustes"; nada sobe | `E2ePermissionDeniedDeviceTest#u04_microfoneNegadoAvisaEOfereceAjustes` (passe próprio) |
 | U-05 | Full | — | semântica do Lume | região viva do estado, rótulos, scrim | `LumeSemanticsDeviceTest`, `TranscriptionCardDeviceTest` |
+| U-06 | Full | app aberto, LLM fake | digitar e enviar texto, digitar um rascunho; girar para paisagem e voltar | conversa e rascunho continuam na tela; 1 pedido só (turno não repete) | `E2eRotationDeviceTest#u06_rotacaoMantemConversaERascunho`; JVM: `ConversationScrollTest` |
+| U-07 | Full | Configurações abertas | digitar URL base e modelo sem salvar; girar; recriar | continua em Configurações com o texto digitado (nada salvo) | `E2eRotationDeviceTest#u07_rotacaoEmConfiguracoesMantemRascunho`; JVM: `SettingsViewModelTest` |
+| U-08 | Full | painel da invocação capturando | girar o painel | sem nova invocação: microfone não reabre, uma captura, nada ao LLM | `E2eRotationDeviceTest#u08_rotacaoDoPainelNaoRefazAInvocacao` |
+| U-09 | Full | principal com conversa, 360×600 dp (≈ 530 dp livres: celular com teclado) | teclado aberto | avisos, "Sempre ouvindo" e botões saem; conversa, estado e campo ficam | `AssistantLayoutDeviceTest#u09_tecladoComPoucaAlturaEscondeAvisosEBotoes`; JVM: `AssistantLayoutTest` |
+| U-10 | Full | principal com conversa, 800×900 dp (≈ 830 dp livres: tablet com teclado) | teclado aberto | avisos, "Sempre ouvindo" e botões continuam | `AssistantLayoutDeviceTest#u10_tecladoComAlturaFolgadaMantemAvisosEBotoes`; JVM: `AssistantLayoutTest` |
+| U-11 | Full | principal com conversa, 800×360 dp (deitado) | — | conversa e campo na mesma coluna (campo embaixo); Lume e avisos (abaixo dele) na outra | `AssistantLayoutDeviceTest#u11_deitadoCampoJuntoDaConversaEAvisosAbaixoDoLume` |
+| U-12 | Full | principal ouvindo a wake word | com e sem conversa | com conversa, sem o selo "Ouvindo 'Hey Jarvis'" (orbe anuncia o estado); sem conversa e em outros estados, selo fica | `AssistantLayoutDeviceTest#u12_comConversaSeloOuvindoSaiEOutrosEstadosFicam`, `AssistantLayoutDeviceTest#u12_semConversaSeloOuvindoContinua`; JVM: `AssistantLayoutTest` |
 
 ### Voz de saída (TTS)
 

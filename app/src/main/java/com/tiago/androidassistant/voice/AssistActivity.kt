@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +45,7 @@ import com.tiago.androidassistant.ui.AppThemeHost
 import com.tiago.androidassistant.ui.assistant.AssistPanelPresentation
 import com.tiago.androidassistant.ui.assistant.AssistantUiState
 import com.tiago.androidassistant.ui.assistant.AssistantViewModel
+import com.tiago.androidassistant.ui.assistant.AutoScrollToEnd
 import com.tiago.androidassistant.ui.assistant.MessageBubble
 import com.tiago.androidassistant.ui.assistant.PanelAction
 import com.tiago.androidassistant.ui.assistant.PanelPhase
@@ -99,6 +99,11 @@ class AssistActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Recriada (rotação): o pedido de desbloqueio já feito não é refeito (ADR 0032).
+        savedInstanceState?.let {
+            seenByUser = it.getBoolean(STATE_SEEN_BY_USER)
+            unlockRequestedFor = it.getLong(STATE_UNLOCK_REQUESTED_FOR)
+        }
         showOverLockScreen()
         permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             if (AudioCapture.hasRecordPermission(this)) viewModel.invokeAssistant() else viewModel.onMicPermissionDenied()
@@ -142,6 +147,12 @@ class AssistActivity : ComponentActivity() {
             }
         }
         if (savedInstanceState == null) handle(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SEEN_BY_USER, seenByUser)
+        outState.putLong(STATE_UNLOCK_REQUESTED_FOR, unlockRequestedFor)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -317,6 +328,9 @@ class AssistActivity : ComponentActivity() {
         /** Aberto pela detecção de "Hey Jarvis" (a interação já começou no controlador). */
         const val SOURCE_WAKE = "wake"
 
+        private const val STATE_SEEN_BY_USER = "seen_by_user"
+        private const val STATE_UNLOCK_REQUESTED_FOR = "unlock_requested_for"
+
         fun intent(context: Context, source: String): Intent =
             Intent(context, AssistActivity::class.java).putExtra(EXTRA_SOURCE, source)
     }
@@ -370,9 +384,7 @@ internal fun AssistPanel(
         content = {
             if (exchange.isNotEmpty()) {
                 val listState = rememberLazyListState()
-                LaunchedEffect(exchange.size, exchange.lastOrNull()?.text?.length) {
-                    listState.animateScrollToItem(exchange.lastIndex)
-                }
+                AutoScrollToEnd(listState, exchange.size, exchange.lastOrNull()?.text?.length ?: 0)
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.heightIn(max = AppTheme.sizes.panelMaxMessages),
