@@ -102,6 +102,19 @@ class PlayPublishTest(unittest.TestCase):
         base.update(kw)
         return ns(**base)
 
+    def test_check_valida_acesso_sem_enviar(self):
+        edit = FakeEdit(tracks=[{"track": "internal", "releases": [{"versionCodes": ["102"]}]}])
+        pp.cmd_check(ns(version_code=None), lambda: edit)
+        self.assertTrue(edit.deleted)
+        self.assertFalse(edit.committed)
+        self.assertEqual(edit.puts, [])
+
+    def test_check_versioncode_ja_existente_falha_mas_descarta(self):
+        edit = FakeEdit(tracks=[{"track": "internal", "releases": [{"versionCodes": ["102"]}]}])
+        with self.assertRaisesRegex(pp.PlayError, "não é maior"):
+            pp.cmd_check(ns(version_code=102), lambda: edit)
+        self.assertTrue(edit.deleted)
+
     def test_promote_precisa_estar_na_origem(self):
         edit = FakeEdit(tracks=[{"track": "internal", "releases": [{"versionCodes": ["100"]}]}])
         with self.assertRaisesRegex(pp.PlayError, "não está em nenhuma release"):
