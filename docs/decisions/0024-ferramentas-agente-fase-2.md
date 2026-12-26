@@ -1,6 +1,6 @@
 # ADR 0024 — Ferramentas do agente, fase 2: tool_calls, laço no app e modo bloqueado só leitura
 
-- **Status:** em andamento (implementado neste PR; validação no A32 e contra o LiteLLM real `verificar`)
+- **Status:** em andamento (implementado e validado contra o LiteLLM real em 25/12/2026, emulador API 30 + JVM; A32/S23 e voz `verificar`)
 - **Registrado em:** 25/12/2026
 - **Plano:** "Lume Assistant — ferramentas, MCP e modo bloqueado" (Project knowledge), Fases 0 e 1
   concluídas no servidor; este ADR cobre só a **Fase 2**. Fases 3 (desbloqueio), 4 (escrita e
@@ -96,16 +96,30 @@ Até aqui o `ChatClient` tratava `finish_reason=tool_calls` como erro e o turno 
 
 ## Consequências
 
-- **Custo/tokens:** o `allowed_tools` reduz as definições do `ha` (~2,9 mil tokens) às de leitura
-  (~340 no spike) se o LiteLLM aplicar o filtro na rota `/v1/chat/completions` (`verificar`: o
-  spike validou `allowed_tools` no servidor/chave, não no request). Se não aplicar, o modelo vê as
-  de escrita, mas a guarda recusa.
+- **Custo/tokens:** o `allowed_tools` do request **é aplicado** pelo LiteLLM na rota
+  `/v1/chat/completions` (validado em 25/12/2026): o `mcp_list_tools` do stream listou só
+  `ha-homeassistant__GetLiveContext` e `ha-llm__GetDateTime` (1,6 kB, contra 21 ferramentas e
+  ~11 kB no spike); as de escrita nem chegam ao modelo. Se um dia não aplicar, a guarda recusa.
 - **Instalações existentes:** o desbloqueado continua com o modelo já salvo; o bloqueado passa a
   usar `leve` — a chave atual precisa ter esse alias ou o usuário ajusta o campo/desliga as
   ferramentas. A instalação nova sugere `medio` no campo Modelo.
 - **Testes JVM** cobrem parser SSE, corpo do request, laço/limites/tempo/cancelamento, política por
   modo, endpoints com servidor fake (MockWebServer, sem LLM real nem segredos) e configurações. Os
   e2e (`androidTest`) não mudaram: o servidor fake ignora `tools` e não pede ferramentas.
-- **Pendente (`verificar`):** turno real contra o LiteLLM com `lume-padrao` e com os perfis
-  separados; latência por voz no A32; filtro `allowed_tools` no request; tamanho real do
-  GetLiveContext com filtros após a Fase 0.
+- **Validação real (25/12/2026, chave `lume-padrao`, `https://litellm.home.tieuil.com.br`):**
+  - Emulador API 30 com o APK debug, configurado pela UI (modelo `medio` pré-preenchido), turnos
+    por texto desbloqueado: "Quais luzes estão acesas?" → `GetLiveContext` (`domain: light`) por
+    `/mcp-rest/tools/call` e resposta coerente com o estado do HA; "Pesquise na web a previsão…" →
+    `GetDateTime` + 2× `buscar_web` (5 resultados cada) e resposta em ~12 s; "Acenda a luz da
+    cozinha" → o modelo não pediu ferramenta (as de escrita não são oferecidas) e respondeu que só
+    consulta, sem nenhuma chamada ao HA.
+  - Controlador real + cliente/ferramentas reais na JVM (aparelho bloqueado simulado): `leve`
+    funciona com `litellm_session_id` (sem o 400 de sessão), leitura bloqueada em ~9,5 s (2 voltas),
+    escrita bloqueada recusada pelo modelo em ~4 s sem chamar o HA, temperatura desbloqueada
+    (`medio`, `domain: climate, area: quarto`) em ~4,4 s. O corpo levou `litellm_session_id`
+    estável por contexto, `cache.no-cache` e `include_usage`.
+  - Custo: ~11 pedidos de chat ≈ **US$ 0,002** no spend da chave (prompt ~1,0–1,8 mil tokens por
+    volta com o filtro).
+- **Pendente (`verificar`):** perfis separados (`lume-bloqueado`/`lume-desbloqueado`); caminho de
+  voz e painel na tela bloqueada no aparelho (A32/S23); a guarda recusando um pedido de escrita
+  vindo do modelo real (com o filtro, o modelo não chega a pedir; coberto só nos testes JVM).
