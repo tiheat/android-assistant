@@ -40,8 +40,10 @@ updates estavam desligados e o dependency graph não continha o Gradle. O GitHub
 7. **Bouncy Castle forçado no classpath de build.** A primeira dependency review achou o
    `bcprov-jdk18on` 1.80.2 (uma critical e duas high: GHSA-9pwp-9qqc-pr26, GHSA-qp49-qgx5-5m26,
    GHSA-cggx-vw4r-j93f, corrigidas no 1.85). Ele vem do AGP 9.5.3, que é a última versão estável,
-   e só entra no build (assinatura), não no APK. O `build.gradle.kts` raiz força `bcprov`, `bcpkix`
-   e `bcutil` na versão `bouncycastle` do catálogo (1.87) até o AGP atualizar. Com isso, `mise run
+   e só entra no build, não no APK: no classpath do buildscript (assinatura) e no do Android lint
+   (`androidLintTool`). O `buildscript` do `build.gradle.kts` raiz e uma regra de resolução no
+   `app/build.gradle.kts` forçam `bcprov`, `bcpkix` e `bcutil` na versão `bouncycastle` do catálogo
+   (1.87) até o AGP atualizar. Com isso, `mise run
    check` e `RELEASE_DEBUG_SIGNING=true RELEASE_ARTIFACT=both mise run release` passaram, e o
    `apksigner verify` (v2) e o `jarsigner -verify` do AAB conferiram.
 8. **Alerta já existente:** o Dependabot achou o `datasets` (pip, medium) em

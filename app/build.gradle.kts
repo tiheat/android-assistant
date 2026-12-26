@@ -8,6 +8,18 @@ plugins {
     alias(libs.plugins.sentry.android)
 }
 
+// O Android lint do AGP 9.5.3 (configuração androidLintTool) traz o Bouncy Castle 1.80.2, com
+// vulnerabilidades high/critical corrigidas no 1.85. O app não usa Bouncy Castle; isto só alinha as
+// ferramentas de build à versão do catálogo, como o buildscript da raiz faz (ADR 0033).
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.bouncycastle") {
+            useVersion(libs.versions.bouncycastle.get())
+            because("bcprov 1.80.2 do AGP vulnerável (GHSA-9pwp-9qqc-pr26); ADR 0033")
+        }
+    }
+}
+
 // Sentry (ADR 0018): DSN e environment fora do git. Ordem: variável de ambiente (CI), depois
 // local.properties (dev). DSN vazio = SDK não inicializa (CI de PR, forks, testes).
 val localProperties = Properties().apply {
