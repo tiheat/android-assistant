@@ -53,3 +53,9 @@ fictícios. O ícone vem de `ic_launcher_background.xml` + `ic_launcher_foregrou
 `docs/play-store/src/generate.sh` (macOS + Google Chrome; usa `sips` e Python 3 da stdlib). Fontes em
 `src/` (`icon.html`, `feature-graphic.html`, `shot.html`); textos dos screenshots dentro do `generate.sh`.
 Troque a tela editando a linha correspondente (nome do preview em `docs/design/lume-v2/previews/`).
+
+## Evidências para declarações da Play Console
+
+- `evidence/foreground-service-microphone/`: vídeo (`lume-fgs-microphone-demo.mp4`), roteiro, scripts de
+  gravação/montagem e onde anexar na declaração de serviço em primeiro plano de microfone
+  (`FOREGROUND_SERVICE_MICROPHONE`). Veja o [README](evidence/foreground-service-microphone/README.md).
