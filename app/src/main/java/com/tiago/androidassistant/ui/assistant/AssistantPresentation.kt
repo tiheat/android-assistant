@@ -95,6 +95,15 @@ object AssistantPresentation {
     fun showAlwaysListening(status: AssistantState, micDenied: Boolean): Boolean =
         !micDenied && (status == AssistantState.Stopped || status is AssistantState.Preparing || status == AssistantState.Listening)
 
+    /**
+     * Selo de estado no cabeçalho compacto (com conversa, issue #83): o "Ouvindo 'Hey Jarvis'" de
+     * espera sai, porque com o chat iniciado ele só repete o orbe. Os outros estados (capturando,
+     * confirmando, pensando, falando, erro, permissão, preparando) seguem com o selo. Sem selo, o
+     * estado continua anunciado pela descrição do orbe na região viva.
+     */
+    fun showHeaderChip(status: AssistantState, micDenied: Boolean): Boolean =
+        phase(status, micDenied) != LumeOrbPhase.LISTEN
+
     /** Texto aceito sem sessão (só na tela) ou com a sessão esperando a wake word (com voz). */
     fun canSend(status: AssistantState): Boolean =
         status == AssistantState.Stopped || status == AssistantState.Listening || status is AssistantState.Error

@@ -72,13 +72,28 @@ Girar a tela recria a Activity (sem `configChanges`, [ADR 0029](../decisions/002
 - efeitos de "rolar ao fim"/animar na entrada não podem disparar só porque a tela foi recriada;
 - `rememberSaveable` que precisa sobreviver à troca retrato ↔ paisagem fica antes de qualquer ramo de layout (a chave é posicional).
 
-**Principal com altura compacta** (janela, sem o teclado, abaixo de `AppTheme.sizes.compactHeight` = 480 dp — celular deitado): conversa ou orbe à esquerda; à direita, estado e avisos rolando, com o campo e os botões principais fixos embaixo. **Digitando** (teclado aberto, retrato ou paisagem), avisos, "Sempre ouvindo" e os botões principais saem até o teclado fechar; ficam conversa, estado e campo. Antes, empilhado, os controles ocupavam a altura toda e a conversa/orbe sumiam ao girar.
+**Layout da principal por altura disponível** ([issue #83](https://github.com/tiheat/lume-android-assistant/issues/83)), nunca por tipo de aparelho:
 
-| Antes (deitado, sem orbe) | Depois — falando, Creme claro | Depois — ouvindo, Maré escuro |
+- **Avisos abaixo do Lume** (retrato e paisagem): sem conversa, abaixo do título/subtítulo do orbe grande; com conversa, logo abaixo do cabeçalho compacto.
+- **Selo com conversa:** ouvindo a wake word, o cabeçalho compacto não mostra "Ouvindo 'Hey Jarvis'" (o orbe leva a descrição do estado na região viva). Capturando, confirmando, pensando, falando, erro, sem permissão e preparando seguem com selo; sem conversa o selo fica.
+- **Janela baixa** (altura da janela, sem o teclado, abaixo de `AppTheme.sizes.compactHeight` = **480 dp** — celular deitado): **coluna do Lume** (orbe/estado, avisos abaixo, "Sempre ouvindo", rolando; botões principais fixos embaixo) ao lado da **coluna do chat** (conversa com o campo de texto embaixo, juntos).
+- **Teclado aberto:** se a altura livre (janela menos teclado e barras) ficar abaixo de `AppTheme.sizes.typingRoomyHeight` = **600 dp**, avisos, "Sempre ouvindo" e botões principais saem até o teclado fechar (celular em retrato ≈ 500–560 dp livres; tablet deitado ≈ 450 dp). Acima (tablet em retrato ≈ 880 dp, janelas altas), ficam. Lado a lado nunca saem: ficam na coluna do Lume, que rola sem apertar o chat.
+
+Antes, empilhado, os controles ocupavam a altura toda e a conversa/orbe sumiam ao girar.
+
+| Antes (deitado, sem orbe) | Deitado, falando — Creme claro | Deitado, ouvindo com conversa — Maré escuro |
 | --- | --- | --- |
-| ![antes](rotacao/antes-paisagem-inicio-creme-claro.png) | ![falando](rotacao/paisagem-falando-creme-claro.png) | ![ouvindo](rotacao/paisagem-ouvindo-mare-escuro.png) |
+| ![antes](rotacao/antes-paisagem-inicio-creme-claro.png) | ![falando](rotacao/paisagem-falando-creme-claro.png) | ![ouvindo](rotacao/paisagem-ouvindo-chat-mare-escuro.png) |
 
-Retrato inalterado: [retrato-falando-creme-claro.png](rotacao/retrato-falando-creme-claro.png). Previews: `Principal · … · paisagem` em `LumePreviewCatalog`.
+| Retrato, ouvindo com conversa (sem selo) | Celular com teclado — Creme claro (saem) | Celular com teclado — Maré escuro (saem) |
+| --- | --- | --- |
+| ![retrato](rotacao/retrato-ouvindo-chat-creme-claro.png) | ![celular teclado](rotacao/teclado-celular-creme-claro.png) | ![celular teclado escuro](rotacao/teclado-celular-mare-escuro.png) |
+
+| Tablet em retrato com teclado — Floresta escuro (ficam) | Tablet em retrato com teclado — Creme claro (ficam) | Tablet deitado com teclado (≈ 450 dp livres: saem) | Celular deitado com teclado (lado a lado) |
+| --- | --- | --- | --- |
+| ![tablet teclado escuro](rotacao/teclado-tablet-floresta-escuro.png) | ![tablet teclado](rotacao/teclado-tablet-creme-claro.png) | ![tablet deitado](rotacao/teclado-tablet-deitado-creme-claro.png) | ![celular deitado teclado](rotacao/teclado-celular-paisagem-creme-claro.png) |
+
+Previews: `Principal · … · paisagem`, `Principal · ouvindo com conversa (sem selo)` e `Principal · digitando · celular/tablet` em `LumePreviewCatalog` (sufixo `-typing` na `DesignPreviewActivity`).
 
 ## Previews do Compose e prints no PR
 

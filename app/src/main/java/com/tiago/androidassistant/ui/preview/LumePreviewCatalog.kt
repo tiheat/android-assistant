@@ -81,6 +81,8 @@ object LumePreviewCatalog {
         "idle" to AssistantUiState(configured = true),
         "download" to AssistantUiState(status = AssistantState.Preparing(0.42f), configured = true, alwaysListening = true),
         "listen" to AssistantUiState(status = AssistantState.Listening, configured = true, alwaysListening = true),
+        // Conversa iniciada e de volta à espera: sem o selo "Ouvindo 'Hey Jarvis'" (issue #83).
+        "listen-chat" to AssistantUiState(status = AssistantState.Listening, configured = true, alwaysListening = true, messages = listOf(question, answered)),
         "capture" to AssistantUiState(status = AssistantState.Capturing(), configured = true),
         "transcribe" to AssistantUiState(status = AssistantState.Transcribing, configured = true),
         "think" to AssistantUiState(status = AssistantState.Thinking, configured = true, messages = listOf(question, streaming)),
@@ -140,6 +142,9 @@ object LumePreviewCatalog {
 
     private const val MOTION_SUFFIX = "-motion"
 
+    /** Sufixo "-typing" (ex.: "listen-chat-typing"): principal como se o teclado estivesse aberto. */
+    private const val TYPING_SUFFIX = "-typing"
+
     @Composable
     fun Render(screen: String, themeId: LumeThemeId, dark: Boolean) {
         // Sufixo "-motion" (ex.: "listen-motion") liga as animações, para capturar quadros do movimento;
@@ -152,8 +157,16 @@ object LumePreviewCatalog {
 
     @Composable
     private fun Screen(screen: String, themeId: LumeThemeId, dark: Boolean) {
-        mainStates[screen]?.let {
-            AssistantContent(ui = it, ignoringBattery = screen != "listen", actions = AssistantActions())
+        val typing = screen.endsWith(TYPING_SUFFIX)
+        val main = screen.removeSuffix(TYPING_SUFFIX)
+        mainStates[main]?.let {
+            val ignoringBattery = main != "listen" && main != "listen-chat"
+            // Sem o sufixo, o teclado de verdade (WindowInsets) decide, como no app.
+            if (typing) {
+                AssistantContent(ui = it, ignoringBattery = ignoringBattery, actions = AssistantActions(), typing = true)
+            } else {
+                AssistantContent(ui = it, ignoringBattery = ignoringBattery, actions = AssistantActions())
+            }
             return
         }
         panelStates[screen]?.let {
@@ -467,7 +480,7 @@ private fun PreviewAgentLockedWrites() = LumePreviewCatalog.Render("settings-age
 @Composable
 private fun PreviewGallery() = LumePreviewCatalog.Render("ds-gallery", LumeThemeId.CREME, dark = false)
 
-// Celular deitado (ADR 0029): conversa e controles lado a lado.
+// Celular deitado (ADR 0029, issue #83): coluna do Lume (avisos abaixo) ao lado de conversa + campo.
 
 @Preview(name = "Principal · falando · paisagem · Creme claro", widthDp = 800, heightDp = 360)
 @Composable
@@ -476,3 +489,30 @@ private fun PreviewSpeakLandscape() = LumePreviewCatalog.Render("speak", LumeThe
 @Preview(name = "Principal · ouvindo · paisagem · Maré escuro", widthDp = 800, heightDp = 360)
 @Composable
 private fun PreviewListenLandscapeDark() = LumePreviewCatalog.Render("listen", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Principal · ouvindo com conversa (sem selo) · paisagem · Creme claro", widthDp = 800, heightDp = 360)
+@Composable
+private fun PreviewListenChatLandscape() = LumePreviewCatalog.Render("listen-chat", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · ouvindo com conversa (sem selo) · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenChat() = LumePreviewCatalog.Render("listen-chat", LumeThemeId.CREME, dark = false)
+
+// Teclado aberto (issue #83): a altura livre decide. 520 dp ≈ celular com teclado (esconde avisos e
+// botões); 900 dp ≈ tablet com teclado (mantém).
+
+@Preview(name = "Principal · digitando · celular (520 dp livres) · Creme claro", widthDp = 360, heightDp = 520)
+@Composable
+private fun PreviewTypingPhone() = LumePreviewCatalog.Render("listen-chat-typing", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · digitando · celular (520 dp livres) · Maré escuro", widthDp = 360, heightDp = 520)
+@Composable
+private fun PreviewTypingPhoneDark() = LumePreviewCatalog.Render("listen-chat-typing", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Principal · digitando · tablet (900 dp livres) · Creme claro", widthDp = 800, heightDp = 900)
+@Composable
+private fun PreviewTypingTablet() = LumePreviewCatalog.Render("listen-chat-typing", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · digitando · tablet (900 dp livres) · Floresta escuro", widthDp = 800, heightDp = 900)
+@Composable
+private fun PreviewTypingTabletDark() = LumePreviewCatalog.Render("listen-chat-typing", LumeThemeId.FLORESTA, dark = true)

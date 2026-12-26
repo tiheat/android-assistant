@@ -3,12 +3,15 @@
 - **Status:** em andamento (implementado na branch `fix/estado-rotacao`; `mise run check` e
   `E2eRotationDeviceTest`/U-03 no emulador API 37 verdes; A32 `verificar`)
 - **Registrado em:** 26/12/2026
+- **Revisão de design:** [issue #83](https://github.com/tiheat/lume-android-assistant/issues/83) (campo junto do chat deitado,
+  selo após iniciar o chat, avisos abaixo do Lume, corte por altura com teclado) — no mesmo PR #78
 - **Evidências:** [SettingsViewModel.kt](../../app/src/main/java/com/tiago/androidassistant/ui/settings/SettingsViewModel.kt),
   [SettingsScreen.kt](../../app/src/main/java/com/tiago/androidassistant/ui/settings/SettingsScreen.kt),
   [ConversationScroll.kt](../../app/src/main/java/com/tiago/androidassistant/ui/assistant/ConversationScroll.kt),
   [AssistActivity.kt](../../app/src/main/java/com/tiago/androidassistant/voice/AssistActivity.kt),
   [AssistantScreen.kt](../../app/src/main/java/com/tiago/androidassistant/ui/assistant/AssistantScreen.kt) (`AssistantContent`),
-  [LumeTokens.kt](../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeTokens.kt) (`compactHeight`),
+  [AssistantLayout.kt](../../app/src/main/java/com/tiago/androidassistant/ui/assistant/AssistantLayout.kt),
+  [LumeTokens.kt](../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeTokens.kt) (`compactHeight`, `typingRoomyHeight`),
   [LumeComponents.kt](../../app/src/main/java/com/tiago/androidassistant/ui/designsystem/LumeComponents.kt) (`LumeExpandable`),
   testes JVM [SettingsViewModelTest](../../app/src/test/java/com/tiago/androidassistant/ui/settings/SettingsViewModelTest.kt)
   e [ConversationScrollTest](../../app/src/test/java/com/tiago/androidassistant/ui/assistant/ConversationScrollTest.kt),
@@ -39,13 +42,21 @@ Relato do usuário: "o app perde o estado quando a orientação da tela é alter
 
 1. **Sem `android:configChanges`.** Recriar é o caminho certo (recursos, tema e idioma também
    recriam); o estado é que precisa morar no lugar certo.
-2. **Principal com altura compacta lado a lado** (token `AppTheme.sizes.compactHeight`, 480 dp,
-   medido na janela sem o teclado): conversa/orbe à esquerda; estado e avisos rolando à direita,
-   com o campo e os botões fixos embaixo. **Digitando** (`WindowInsets.isImeVisible`), avisos,
-   "Sempre ouvindo" e os botões principais saem até o teclado fechar (retrato e paisagem), para a
-   conversa não sumir atrás deles. Rascunho, `LazyListState` e a chave de rolagem são declarados
-   antes dos ramos do layout: a chave posicional do `rememberSaveable` é a mesma em retrato e
-   paisagem. Prints e regra em [docs/design/README.md](../design/README.md#estado-de-tela-e-rotação).
+2. **Principal por altura disponível** (revisado pelo feedback de design,
+   [issue #83](https://github.com/tiheat/lume-android-assistant/issues/83); política em
+   `AssistantLayout`, tokens em `LumeSizes`):
+   - janela (sem teclado) abaixo de `compactHeight` **480 dp** (celular deitado): coluna do Lume
+     (orbe/estado, avisos abaixo, "Sempre ouvindo" rolando; botões fixos embaixo) ao lado da coluna
+     do chat (conversa + campo juntos). O 480 dp foi mantido: o novo arranjo não pediu outro valor;
+   - avisos sempre logo abaixo do Lume, em retrato e paisagem;
+   - com conversa, o selo "Ouvindo 'Hey Jarvis'" sai do cabeçalho (`showHeaderChip`); o orbe anuncia
+     o estado; demais estados seguem com selo;
+   - teclado aberto: avisos, "Sempre ouvindo" e botões principais saem só com altura livre (janela
+     menos teclado) abaixo de `typingRoomyHeight` **600 dp** — celular sim, tablet em retrato/janela
+     alta não; lado a lado nunca saem (ficam na coluna do Lume).
+   Rascunho, `LazyListState` e a chave de rolagem são declarados antes dos ramos do layout: a chave
+   posicional do `rememberSaveable` é a mesma em retrato e paisagem. Prints e regra em
+   [docs/design/README.md](../design/README.md#estado-de-tela-e-rotação).
 3. **Configurações ganham um `SettingsViewModel`** (escopo da entrada de navegação) com o rascunho
    em `SettingsFormState` (estado snapshot) e o escopo das ações. O rascunho é lido do repositório
    **uma vez** (`load` ignora chamadas seguintes); salvar/testar/prévia rodam no `viewModelScope` e
@@ -67,12 +78,14 @@ digitadas não devem ir para o `Bundle`); o resto já é persistido.
 
 ## Validação
 
-- JVM: `SettingsViewModelTest` (lê uma vez, rascunho não é sobrescrito, ação no escopo do
+- JVM: `AssistantLayoutTest` (dois lados de 480 dp e 600 dp, selo), `SettingsViewModelTest` (lê uma vez, rascunho não é sobrescrito, ação no escopo do
   ViewModel e prévia parada ao limpar), `ConversationScrollTest`.
 - Emulador API 37 (próprio, `E2eRotationDeviceTest`, rotação real por `requestedOrientation` e
   `recreate()`): U-06 conversa (visível na tela, `assertIsDisplayed`) + rascunho mantidos e 1 pedido
   ao LLM; U-07 continua em Configurações com URL/modelo digitados; U-08 painel girado sem nova
-  invocação nem reabrir o microfone. U-01..U-03 e `LumeSemanticsDeviceTest` seguem verdes.
+  invocação nem reabrir o microfone. `AssistantLayoutDeviceTest` (U-09..U-12: teclado em 360×600
+  esconde, em 800×900 mantém; deitado com campo junto da conversa e avisos abaixo do Lume; selo).
+  U-01..U-03 e `LumeSemanticsDeviceTest` seguem verdes.
 - Contraprova: os mesmos testes com `app/src/main` da `main` falham em U-06 ("The component is not
   displayed", conversa escondida deitada) e U-07 (rascunho voltou ao salvo); U-08 passa nos dois
   (guarda de regressão: o `savedInstanceState == null` já evitava a nova invocação).
