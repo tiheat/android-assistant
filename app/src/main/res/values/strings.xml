@@ -108,6 +108,7 @@
     <string name="settings_save">Salvar</string>
     <string name="settings_saved">Configurações salvas.</string>
     <string name="settings_test_connection">Testar conexão</string>
+    <string name="settings_test_local_network_denied">Sem resposta do servidor. Ele está na sua rede local e o Android 17 exige a permissão “Dispositivos próximos / Rede local”: abra Ajustes › Apps › Lume › Permissões e permita, depois teste de novo.</string>
     <string name="settings_testing">Testando…</string>
     <string name="settings_test_success">Tudo certo: conexão OK (“%1$s”)</string>
     <string name="settings_test_empty_response">Conexão OK, mas o servidor não retornou texto.</string>
