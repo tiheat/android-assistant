@@ -43,6 +43,11 @@ enum class LumeOrbPhase {
     /** Fases com movimento sutil; as passivas ficam estáticas. */
     val isActive: Boolean get() = this == LISTEN || this == CAPTURE || this == TRANSCRIBE || this == THINK || this == SPEAK
 
+    /**
+     * Orelhas por padrão da fase (catálogo do DS). No app quem decide é a disponibilidade do
+     * assistente (`AssistantPresentation.ears`, ADR 0031), passada em `LumeOrb(ears = …)`: ela
+     * também liga as orelhas na fala de uma resposta já completa (SPEAK com a escuta liberada).
+     */
     val hasEars: Boolean get() = this == LISTEN || this == CAPTURE
 }
 
@@ -151,7 +156,7 @@ private object BodyOutline {
 }
 
 @Composable
-private fun rememberFaceMotion(phase: LumeOrbPhase, animate: Boolean): FaceMotion {
+private fun rememberFaceMotion(phase: LumeOrbPhase, animate: Boolean, ears: Boolean): FaceMotion {
     if (!animate || !phase.isActive) return remember { FaceMotion(Static, Static, List(5) { Static }, List(3) { Static }) }
     val motion = AppTheme.motion
     val transition = rememberInfiniteTransition(label = "lume-face")
@@ -166,7 +171,11 @@ private fun rememberFaceMotion(phase: LumeOrbPhase, animate: Boolean): FaceMotio
             val period = if (phase == LumeOrbPhase.CAPTURE) motion.mouthCaptureMs else motion.mouthSpeakMs
             FaceMotion(
                 blink = if (phase == LumeOrbPhase.CAPTURE) transition.blink(motion.blinkMs, motion.blinkEventMs) else Static,
-                ear = if (phase == LumeOrbPhase.CAPTURE) transition.earTwitch(motion.earCaptureMs) else Static,
+                ear = when {
+                    phase == LumeOrbPhase.CAPTURE -> transition.earTwitch(motion.earCaptureMs)
+                    ears -> transition.earTwitch(motion.blinkMs) // falando e já ouvindo
+                    else -> Static
+                },
                 bars = List(5) { i ->
                     transition.animateFloat(
                         initialValue = 0f,
@@ -241,7 +250,8 @@ private fun InfiniteTransition.earTwitch(periodMs: Int): State<Float> = animateF
 /**
  * Orbe do Lume com a carinha sempre presente. [ringed] desenha os dois anéis (hero,
  * compacto); sem anéis o blob ocupa quase todo o [size] (painel, avatar). [progress] (0..1)
- * desenha o anel de download real. [animate] liga os loops sutis das fases ativas e o movimento ambiente (opção A, issue #82): respiração do corpo/halo, dois anéis, arco de brilho e ondas/giro do corpo.
+ * desenha o anel de download real. [animate] liga os loops sutis das fases ativas e o movimento ambiente (opção A, issue #82): respiração do corpo/halo, dois anéis, arco de brilho e ondas/giro do corpo. [ears]: orelhas
+ * visíveis = o Lume está disponível para ouvir ou receber mensagem (ADR 0031); padrão da fase.
  */
 @Composable
 fun LumeOrb(
@@ -253,10 +263,11 @@ fun LumeOrb(
     showFace: Boolean = true,
     animate: Boolean = rememberAmbientMotionEnabled(),
     contentDescription: String? = null,
+    ears: Boolean = phase.hasEars,
 ) {
     val colors = AppTheme.colors
     val (a, b) = colors.orb.gradient(phase)
-    val motion = rememberFaceMotion(phase, animate)
+    val motion = rememberFaceMotion(phase, animate, ears)
     val ambient = rememberOrbAmbient(animate && phase != LumeOrbPhase.DOWNLOAD)
     val m = AppTheme.motion
     val bodyPath = remember { Path() }
@@ -283,10 +294,10 @@ fun LumeOrb(
         val blob = when {
             ringed -> this.size.minDimension * 0.726f
             progress != null -> this.size.minDimension * 0.78f
-            phase.hasEars -> this.size.minDimension * 0.84f
+            ears -> this.size.minDimension * 0.84f
             else -> this.size.minDimension * 0.94f
         }
-        val c = Offset(this.size.width / 2, this.size.height / 2 + if (!ringed && phase.hasEars) blob * 0.05f else 0f)
+        val c = Offset(this.size.width / 2, this.size.height / 2 + if (!ringed && ears) blob * 0.05f else 0f)
         // Face proporcional ao blob; nos orbes pequenos (painel 48 dp) fica relativamente maior.
         val u = if (blob < 80.dp.toPx()) blob / 78f else blob / 122f
         val thin = 1.dp.toPx()
@@ -349,7 +360,7 @@ fun LumeOrb(
             )
         }
         scale(bodyScale, bodyScale, pivot = c) {
-        if (phase.hasEars) {
+        if (ears) {
             val tilt = motion.ear.value * 8f
             for (side in listOf(-1f, 1f)) {
                 val ear = c + Offset(side * blob * 0.34f, -blob * 0.42f)

@@ -132,7 +132,7 @@ class AssistActivity : ComponentActivity() {
                 // Tela acesa só durante uma interação (e o preparo de uma invocação). Com a
                 // escuta sempre ligada a sessão nunca acaba: isSessionActive manteria a tela
                 // acesa para sempre.
-                viewModel.uiState.collect { keepScreenOn(it.status.isTurnActive || it.status is AssistantState.Preparing) }
+                viewModel.uiState.collect { keepScreenOn(it.status.isTurnActive || it.status == AssistantState.SpeakingListening || it.status is AssistantState.Preparing) }
             }
         }
         lifecycleScope.launch {
@@ -369,7 +369,7 @@ internal fun AssistPanel(
         resetKey = resetKey,
         header = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LumeOrb(header.orb, AppTheme.sizes.orbPanel, ringed = false)
+                LumeOrb(header.orb, AppTheme.sizes.orbPanel, ringed = false, ears = header.ears)
                 LumeHSpace(AppTheme.spacing.sm)
                 Column(
                     Modifier

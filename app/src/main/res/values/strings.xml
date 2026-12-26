@@ -14,7 +14,10 @@
     <string name="assistant_hint_listening">Diga **“oi, Lume”** e, depois do bipe, faça o seu pedido. A palavra de ativação é experimental: fale perto do celular.</string>
     <string name="assistant_hint_capturing">Quando você terminar, eu envio.</string>
     <string name="assistant_hint_capturing_speech">Estou ouvindo. Pare de falar para enviar.</string>
-    <string name="assistant_hint_speaking">Volto a te ouvir quando eu terminar de falar.</string>
+    <string name="assistant_hint_speaking">Já te ouço assim que a resposta estiver completa. Toque em Parar para me interromper.</string>
+    <string name="assistant_hint_speaking_listening">Pode dizer “Hey Jarvis” ou digitar: eu paro de falar e te ouço.</string>
+    <string name="assistant_stop_reply">Parar</string>
+    <string name="assistant_stop_reply_description">Parar a resposta</string>
     <string name="assistant_start_listening">Iniciar escuta</string>
     <string name="assistant_stop_listening">Parar escuta</string>
     <string name="assistant_cancel">Cancelar</string>
@@ -167,7 +170,8 @@
     <string name="assist_hint_listening">Pode falar — eu envio quando você terminar.</string>
     <string name="assist_hint_transcribing" tools:ignore="Typos">Só um instante — o texto aparece já já.</string>
     <string name="assist_hint_thinking">A resposta aparece aqui conforme chega.</string>
-    <string name="assist_hint_speaking">Volto a te ouvir quando eu terminar.</string>
+    <string name="assist_hint_speaking">Já te ouço assim que a resposta estiver completa.</string>
+    <string name="assist_hint_speaking_listening">Diga “Hey Jarvis” para me interromper e pedir outra coisa.</string>
     <string name="assist_status_listening">Escutando…</string>
     <string name="assist_status_preparing">Preparando a voz…</string>
     <string name="assist_status_transcribing">Transcrevendo…</string>

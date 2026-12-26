@@ -41,7 +41,10 @@ class E2eLlmDeviceTest {
             it.startListening()
         }
 
-    /** Manda [text] pelo caminho de voz e espera a volta a escutar; devolve o aviso final. */
+    /**
+     * Manda [text] digitado com a escuta ligada e espera a volta a escutar; devolve o aviso final.
+     * Texto digitado responde só na tela (ADR 0031): o caminho falado é coberto pelos cenários V-xx.
+     */
     private fun E2eHarness.ask(text: String, timeoutMs: Long = 60_000): String? {
         controller.dismissNotice()
         val before = llm.requestCount
@@ -55,7 +58,7 @@ class E2eLlmDeviceTest {
 
     private fun E2eHarness.lastReply() = controller.messages.value.lastOrNull()?.takeIf { it.role == MessageRole.ASSISTANT }
 
-    /** L-01: resposta SSE em vários pedaços é falada e a escuta volta. */
+    /** L-01: resposta SSE em vários pedaços chega inteira, a escuta volta e o texto digitado não fala (ADR 0031). */
     @Smoke
     @Test
     fun l01_respostaSseCompletaEFalada() {
@@ -63,7 +66,7 @@ class E2eLlmDeviceTest {
         h.llm.enqueueSse("Claro! ", "São dez horas.")
         assertEquals(null, h.ask("que horas são"))
         assertEquals("Claro! São dez horas.", h.lastReply()?.text)
-        assertTrue(h.tts.spoken.joinToString(" ").contains("dez horas"))
+        assertTrue("texto digitado não fala: ${h.tts.spoken}", h.tts.spoken.isEmpty())
         assertEquals(0, h.cues.errors.get())
     }
 
@@ -171,11 +174,14 @@ class E2eLlmDeviceTest {
         assertEquals("Voltei logo.", h.lastReply()?.text)
         assertEquals(2, h.llm.requestCount)
         assertEquals(0, h.cues.errors.get())
-        assertTrue(h.tts.spoken.joinToString(" ").contains("Voltei logo"))
         assertFalse("espera curta não fala o aviso", h.tts.spoken.joinToString(" ").contains("Tentando de novo"))
+        assertTrue("texto digitado não fala", h.tts.spoken.isEmpty())
     }
 
-    /** L-16: 429 com Retry-After de 5 s: espera, avisa falado ("Tentando de novo…") e responde. */
+    /**
+     * L-16: 429 com Retry-After de 5 s: espera, avisa na tela e responde. Pedido digitado não fala o
+     * aviso (ADR 0031); o aviso falado do caminho de voz fica no JVM (`retry longo avisa…`).
+     */
     @Test
     fun l16_retryAfterLongoAvisaFalado() {
         val h = listening()
@@ -187,9 +193,7 @@ class E2eLlmDeviceTest {
         assertTrue("esperou o Retry-After ($ms ms)", ms >= 4_500)
         assertEquals(2, h.llm.requestCount)
         assertEquals("Agora foi.", h.lastReply()?.text)
-        val spoken = h.tts.spoken.joinToString(" ")
-        assertTrue("aviso falado: $spoken", spoken.contains("Tentando de novo"))
-        assertTrue(spoken.contains("Agora foi"))
+        assertTrue("texto digitado não fala nem o aviso: ${h.tts.spoken}", h.tts.spoken.isEmpty())
     }
 
     /** L-17: 422 `budget_exceeded` nunca repete (não passa com o tempo). */

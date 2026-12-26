@@ -3,6 +3,7 @@ package com.tiago.androidassistant.ui.assistant
 import com.tiago.androidassistant.R
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.isAvailable
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.core.ConversationMessage
 import com.tiago.androidassistant.core.MessageRole
@@ -28,6 +29,8 @@ class AssistantPresentationTest {
         AssistantState.Transcribing,
         AssistantState.Thinking,
         AssistantState.Speaking,
+        AssistantState.SpeakingListening,
+        AssistantState.Confirming(),
         AssistantState.Error("falha"),
     )
 
@@ -89,7 +92,66 @@ class AssistantPresentationTest {
         assertEquals(listOf(MainAction.RETRY), AssistantPresentation.actions(AssistantState.Error("x")))
         assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Listening))
         assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Preparing(null)))
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Speaking))
+        assertEquals(listOf(MainAction.STOP_REPLY, MainAction.STOP), AssistantPresentation.actions(AssistantState.Speaking))
+        assertEquals(listOf(MainAction.STOP_REPLY, MainAction.STOP), AssistantPresentation.actions(AssistantState.Thinking))
+        assertEquals(listOf(MainAction.STOP_REPLY, MainAction.STOP), AssistantPresentation.actions(AssistantState.SpeakingListening))
+        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Capturing()))
+        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Transcribing))
+        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Confirming()))
+    }
+
+    @Test
+    fun `Parar fica no composer, na base e na notificacao durante todo o pensar e falar`() {
+        for (state in allStates) {
+            val stop = state == AssistantState.Thinking || state == AssistantState.Speaking || state == AssistantState.SpeakingListening
+            assertEquals(state.toString(), stop, AssistantPresentation.composerStop(state))
+            assertEquals(state.toString(), stop, AssistantPresentation.turnAction(state) == MainAction.STOP_REPLY)
+            assertEquals(state.toString(), stop, MainAction.STOP_REPLY in AssistantPresentation.actions(state))
+        }
+        assertEquals(null, AssistantPresentation.turnAction(AssistantState.Listening))
+        assertEquals(null, AssistantPresentation.turnAction(AssistantState.Stopped))
+    }
+
+    @Test
+    fun `orelhas aparecem so quando o Lume esta disponivel para ouvir ou receber mensagem`() {
+        val withEars = setOf<AssistantState>(
+            AssistantState.Listening,
+            AssistantState.SpeakingListening,
+            AssistantState.Capturing(),
+            AssistantState.Capturing(speechDetected = true),
+            AssistantState.Confirming(),
+        )
+        for (state in allStates) assertEquals(state.toString(), state in withEars, AssistantPresentation.ears(state))
+        assertFalse("sem permissão, sem orelhas", AssistantPresentation.ears(AssistantState.Listening, micDenied = true))
+        // A fala com a escuta liberada é SPEAK com orelhas; o padrão da fase continua sem.
+        assertEquals(LumeOrbPhase.SPEAK, AssistantPresentation.phase(AssistantState.SpeakingListening))
+        assertFalse(LumeOrbPhase.SPEAK.hasEars)
+        // Nos estados de sempre, a regra coincide com o padrão da fase do DS.
+        for (state in allStates - AssistantState.SpeakingListening) {
+            assertEquals(state.toString(), AssistantPresentation.phase(state).hasEars, AssistantPresentation.ears(state))
+        }
+    }
+
+    @Test
+    fun `envio de texto segue a mesma regra do controlador`() {
+        val accepts = setOf<AssistantState>(AssistantState.Stopped, AssistantState.Error("falha"), AssistantState.Listening, AssistantState.SpeakingListening)
+        for (state in allStates) assertEquals(state.toString(), state in accepts, AssistantPresentation.canSend(state))
+    }
+
+    @Test
+    fun `falando com a escuta liberada tem texto e ondas de escuta`() {
+        val hero = AssistantPresentation.hero(AssistantState.SpeakingListening)
+        assertEquals(R.string.assistant_hint_speaking_listening, hero.body)
+        assertTrue(hero.wavesMoving)
+        assertFalse(AssistantPresentation.hero(AssistantState.Speaking).wavesMoving)
+        assertEquals(PanelPhase.SPEAKING, AssistPanelPresentation.phase(AssistantState.SpeakingListening, notice = null))
+        val panel = AssistPanelPresentation.header(PanelPhase.SPEAKING, AssistantState.SpeakingListening)
+        assertEquals(R.string.assist_hint_speaking_listening, panel.hint)
+        assertTrue(panel.ears)
+        assertFalse(AssistPanelPresentation.header(PanelPhase.SPEAKING, AssistantState.Speaking).ears)
+        assertTrue(AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Listening).ears)
+        assertFalse(AssistPanelPresentation.header(PanelPhase.THINKING, AssistantState.Thinking).ears)
+        assertFalse("erro do painel sem orelhas", AssistPanelPresentation.header(PanelPhase.ERROR, AssistantState.Listening).ears)
     }
 
     @Test
@@ -144,7 +206,8 @@ class AssistantPresentationTest {
     fun `mini ondas do selo so se mexem enquanto ouve`() {
         for (state in allStates) {
             val moving = AssistantPresentation.hero(state).wavesMoving
-            val expected = state is AssistantState.Listening || state is AssistantState.Capturing
+            // Ouvindo = mesma disponibilidade das orelhas (inclui confirmar e falar já ouvindo).
+            val expected = state.isAvailable
             assertEquals("hero $state", expected, moving)
             // Quem se mexe tem mini ondas; nunca o contrário (ponto não anima).
             if (moving) assertTrue(AssistantPresentation.hero(state).waves)

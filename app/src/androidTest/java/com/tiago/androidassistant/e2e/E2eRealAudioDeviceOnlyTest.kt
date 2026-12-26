@@ -74,7 +74,7 @@ class E2eRealAudioDeviceOnlyTest {
         e2eLog("wake word detectada: $capturing")
         runBlocking { withTimeout(60_000) { controller.state.first { it == AssistantState.Thinking } } }
         val tThinking = SystemClock.elapsedRealtime()
-        runBlocking { withTimeout(60_000) { controller.state.first { it == AssistantState.Speaking } } }
+        runBlocking { withTimeout(60_000) { controller.state.first { it.isSpeakingPhase } } }
         val tSpeaking = SystemClock.elapsedRealtime()
         runBlocking { withTimeout(60_000) { controller.state.first { it == AssistantState.Listening } } }
         val tBack = SystemClock.elapsedRealtime()

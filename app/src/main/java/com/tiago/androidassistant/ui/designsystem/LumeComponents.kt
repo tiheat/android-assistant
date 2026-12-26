@@ -852,7 +852,7 @@ fun LumeTypingDots(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Composer pílula com botão de enviar circular (seta para cima). */
+/** Composer pílula com botão circular: enviar (seta para cima) ou, com [onStop] e nada para enviar, Parar. */
 @Composable
 fun LumeComposer(
     value: String,
@@ -862,7 +862,12 @@ fun LumeComposer(
     onSend: () -> Unit,
     sendEnabled: Boolean,
     modifier: Modifier = Modifier,
+    stopDescription: String? = null,
+    onStop: (() -> Unit)? = null,
 ) {
+    // Parar (ADR 0031): com [onStop] e nada para enviar, o botão do composer vira Parar (quadrado, mesmo
+    // tom quente do botão Parar); ao digitar volta a ser Enviar — a mensagem nova também interrompe a resposta.
+    val stopping = onStop != null && !sendEnabled
     val colors = AppTheme.colors
     val shape = AppTheme.shapes.composer
     Row(
@@ -894,15 +899,27 @@ fun LumeComposer(
         Spacer(Modifier.width(AppTheme.spacing.xs))
         Box(Modifier.size(AppTheme.sizes.touchTarget), contentAlignment = Alignment.Center) {
             Surface(
-                onClick = onSend,
-                enabled = sendEnabled,
+                onClick = if (stopping) onStop ?: {} else onSend,
+                enabled = sendEnabled || stopping,
                 shape = AppTheme.shapes.circle,
-                color = if (sendEnabled) colors.primary else colors.surfaceContainer,
-                contentColor = if (sendEnabled) colors.onPrimary else colors.muted,
+                color = when {
+                    stopping -> colors.primaryContainer
+                    sendEnabled -> colors.primary
+                    else -> colors.surfaceContainer
+                },
+                contentColor = when {
+                    stopping -> colors.onPrimaryContainer
+                    sendEnabled -> colors.onPrimary
+                    else -> colors.muted
+                },
                 modifier = Modifier.size(AppTheme.sizes.sendButton),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(LumeIcons.ArrowUp, contentDescription = sendDescription, modifier = Modifier.size(AppTheme.sizes.icon))
+                    Icon(
+                        if (stopping) LumeIcons.Stop else LumeIcons.ArrowUp,
+                        contentDescription = if (stopping) stopDescription else sendDescription,
+                        modifier = Modifier.size(AppTheme.sizes.icon),
+                    )
                 }
             }
         }

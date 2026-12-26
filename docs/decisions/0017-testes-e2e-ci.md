@@ -48,7 +48,7 @@ fakes, servidor LLM fake no aparelho, ciclo de vida, release e métricas.
    `VoicePipelineDeviceTest`, T-02 e D-01), LLM real (`OpenAiChatClient`) contra MockWebServer SSE
    em `127.0.0.1` (cleartext só no debug). Nenhum LLM real nem segredo nos testes.
 5. **Sem barge-in por voz** (mantido): o microfone fica fechado durante a fala (eco no KWS); o
-   cenário de barge-in testa a interrupção explícita (invocação/"Cancelar").
+   cenário de barge-in testa a interrupção explícita (invocação/"Cancelar"). **Atualizado pelo [ADR 0031](0031-interacao-continua-e-modalidade.md):** com o texto da resposta completo, a fala segue em cauda com o KWS reaberto (barge-in pela wake word, com defesas contra eco) e o texto digitado é aceito; o microfone continua fechado enquanto o texto ainda chega.
 6. **Sem retry automático no app** (**superado pelo [ADR 0020](0020-politica-de-retry.md)**: 1 retry só antes de resposta aproveitável; a decisão de `retryOnConnectionFailure=true` abaixo continua; texto original abaixo): a falha vira aviso e o
    próximo turno reconecta. Registrado o comportamento do transporte: o OkHttp reenvia o POST
    **uma vez** quando a conexão cai antes de qualquer resposta (`retryOnConnectionFailure`

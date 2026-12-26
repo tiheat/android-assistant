@@ -78,7 +78,7 @@ class E2eVoiceScenariosDeviceTest {
         E2eMetrics.check("pss_listening_kb", E2eMetrics.pssKb(), "KB", "V-01")
 
         h.mic.enqueue(lowNoise(1f), oiLume, lowNoise(0.4f, seed = 5), frase1, lowNoise(2f, seed = 6))
-        h.awaitState(60_000) { it == AssistantState.Speaking }
+        h.awaitState(60_000) { it.isSpeakingPhase }
         h.awaitState(60_000) { it == AssistantState.Listening }
 
         val messages = h.controller.messages.value
@@ -97,15 +97,17 @@ class E2eVoiceScenariosDeviceTest {
         assertEquals(messages[0].text, sent.getJSONObject(sent.length() - 1).getString("content"))
         assertEquals("microfone reaberto depois da fala", 2, h.mic.opens)
         val seen = h.seenStates()
-        for (expected in listOf("Listening", "Capturing", "Transcribing", "Thinking", "Speaking")) {
+        for (expected in listOf("Listening", "Capturing", "Transcribing", "Thinking")) {
             assertTrue("faltou $expected em $seen", expected in seen)
         }
+        // Falando com o texto ainda chegando e/ou já completo (ADR 0031): depende do ritmo do SSE.
+        assertTrue("faltou a fala em $seen", "Speaking" in seen || "SpeakingListening" in seen)
 
         // Latência por etapa (a partir das transições de estado).
         val capturing = h.awaitFirstAt(ready) { it is AssistantState.Capturing }
         val transcribing = h.awaitFirstAt(capturing) { it == AssistantState.Transcribing }
         val thinking = h.awaitFirstAt(transcribing) { it == AssistantState.Thinking }
-        val speaking = h.awaitFirstAt(thinking) { it == AssistantState.Speaking }
+        val speaking = h.awaitFirstAt(thinking) { it.isSpeakingPhase }
         val back = h.awaitFirstAt(speaking) { it == AssistantState.Listening }
         E2eMetrics.check("capture_ms", transcribing - capturing, "ms", "V-01")
         E2eMetrics.check("transcribe_ms", thinking - transcribing, "ms", "V-01")
@@ -229,30 +231,62 @@ class E2eVoiceScenariosDeviceTest {
     }
 
     /**
-     * V-09: barge-in. Decisão (ADR 0017/controlador): sem barge-in por voz — o microfone fica
-     * fechado durante a fala (evita eco do alto-falante no KWS). A interrupção é explícita
-     * (botão do assistente/"Cancelar"): a invocação durante a fala corta o TTS e já captura o
-     * próximo comando.
+     * V-09: barge-in (ADR 0031). Com o texto da resposta já completo e o TTS ainda falando, o KWS
+     * volta a ouvir: um "oi, lume" cala a fala, a captura descarta o eco e o próximo comando vira
+     * um turno novo (um pedido só, sem duplicar). A invocação do sistema também interrompe.
      */
     @Test
-    fun v09_bargeInExplicitoInterrompeAFalaECaptura() {
-        val h = harness { E2eHarness(tts = RecordingSynthesizer(utteranceMs = 6_000)) }
+    fun v09_bargeInDuranteAFalaInterrompeECaptura() {
+        val h = harness { E2eHarness(tts = RecordingSynthesizer(utteranceMs = 8_000)) }
         h.llm.enqueueSse("Primeira frase bem longa. ", "Segunda frase que não deve terminar.")
         h.llm.enqueueSse("Luz ligada.")
+        h.llm.enqueueSse("Pronto.")
         h.startListening()
         h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), frase1, lowNoise(2f, seed = 6))
-        h.awaitState(90_000) { it == AssistantState.Speaking }
-        Thread.sleep(500)
-        assertFalse("microfone aberto durante a fala (sem barge-in por voz)", h.mic.isOpen)
-        // Um "oi, lume" falado agora não chega a ninguém; o comando seguinte fica na fila.
-        h.mic.enqueue(lowNoise(0.3f, seed = 7), frase2, lowNoise(2f, seed = 8))
+        h.awaitState(90_000) { it == AssistantState.SpeakingListening }
+        waitFor(5_000, "KWS de volta durante a fala") { h.mic.isOpen }
+        assertEquals("a resposta completa já está DONE", MessageStatus.DONE, h.controller.messages.value.last().status)
         val stopsBefore = h.tts.stopCount
-        h.controller.invoke()
-        h.awaitState(10_000) { it is AssistantState.Capturing }
-        assertTrue("TTS não foi interrompido", h.tts.stopCount > stopsBefore)
+        h.mic.enqueue(lowNoise(0.3f, seed = 7), oiLume, lowNoise(0.6f, seed = 9), frase2, lowNoise(2f, seed = 8))
+        h.awaitState(30_000) { it is AssistantState.Capturing }
+        assertTrue("TTS não foi interrompido pela wake word", h.tts.stopCount > stopsBefore)
         h.awaitAssistantDone(2, timeoutMs = 120_000)
         val heard = norm(h.userTexts().last())
         assertTrue("2º comando: $heard", "luz" in heard || "sala" in heard || "musica" in heard)
+        assertEquals("um pedido por turno", 2, h.llm.requestCount)
+
+        // Invocação explícita durante a fala da 2ª resposta também corta o TTS e captura.
+        h.awaitState(60_000) { it.isSpeakingPhase }
+        val stops2 = h.tts.stopCount
+        h.mic.enqueue(lowNoise(0.6f, seed = 10), frase1, lowNoise(2f, seed = 11))
+        h.controller.invoke()
+        h.awaitState(10_000) { it is AssistantState.Capturing }
+        assertTrue("TTS não foi interrompido pela invocação", h.tts.stopCount > stops2)
+        h.awaitAssistantDone(3, timeoutMs = 120_000)
+        assertEquals(3, h.llm.requestCount)
+    }
+
+    /**
+     * V-15: texto digitado durante a fala de uma resposta completa (ADR 0031): é aceito na hora,
+     * cala a fala e a nova resposta fica só na tela (sem TTS), com a escuta seguindo depois.
+     */
+    @Test
+    fun v15_textoDigitadoDuranteAFalaInterrompeERespondeSoNaTela() {
+        val h = harness { E2eHarness(tts = RecordingSynthesizer(utteranceMs = 8_000)) }
+        h.llm.enqueueSse("Uma resposta falada e comprida. ", "Que ainda está tocando.")
+        h.llm.enqueueSse("Resposta só na tela.")
+        h.startListening()
+        h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), frase1, lowNoise(2f, seed = 6))
+        h.awaitState(90_000) { it == AssistantState.SpeakingListening }
+        val spokenBefore = h.tts.spoken.toList()
+        val stopsBefore = h.tts.stopCount
+        h.controller.submitText("e amanhã?")
+        h.awaitAssistantDone(2, timeoutMs = 60_000)
+        h.awaitState(30_000) { it == AssistantState.Listening }
+        assertTrue("fala anterior não parou", h.tts.stopCount > stopsBefore)
+        assertEquals("texto digitado não fala", spokenBefore, h.tts.spoken.toList())
+        assertEquals("Resposta só na tela.", h.controller.messages.value.last().text)
+        assertEquals(null, h.controller.notice.value)
         assertEquals(2, h.llm.requestCount)
     }
 

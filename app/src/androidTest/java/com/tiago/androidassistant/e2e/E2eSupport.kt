@@ -47,6 +47,10 @@ import kotlin.random.Random
 /** Tag dos testes e2e no logcat: `adb logcat -s E2E`. */
 const val E2E_TAG = "E2E"
 
+/** Falando a resposta: com o texto ainda chegando ou já completo e a escuta liberada (ADR 0031). */
+val AssistantState.isSpeakingPhase: Boolean
+    get() = this == AssistantState.Speaking || this == AssistantState.SpeakingListening
+
 fun e2eLog(message: String) {
     Log.i(E2E_TAG, message)
 }

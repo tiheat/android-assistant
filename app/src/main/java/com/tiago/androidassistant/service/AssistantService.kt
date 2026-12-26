@@ -29,6 +29,8 @@ import com.tiago.androidassistant.observability.ServiceReason
 import com.tiago.androidassistant.observability.TelemetryAttrs
 import com.tiago.androidassistant.observability.TelemetryEvent
 import com.tiago.androidassistant.observability.safe
+import com.tiago.androidassistant.ui.assistant.AssistantPresentation
+import com.tiago.androidassistant.ui.assistant.MainAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -173,7 +175,7 @@ class AssistantService : Service() {
             put(Attr.DELAY_MS, delayMs)
         }
         Log.i(TAG, "Nova tentativa de restauração em ${delayMs / 1000} s (aguardando rede não medida)")
-        updateNotification(getString(R.string.assistant_service_waiting_unmetered, delayMs / 1000), false)
+        updateNotification(getString(R.string.assistant_service_waiting_unmetered, delayMs / 1000), turnAction = null)
         val next = scope.launch {
             delay(delayMs)
             if (!stoppedByUser) restoreIfEnabled()
@@ -236,7 +238,7 @@ class AssistantService : Service() {
                 put(Attr.DELAY_MS, delayMs)
             }
             Log.i(TAG, "Sessão falhou (${(state as AssistantState.Error).message}); nova tentativa em ${delayMs / 1000} s")
-            updateNotification(getString(R.string.assistant_service_retrying, state.message, delayMs / 1000), false)
+            updateNotification(getString(R.string.assistant_service_retrying, state.message, delayMs / 1000), turnAction = null)
             val next = scope.launch {
                 delay(delayMs)
                 if (!stoppedByUser) {
@@ -273,7 +275,7 @@ class AssistantService : Service() {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
-                buildNotification(getString(R.string.assistant_service_preparing), cancellable = false),
+                buildNotification(getString(R.string.assistant_service_preparing), turnAction = null),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 } else {
@@ -307,10 +309,10 @@ class AssistantService : Service() {
                 controller.state.collect { if (it == AssistantState.Listening) retryAttempt = 0 }
             }
             controller.state
-                .map { s -> notificationText(s) to s.isTurnActive }
+                .map { s -> notificationText(s) to AssistantPresentation.turnAction(s) }
                 .distinctUntilChanged()
-                .collect { (text, cancellable) ->
-                    if (text != null) updateNotification(text, cancellable)
+                .collect { (text, turnAction) ->
+                    if (text != null) updateNotification(text, turnAction)
                 }
         }
     }
@@ -324,6 +326,7 @@ class AssistantService : Service() {
         AssistantState.Transcribing -> getString(R.string.assistant_service_transcribing)
         AssistantState.Thinking -> getString(R.string.assistant_service_thinking)
         AssistantState.Speaking -> getString(R.string.assistant_service_speaking)
+        AssistantState.SpeakingListening -> getString(R.string.assistant_service_speaking_listening)
         is AssistantState.Confirming -> getString(R.string.assistant_service_confirming)
         is AssistantState.Error -> getString(R.string.assistant_service_error, state.message)
         AssistantState.Stopped -> null
@@ -340,16 +343,17 @@ class AssistantService : Service() {
         stopSelf()
     }
 
-    private fun updateNotification(text: String, cancellable: Boolean) {
+    private fun updateNotification(text: String, turnAction: MainAction?) {
         if (!inForeground || !canPostNotifications(this)) return
         try {
-            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(text, cancellable))
+            NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, buildNotification(text, turnAction))
         } catch (e: SecurityException) {
             Log.w(TAG, "Sem permissão para notificar", e)
         }
     }
 
-    private fun buildNotification(text: String, cancellable: Boolean): Notification {
+    /** [turnAction]: Parar (pensando/falando) ou Cancelar (ouvindo/transcrevendo) o turno; `null` = nenhuma. */
+    private fun buildNotification(text: String, turnAction: MainAction?): Notification {
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
             PendingIntent.getActivity(this, REQUEST_OPEN, it, PendingIntent.FLAG_IMMUTABLE)
         }
@@ -364,9 +368,12 @@ class AssistantService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
             .apply {
-                if (cancellable) {
-                    addAction(0, getString(R.string.assistant_service_cancel), actionIntent(ACTION_CANCEL_TURN, REQUEST_CANCEL))
+                val label = when (turnAction) {
+                    MainAction.STOP_REPLY -> R.string.assistant_service_stop_reply
+                    MainAction.CANCEL -> R.string.assistant_service_cancel
+                    else -> null
                 }
+                if (label != null) addAction(0, getString(label), actionIntent(ACTION_CANCEL_TURN, REQUEST_CANCEL))
             }
             .addAction(0, getString(R.string.assistant_service_stop), actionIntent(ACTION_STOP, REQUEST_STOP))
             .build()
