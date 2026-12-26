@@ -409,6 +409,10 @@ private fun PreviewBackdropStatic() = LumePreviewCatalog.Render("backdrop", Lume
 @Composable
 private fun PreviewBackdropMotion() = LumePreviewCatalog.Render("backdrop-motion", LumeThemeId.MARE, dark = true)
 
+@Preview(name = "Principal · Lume e anéis animados · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewListenMotion() = LumePreviewCatalog.Render("listen-motion", LumeThemeId.MARE, dark = true)
+
 @Preview(name = "Principal · capturando · Creme claro", widthDp = 360, heightDp = 800)
 @Composable
 private fun PreviewCapture() = LumePreviewCatalog.Render("capture", LumeThemeId.CREME, dark = false)

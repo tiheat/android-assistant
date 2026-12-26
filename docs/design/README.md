@@ -144,6 +144,10 @@ As previews fazem parte do código e passam pelo mesmo guardrail: nada de cores/
 
 `LumeBackground` desenha os dois círculos `glowA`/`glowB` e, por padrão, os anima de leve (deriva + respiração, tokens `motion.backdrop*` em `LumeMotion`; tabela em [lume-v2/design-system.md](lume-v2/design-system.md)). Estados: animado só com a tela RESUMED e sem "remover animações" (`rememberAmbientMotionEnabled()`); caso contrário, estático idêntico ao anterior. Passe `animate = false` para forçar o estático. Previews: `backdrop` (estático) e `backdrop-motion` no `LumePreviewCatalog` — o catálogo renderiza estático por padrão (prints reproduzíveis) e o sufixo `-motion` liga o movimento. Decisão: [ADR 0009](../decisions/0009-design-lume-v2.md).
 
+### Lume (orbe) e anéis animados
+
+`LumeOrb` (`ringed`) anima, além da expressão por fase, a **respiração** do corpo/halo e os **dois anéis** (interno sai e esmaece, externo recua e esmaece, períodos 6,8 s / 8,6 s defasados do corpo, 5,2 s). Tokens `motion.orbBreath*`/`ring*` em `LumeMotion` (tabela em [lume-v2/design-system.md](lume-v2/design-system.md)); mesma cor única do Lume, sem mudar a base de cor/alpha. Estados: animado só RESUMED e sem "remover animações"; fora disso, desenho estático idêntico ao anterior; fase `DOWNLOAD` fica estática (o anel de progresso é o real). Previews: `listen` (estático) e `listen-motion` no catálogo. Decisão: [ADR 0009](../decisions/0009-design-lume-v2.md), issue #82.
+
 ## Ícone e splash do Lume
 
 Decisão no [ADR 0021](../decisions/0021-rebrand-lume.md). Conceito **A, a carinha do Lume**. O ícone

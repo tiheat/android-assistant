@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +70,25 @@ private val Static = mutableFloatStateOf(0f)
 
 /** Alturas base das 5 barras da boca (fallback estático em "onda"), em unidades da face. */
 private val BarBase = floatArrayOf(6f, 9.5f, 7f, 10f, 5.5f)
+
+/** Fases 0..1 do movimento ambiente do orbe (respiração do corpo/halo e os dois anéis). */
+private class OrbAmbient(val breath: State<Float>, val ringA: State<Float>, val ringB: State<Float>)
+
+private val OrbAmbientStatic = OrbAmbient(Static, Static, Static)
+
+@Composable
+private fun rememberOrbAmbient(animate: Boolean): OrbAmbient {
+    if (!animate) return OrbAmbientStatic
+    val motion = AppTheme.motion
+    val transition = rememberInfiniteTransition(label = "lume-orb-ambient")
+    @Composable fun phase(periodMs: Int, label: String) = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(periodMs, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = label,
+    )
+    return OrbAmbient(phase(motion.orbBreathMs, "orb-breath"), phase(motion.ringAMs, "ring-a"), phase(motion.ringBMs, "ring-b"))
+}
 
 @Composable
 private fun rememberFaceMotion(phase: LumeOrbPhase, animate: Boolean): FaceMotion {
@@ -159,9 +179,9 @@ private fun InfiniteTransition.earTwitch(periodMs: Int): State<Float> = animateF
 )
 
 /**
- * Orbe do Lume com a carinha sempre presente. [ringed] desenha os anéis estáticos (hero,
+ * Orbe do Lume com a carinha sempre presente. [ringed] desenha os dois anéis (hero,
  * compacto); sem anéis o blob ocupa quase todo o [size] (painel, avatar). [progress] (0..1)
- * desenha o anel de download real. [animate] liga os loops sutis das fases ativas.
+ * desenha o anel de download real. [animate] liga os loops sutis das fases ativas e o movimento ambiente (respiração do corpo/halo e os anéis).
  */
 @Composable
 fun LumeOrb(
@@ -177,6 +197,8 @@ fun LumeOrb(
     val colors = AppTheme.colors
     val (a, b) = colors.orb.gradient(phase)
     val motion = rememberFaceMotion(phase, animate)
+    val ambient = rememberOrbAmbient(animate && phase != LumeOrbPhase.DOWNLOAD)
+    val m = AppTheme.motion
     val badgeIcon = when (phase) {
         LumeOrbPhase.ERROR -> rememberVectorPainter(LumeIcons.Warning)
         LumeOrbPhase.DENIED -> rememberVectorPainter(LumeIcons.MicOff)
@@ -195,16 +217,22 @@ fun LumeOrb(
         val u = if (blob < 80.dp.toPx()) blob / 78f else blob / 122f
         val thin = 1.dp.toPx()
 
-        // Brilho difuso por baixo.
+        // Movimento ambiente (valores 0..1 lidos aqui, na fase de desenho; 0 = estático).
+        val breath = ambient.breath.value
+        val bodyScale = 1f + m.orbBreathScale * breath
+        // Brilho difuso por baixo (o halo respira junto: um pouco mais forte e largo na inspiração).
+        val haloR = blob * 0.72f * (1f + m.orbHaloGrow * breath)
         drawCircle(
-            brush = Brush.radialGradient(listOf(b.copy(alpha = 0.30f), b.copy(alpha = 0f)), center = c + Offset(0f, blob * 0.12f), radius = blob * 0.72f),
-            radius = blob * 0.72f,
+            brush = Brush.radialGradient(listOf(b.copy(alpha = 0.30f + m.orbHaloAlphaBoost * breath), b.copy(alpha = 0f)), center = c + Offset(0f, blob * 0.12f), radius = haloR),
+            radius = haloR,
             center = c + Offset(0f, blob * 0.12f),
         )
         if (ringed) {
-            val ringColor = b.copy(alpha = 0.42f)
-            drawCircle(ringColor, radius = blob / 2 + blob * 0.1f, center = c, style = Stroke(1.5f * thin))
-            drawCircle(b.copy(alpha = 0.18f), radius = this.size.minDimension / 2 - thin, center = c, style = Stroke(thin))
+            // Anel interno sai um pouco e esmaece; o externo recua e esmaece, em períodos diferentes.
+            val ra = ambient.ringA.value
+            val rb = ambient.ringB.value
+            drawCircle(b.copy(alpha = 0.42f * (1f - m.ringAlphaSwing * ra)), radius = (blob / 2 + blob * 0.1f) * (1f + m.ringAScale * ra), center = c, style = Stroke(1.5f * thin))
+            drawCircle(b.copy(alpha = 0.18f * (1f - m.ringAlphaSwing * rb)), radius = (this.size.minDimension / 2 - thin) * (1f - m.ringBScale * rb), center = c, style = Stroke(thin))
         }
         if (progress != null) {
             val r = if (ringed) blob / 2 + blob * 0.1f else this.size.minDimension / 2 - 3 * thin
@@ -218,6 +246,7 @@ fun LumeOrb(
                 style = Stroke(4f * u.coerceAtLeast(0.6f) * thin, cap = StrokeCap.Round),
             )
         }
+        scale(bodyScale, bodyScale, pivot = c) {
         if (phase.hasEars) {
             val tilt = motion.ear.value * 8f
             for (side in listOf(-1f, 1f)) {
@@ -241,6 +270,7 @@ fun LumeOrb(
             ),
         )
         if (showFace) drawFace(phase, c, u, colors.orb.face, motion)
+        }
         if (badgeIcon != null) {
             val r = blob * 0.17f
             val bc = c + Offset(blob * 0.40f, blob * 0.36f)

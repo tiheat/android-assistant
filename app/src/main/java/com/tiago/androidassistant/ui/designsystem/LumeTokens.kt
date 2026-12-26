@@ -220,6 +220,17 @@ data class LumeMotion(
     val backdropDriftFraction: Float = 0.06f,
     /** Aumento máximo de escala ("respiração") do brilho. */
     val backdropBreathScale: Float = 0.08f,
+    /** Orbe: período (ms) da respiração do corpo/halo (ida e volta) e amplitudes (escala do corpo; halo: raio e alpha extra). */
+    val orbBreathMs: Int = 5200,
+    val orbBreathScale: Float = 0.025f,
+    val orbHaloGrow: Float = 0.12f,
+    val orbHaloAlphaBoost: Float = 0.10f,
+    /** Anéis: períodos (ms, ida e volta; distintos para defasar), variação de raio e queda máxima de alpha (fração). */
+    val ringAMs: Int = 6800,
+    val ringBMs: Int = 8600,
+    val ringAScale: Float = 0.035f,
+    val ringBScale: Float = 0.025f,
+    val ringAlphaSwing: Float = 0.35f,
 )
 
 /** Parâmetros do gesto do painel (spec do painel, "Gestos e animação do swipe up"). */
