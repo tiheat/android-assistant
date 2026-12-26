@@ -159,10 +159,15 @@ componente Composer.
   pensando, falando com o texto ainda chegando, transcrevendo, desligado, baixando e em erro. Uma
   só regra (`AssistantState.isAvailable`) alimenta o controlador, a tela, o painel e as mini ondas
   do selo; não recalcule por fase na tela.
-- **Parar** aparece durante todo o pensar/gerar/falar: no botão do composer (fica à mão com o
-  teclado aberto), na base da tela (“Parar”, variante WARM) e na notificação (“Parar”). Ouvindo o
-  comando, transcrevendo ou confirmando continua “Cancelar”. No painel, “Fechar” já interrompe a
-  fala (o painel mantém só Abrir/Fechar).
+- **Botão do composer, um slot só (issue #94):** com texto, **Enviar** (em qualquer estado; durante
+  um turno a mensagem o interrompe e substitui); sem texto, **microfone** (começa a captura de um
+  comando falado, pedindo a permissão se faltar), **ouvindo** (mini ondas do selo animadas) enquanto
+  captura/transcreve/confirma — tocar cancela — e **Parar** pensando/gerando/falando. Não há
+  Parar/Cancelar na base (lá só iniciar/tentar de novo/“Parar escuta”). A notificação mantém
+  “Parar”/“Cancelar”.
+- **Painel sem botões (issue #94):** sem Abrir/Fechar; tocar fora ou voltar fecha e cala a fala,
+  arrastar para cima abre o app; TalkBack tem o scrim “Fechar o painel” e as ações “Abrir o app” e
+  “Fechar o painel” no cabeçalho. Confirmação e desbloqueio não mudam.
 - **Falando e já ouvindo:** selo “Falando…” com mini ondas em movimento, orelhas, e o subtítulo
   diz que dá para chamar pela wake word ou digitar para interromper.
 - Prints: [`lume-v2/previews/interacao-continua/`](lume-v2/previews/interacao-continua/).

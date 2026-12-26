@@ -12,6 +12,7 @@ import com.tiago.androidassistant.core.canStopReply
 import com.tiago.androidassistant.core.isAvailable
 import com.tiago.androidassistant.core.isSessionActive
 import com.tiago.androidassistant.core.isTurnActive
+import com.tiago.androidassistant.ui.designsystem.LumeComposerButton
 import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
 
 /** Texto do estado na tela principal: selo, título e subtítulo (Variante A nos erros). */
@@ -31,8 +32,9 @@ data class HeroCopy(
 data class ErrorCopy(@StringRes val title: Int, @StringRes val body: Int)
 
 /**
- * Botões da base da tela principal (e ação da notificação): [STOP] para a escuta; [CANCEL] cancela
- * a captura/transcrição/confirmação; [STOP_REPLY] (**Parar**) interrompe a resposta pensando ou falando.
+ * Botões da base da tela principal ([START], [RETRY], [STOP] = parar a escuta) e ação do turno na
+ * notificação ([CANCEL] ouvindo/transcrevendo/confirmando, [STOP_REPLY] = **Parar** pensando/falando).
+ * Na tela, a ação do turno fica só no botão do composer (issue #94), nunca duplicada na base.
  */
 enum class MainAction { START, RETRY, STOP, CANCEL, STOP_REPLY }
 
@@ -108,16 +110,19 @@ object AssistantPresentation {
         }
     }
 
-    /** Ações da base: só uma primária fora de sessão; parar a escuta (e Parar/Cancelar o turno) com sessão. */
+    /**
+     * Ações da base: só uma fora de sessão (iniciar/tentar de novo) e parar a escuta com sessão. Parar e
+     * cancelar o turno ficam no botão do composer ([composerButton]), sem botão extra abaixo do input.
+     */
     fun actions(status: AssistantState): List<MainAction> = when {
         status is AssistantState.Error -> listOf(MainAction.RETRY)
         !status.isSessionActive -> listOf(MainAction.START)
-        else -> listOfNotNull(turnAction(status), MainAction.STOP)
+        else -> listOf(MainAction.STOP)
     }
 
     /**
-     * Ação do turno (tela, composer e notificação): **Parar** pensando/falando ([canStopReply]),
-     * Cancelar ouvindo o comando, transcrevendo ou confirmando; `null` fora de turno.
+     * Ação do turno na notificação: **Parar** pensando/falando ([canStopReply]), Cancelar ouvindo o
+     * comando, transcrevendo ou confirmando; `null` fora de turno.
      */
     fun turnAction(status: AssistantState): MainAction? = when {
         status.canStopReply -> MainAction.STOP_REPLY
@@ -125,8 +130,27 @@ object AssistantPresentation {
         else -> null
     }
 
-    /** O composer mostra o Parar no lugar do Enviar (sem texto digitado) enquanto a resposta pensa/fala. */
-    fun composerStop(status: AssistantState): Boolean = status.canStopReply
+    /**
+     * Botão do composer (um só slot, issue #94): com texto, Enviar (vale em qualquer estado; durante um
+     * turno, interrompe e substitui). Sem texto: Parar pensando/falando; ouvindo (mini ondas) enquanto
+     * captura o comando, transcreve ou confirma (wake word ou microfone; tocar cancela); senão, o
+     * microfone, que começa a captura de um comando falado.
+     */
+    fun composerButton(status: AssistantState, hasText: Boolean): LumeComposerButton = when {
+        hasText -> LumeComposerButton.SEND
+        status.canStopReply -> LumeComposerButton.STOP
+        status is AssistantState.Capturing || status == AssistantState.Transcribing || status is AssistantState.Confirming -> LumeComposerButton.LISTENING
+        else -> LumeComposerButton.VOICE
+    }
+
+    /** Descrição (TalkBack) do botão do composer. */
+    @StringRes
+    fun composerButtonDescription(button: LumeComposerButton): Int = when (button) {
+        LumeComposerButton.SEND -> R.string.assistant_send
+        LumeComposerButton.VOICE -> R.string.assistant_voice_command
+        LumeComposerButton.LISTENING -> R.string.assistant_listening_cancel
+        LumeComposerButton.STOP -> R.string.assistant_stop_reply_description
+    }
 
     /** Cartão "Sempre ouvindo" fica nos estados calmos (sem turno, sem erro/permissão). */
     fun showAlwaysListening(status: AssistantState, micDenied: Boolean): Boolean =
@@ -142,10 +166,10 @@ object AssistantPresentation {
         phase(status, micDenied) != LumeOrbPhase.LISTEN
 
     /**
-     * Texto aceito (sempre respondido só na tela, ADR 0031): sem sessão, esperando a wake word ou com
-     * a fala de uma resposta completa terminando (a mensagem a interrompe). Mesma regra do controlador.
+     * Texto aceito em qualquer estado (respondido só na tela, ADR 0031): parado/esperando a wake word
+     * vai direto; com um turno em curso ([acceptsText] falso) a mensagem interrompe e substitui o turno.
      */
-    fun canSend(status: AssistantState): Boolean = status.acceptsText
+    fun canSend(status: AssistantState): Boolean = true
 
     private val MIC_HINTS = listOf("microfone", "RECORD_AUDIO", "AudioRecord", "startRecording", "microphone")
 }
@@ -164,13 +188,7 @@ data class PanelHeader(
     val ears: Boolean = false,
 )
 
-/** Ações do painel: sempre só Abrir (primária) e Fechar (mute), em todos os estados. */
-enum class PanelAction { OPEN, CLOSE }
-
 object AssistPanelPresentation {
-    /** Os dois únicos botões do painel, em todos os estados (sem Cancelar/Falar de novo/retry). */
-    val actions: List<PanelAction> = listOf(PanelAction.OPEN, PanelAction.CLOSE)
-
     /**
      * Erro quando a sessão parou ou a interação desta invocação terminou com aviso; senão segue a
      * fase do loop. Fora de turno (preparando, esperando o comando) o painel está escutando.

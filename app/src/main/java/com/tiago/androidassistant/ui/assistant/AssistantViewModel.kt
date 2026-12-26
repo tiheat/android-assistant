@@ -160,6 +160,15 @@ class AssistantViewModel(
 
     fun cancelTurn() = controller.cancelTurn()
 
+    /**
+     * Microfone do composer (issue #94): captura um comando falado agora, sem wake word (mesmo
+     * caminho da invocação: sessão de uma interação ou antecipa a escuta contínua). Pedido por voz,
+     * então a resposta é falada (ADR 0031). Chamado com RECORD_AUDIO concedida.
+     */
+    fun startVoiceCommand() {
+        local.value = LocalUi(startError = service.invoke())
+    }
+
     fun sendText(text: String) = controller.submitText(text)
 
     fun clearConversation() = controller.clearConversation()

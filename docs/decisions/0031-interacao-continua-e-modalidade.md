@@ -2,7 +2,7 @@
 
 - **Status:** em andamento (implementado no [PR #92](https://github.com/tiheat/lume-android-assistant/pull/92); JVM e e2e no emulador verdes; eco real do alto-falante, fone/Bluetooth e teclado no aparelho `verificar`)
 - **Registrado em:** 26/12/2026
-- **Issues:** [#84](https://github.com/tiheat/lume-android-assistant/issues/84) (liberar wake word/envio após o
+- **Issues:** [#94](https://github.com/tiheat/lume-android-assistant/issues/94) (slot único no composer, painel sem botões), [#84](https://github.com/tiheat/lume-android-assistant/issues/84) (liberar wake word/envio após o
   texto e Parar), [#85](https://github.com/tiheat/lume-android-assistant/issues/85) (falar só quando a entrada
   for por voz) e o complemento de design da #84 (orelhas = disponível).
 - **Numeração:** 0029 é a telemetria do Sentry (#81) e o #78 usa 0032; este ficou com o 0031.
@@ -70,12 +70,20 @@ contínua, texto digitado (`Trigger.Text`) era respondido em voz alta (`speak = 
    disparo por eco, a próxima medida é ducking/volume da cauda ou AEC opcional (`verificar`).
 6. **Parar.** `cancelTurn` virou o Parar: pensando/gerando texto interrompe o turno (resposta
    parcial INTERRUPTED, como o cancelar); falando com o texto já completo só cala a fala, mantém a
-   resposta DONE na tela e no contexto e volta a `Listening`. Na UI: botão do composer vira Parar
-   (quadrado, tom WARM) sem texto digitado — fica à mão com o teclado aberto; ao digitar volta a
-   Enviar (a mensagem interrompe a fala); na base, "Parar" (WARM) + "Parar escuta"; na notificação,
-   "Parar" (mesma ação `ACTION_CANCEL_TURN`). Ouvindo o comando, transcrevendo ou confirmando
-   continua "Cancelar". O painel mantém só Abrir/Fechar (spec do painel): "Fechar"/tocar fora já
-   interrompe a fala; a privacidade da tela bloqueada (só a troca da invocação) não muda.
+   resposta DONE na tela e no contexto e volta a `Listening`. Na notificação, "Parar" (mesma ação
+   `ACTION_CANCEL_TURN`); ouvindo/transcrevendo/confirmando, "Cancelar".
+8. **Um slot no composer e painel sem botões ([issue #94](https://github.com/tiheat/lume-android-assistant/issues/94)).**
+   O botão do composer (`LumeComposerButton`, regra em `AssistantPresentation.composerButton`) é:
+   **Enviar** com texto digitado — em qualquer estado; com um turno em curso (`acceptsText` falso) o
+   `submitText` cancela o turno e enfileira o texto, que roda depois que o anterior termina (sem
+   turno/ferramenta duplicados; sem sessão, o texto avulso anterior é cancelado); sem texto,
+   **Parar** pensando/falando, **ouvindo** (mini ondas do selo, animadas só com animação ligada)
+   capturando/transcrevendo/confirmando — tocar cancela — e **microfone** nos demais estados, que
+   pede a permissão se faltar e chama `invoke()` (captura sem wake word; pedido por voz, então a
+   resposta é falada). A base da tela perdeu Parar/Cancelar (fica iniciar/tentar de novo/"Parar
+   escuta"). O painel perdeu Abrir/Fechar: tocar fora/voltar fecham e calam a fala, arrastar para
+   cima abre o app; TalkBack: scrim "Fechar o painel" e ações "Abrir o app"/"Fechar o painel" no
+   cabeçalho. A privacidade da tela bloqueada, a confirmação e o desbloqueio não mudam.
 7. **Disponibilidade com fonte única: orelhas.** `AssistantState.isAvailable` (ouvindo a wake word,
    o comando, a confirmação ou falando com a escuta liberada) decide as **orelhas** do orbe
    (`AssistantPresentation.ears` → `LumeOrb(ears = …)` na tela e no painel) e as mini ondas em
@@ -115,6 +123,9 @@ contínua, texto digitado (`Trigger.Text`) era respondido em voz alta (`speak = 
 | "oi, Lume" falado durante a cauda interrompe e captura o comando sem pegar o eco | `verificar` |
 | Fone com fio/Bluetooth: cauda + KWS (rota de áudio, foco, atraso do BT) | `verificar` |
 | Teclado aberto: Parar do composer visível e operante; enviar durante a fala | `verificar` |
+| Microfone do composer: toque inicia a captura (permissão se faltar), ondas animadas ouvindo, resposta falada | `verificar` |
+| Enviar texto durante pensar/falar substitui o turno (uma resposta só) | JVM verde; aparelho `verificar` |
+| Painel sem botões: tocar fora, voltar, arrastar e TalkBack (ações Abrir/Fechar) | instrumentado `LumeSemanticsDeviceTest`; aparelho `verificar` |
 | Sempre ouvindo + texto digitado: nenhum áudio, wake word segue depois | `verificar` |
 
 Passos no aparelho: ligar Sempre ouvindo; (1) "oi, Lume" + "conta uma história curta"; quando o

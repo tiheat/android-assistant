@@ -478,24 +478,23 @@ class AssistantController(
     }
 
     /**
-     * Envia um comando por texto (sempre [InputModality.TEXT]: resposta só na tela, ADR 0031). Com
-     * sessão, vale quando ela aceita texto ([acceptsText]: esperando a wake word ou com a fala de
-     * uma resposta completa terminando, que é interrompida); sem sessão responde direto.
+     * Envia um comando por texto (sempre [InputModality.TEXT]: resposta só na tela, ADR 0031). Vale
+     * em qualquer estado (issue #94): com um turno em curso ([acceptsText] falso: ouvindo o comando,
+     * transcrevendo, pensando, falando, confirmando) ele é interrompido e substituído, como os outros
+     * pedidos novos; a fala de uma resposta completa é calada. Um turno por vez (o anterior termina
+     * antes de o novo começar), sem duplicar turno nem ferramenta. Sem sessão responde direto.
      */
     fun submitText(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         scope.launch {
             if (session?.isActive == true) {
-                if (_state.value.acceptsText) {
-                    stopTail() // a mensagem interrompe já a fala da resposta anterior
-                    requests.trySend(Request.Text(trimmed))
-                } else {
-                    _notice.value = "Aguarde o fim da interação atual."
-                }
+                if (!_state.value.acceptsText) turn?.cancel() // a mensagem substitui o turno em curso
+                stopTail() // e cala já a fala da resposta anterior
+                requests.trySend(Request.Text(trimmed))
                 return@launch
             }
-            if (turn?.isActive == true) return@launch
+            turn?.cancelAndJoin() // texto avulso em curso: o novo substitui
             turn = launch {
                 val trace = TurnTrace(TurnTrigger.TEXT)
                 var cause: Throwable? = null

@@ -3335,18 +3335,76 @@ class AssistantControllerTest {
     }
 
     @Test
-    fun `sessao ocupada pensando recusa texto e nao enfileira turno`() = runTest {
+    fun `texto enviado durante o turno interrompe e substitui, sem duplicar turno`() = runTest {
         val h = Harness(this)
-        h.chat.reply = { flow { awaitCancellation() } }
+        var first = true
+        h.chat.reply = {
+            if (first) {
+                first = false
+                flow<ChatChunk> {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        h.chat.cancelled = true
+                    }
+                }
+            } else {
+                flow { emit(ChatChunk("Em Paris são 14h.")) }
+            }
+        }
         h.start()
         runCurrent()
         h.speakCommand()
         runCurrent()
         assertEquals(AssistantState.Thinking, h.state)
-        h.controller.submitText("outra coisa")
+        h.controller.submitText("e em Paris?")
         runCurrent()
-        assertEquals("Aguarde o fim da interação atual.", h.controller.notice.value)
+        assertTrue("turno anterior cancelado", h.chat.cancelled)
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertNull("sem \"Aguarde\"", h.controller.notice.value)
+        assertEquals("um pedido por turno", 2, h.chat.requests.size)
+        assertEquals("Em Paris são 14h.", h.controller.messages.value.last().text)
+        assertEquals("texto digitado não fala", emptyList<String>(), h.synth.spoken)
+        backToListening(h)
+    }
+
+    @Test
+    fun `texto enviado durante a captura de voz substitui o comando falado`() = runTest {
+        val h = Harness(this)
+        h.start()
+        runCurrent()
+        h.mic.emit(WAKE)
+        runCurrent()
+        assertTrue(h.state is AssistantState.Capturing)
+        h.controller.submitText("oi")
+        runCurrent()
+        advanceTimeBy(AssistantConfig().reopenMicDelayMs + 1)
+        runCurrent()
+        assertEquals(listOf("oi", "São dez horas. Algo mais?"), h.controller.messages.value.map { it.text })
         assertEquals(1, h.chat.requests.size)
+        assertEquals("nada transcrito", 0, h.recognizer.inputs.size)
+    }
+
+    @Test
+    fun `texto sem sessao durante outro texto substitui o anterior`() = runTest {
+        val h = Harness(this)
+        var first = true
+        h.chat.reply = {
+            if (first) {
+                first = false
+                flow<ChatChunk> { awaitCancellation() }
+            } else {
+                flow { emit(ChatChunk("Segunda.")) }
+            }
+        }
+        h.controller.submitText("primeira")
+        runCurrent()
+        h.controller.submitText("segunda")
+        runCurrent()
+        assertEquals(2, h.chat.requests.size)
+        assertEquals("Segunda.", h.controller.messages.value.last().text)
+        assertEquals(AssistantState.Stopped, h.state)
     }
 
     @Test

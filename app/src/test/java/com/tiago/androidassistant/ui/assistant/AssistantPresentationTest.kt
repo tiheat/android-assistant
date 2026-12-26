@@ -7,6 +7,7 @@ import com.tiago.androidassistant.core.isAvailable
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.core.ConversationMessage
 import com.tiago.androidassistant.core.MessageRole
+import com.tiago.androidassistant.ui.designsystem.LumeComposerButton
 import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
 import com.tiago.androidassistant.core.MessageKind
 import com.tiago.androidassistant.core.ToolActivity
@@ -92,22 +93,30 @@ class AssistantPresentationTest {
         assertEquals(listOf(MainAction.RETRY), AssistantPresentation.actions(AssistantState.Error("x")))
         assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Listening))
         assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Preparing(null)))
-        assertEquals(listOf(MainAction.STOP_REPLY, MainAction.STOP), AssistantPresentation.actions(AssistantState.Speaking))
-        assertEquals(listOf(MainAction.STOP_REPLY, MainAction.STOP), AssistantPresentation.actions(AssistantState.Thinking))
-        assertEquals(listOf(MainAction.STOP_REPLY, MainAction.STOP), AssistantPresentation.actions(AssistantState.SpeakingListening))
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Capturing()))
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Transcribing))
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Confirming()))
+        // Issue #94: a base nunca repete Parar/Cancelar do turno; só parar a escuta.
+        for (state in listOf(AssistantState.Speaking, AssistantState.Thinking, AssistantState.SpeakingListening, AssistantState.Capturing(), AssistantState.Transcribing, AssistantState.Confirming())) {
+            assertEquals(state.toString(), listOf(MainAction.STOP), AssistantPresentation.actions(state))
+        }
     }
 
     @Test
-    fun `Parar fica no composer, na base e na notificacao durante todo o pensar e falar`() {
+    fun `botao do composer - Enviar com texto, senao Parar, ouvindo ou microfone`() {
         for (state in allStates) {
-            val stop = state == AssistantState.Thinking || state == AssistantState.Speaking || state == AssistantState.SpeakingListening
-            assertEquals(state.toString(), stop, AssistantPresentation.composerStop(state))
-            assertEquals(state.toString(), stop, AssistantPresentation.turnAction(state) == MainAction.STOP_REPLY)
-            assertEquals(state.toString(), stop, MainAction.STOP_REPLY in AssistantPresentation.actions(state))
+            assertEquals("texto digitado: $state", LumeComposerButton.SEND, AssistantPresentation.composerButton(state, hasText = true))
+            val expected = when {
+                state == AssistantState.Thinking || state == AssistantState.Speaking || state == AssistantState.SpeakingListening -> LumeComposerButton.STOP
+                state is AssistantState.Capturing || state == AssistantState.Transcribing || state is AssistantState.Confirming -> LumeComposerButton.LISTENING
+                else -> LumeComposerButton.VOICE
+            }
+            assertEquals(state.toString(), expected, AssistantPresentation.composerButton(state, hasText = false))
+            // Parar também na notificação nos mesmos estados.
+            assertEquals(state.toString(), expected == LumeComposerButton.STOP, AssistantPresentation.turnAction(state) == MainAction.STOP_REPLY)
+            assertTrue("envio aceito em $state (interrompe o turno)", AssistantPresentation.canSend(state))
         }
+        assertEquals(R.string.assistant_voice_command, AssistantPresentation.composerButtonDescription(LumeComposerButton.VOICE))
+        assertEquals(R.string.assistant_listening_cancel, AssistantPresentation.composerButtonDescription(LumeComposerButton.LISTENING))
+        assertEquals(R.string.assistant_stop_reply_description, AssistantPresentation.composerButtonDescription(LumeComposerButton.STOP))
+        assertEquals(R.string.assistant_send, AssistantPresentation.composerButtonDescription(LumeComposerButton.SEND))
         assertEquals(null, AssistantPresentation.turnAction(AssistantState.Listening))
         assertEquals(null, AssistantPresentation.turnAction(AssistantState.Stopped))
     }
@@ -133,12 +142,6 @@ class AssistantPresentationTest {
     }
 
     @Test
-    fun `envio de texto segue a mesma regra do controlador`() {
-        val accepts = setOf<AssistantState>(AssistantState.Stopped, AssistantState.Error("falha"), AssistantState.Listening, AssistantState.SpeakingListening)
-        for (state in allStates) assertEquals(state.toString(), state in accepts, AssistantPresentation.canSend(state))
-    }
-
-    @Test
     fun `falando com a escuta liberada tem texto e ondas de escuta`() {
         val hero = AssistantPresentation.hero(AssistantState.SpeakingListening)
         assertEquals(R.string.assistant_hint_speaking_listening, hero.body)
@@ -160,12 +163,7 @@ class AssistantPresentationTest {
         assertFalse(AssistantPresentation.showAlwaysListening(AssistantState.Thinking, micDenied = false))
         assertFalse(AssistantPresentation.showAlwaysListening(AssistantState.Stopped, micDenied = true))
         assertTrue(AssistantPresentation.canSend(AssistantState.Error("x")))
-        assertFalse(AssistantPresentation.canSend(AssistantState.Speaking))
-    }
-
-    @Test
-    fun `painel tem so Abrir e Fechar em todos os estados`() {
-        assertEquals(listOf(PanelAction.OPEN, PanelAction.CLOSE), AssistPanelPresentation.actions)
+        assertTrue("texto durante a fala interrompe", AssistantPresentation.canSend(AssistantState.Speaking))
     }
 
     @Test
@@ -228,7 +226,8 @@ class AssistantPresentationTest {
         val header = AssistPanelPresentation.header(PanelPhase.LISTENING, confirming)
         assertEquals(R.string.assist_status_confirming, header.chip)
         assertTrue(header.wavesMoving)
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(confirming))
+        assertEquals(LumeComposerButton.LISTENING, AssistantPresentation.composerButton(confirming, hasText = false))
+        assertEquals(MainAction.CANCEL, AssistantPresentation.turnAction(confirming))
     }
 
     @Test
