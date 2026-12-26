@@ -7,6 +7,10 @@ import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.core.ConversationMessage
 import com.tiago.androidassistant.core.MessageRole
 import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
+import com.tiago.androidassistant.core.MessageKind
+import com.tiago.androidassistant.core.ToolActivity
+import com.tiago.androidassistant.core.ToolActivityState
+import com.tiago.androidassistant.ui.designsystem.LumeActionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -173,5 +177,39 @@ class AssistantPresentationTest {
             AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Stopped, awaitingUnlock = true).chip,
         )
         assertEquals(R.string.assist_status_done, AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Stopped).chip)
+    }
+
+    // ------------------------------------------------------------ itens do modo agêntico (issue #80)
+
+    @Test
+    fun `cada estado de acao tem texto proprio e aparencia coerente`() {
+        val texts = ToolActivityState.entries.map { ConversationPresentation.statusText(it) }
+        assertEquals("um texto por estado", texts.size, texts.toSet().size)
+        assertEquals(LumeActionState.RUNNING, ConversationPresentation.look(ToolActivityState.RUNNING))
+        assertEquals(LumeActionState.CONFIRM, ConversationPresentation.look(ToolActivityState.AWAITING_CONFIRMATION))
+        assertEquals(LumeActionState.UNLOCK, ConversationPresentation.look(ToolActivityState.AWAITING_UNLOCK))
+        for (state in listOf(ToolActivityState.FAILED, ToolActivityState.TIMED_OUT)) {
+            assertEquals(LumeActionState.ERROR, ConversationPresentation.look(state))
+        }
+        for (state in listOf(ToolActivityState.DENIED, ToolActivityState.DECLINED, ToolActivityState.INTERRUPTED)) {
+            assertEquals(LumeActionState.STOPPED, ConversationPresentation.look(state))
+        }
+        assertEquals(R.string.assistant_actions_title_one, ConversationPresentation.actionsTitle(1))
+        assertEquals(R.string.assistant_actions_title_many, ConversationPresentation.actionsTitle(2))
+    }
+
+    @Test
+    fun `painel bloqueado mostra falas intermediarias e cartoes so desta invocacao`() {
+        val before = listOf(
+            ConversationMessage(1, MessageRole.USER, "conversa antiga"),
+            ConversationMessage(2, MessageRole.ASSISTANT, "Um momento, vou verificar.", kind = MessageKind.INTERIM),
+            ConversationMessage(3, MessageRole.ASSISTANT, "", kind = MessageKind.ACTIONS, actions = listOf(ToolActivity("Consultar a casa", ToolActivityState.DONE))),
+        )
+        val now = listOf(
+            ConversationMessage(4, MessageRole.USER, "acende a luz"),
+            ConversationMessage(5, MessageRole.ASSISTANT, "", kind = MessageKind.ACTIONS, actions = listOf(ToolActivity("Ligar luz", ToolActivityState.AWAITING_UNLOCK))),
+            ConversationMessage(6, MessageRole.ASSISTANT, "Preciso que você desbloqueie o celular para ligar luz."),
+        )
+        assertEquals(now, AssistPanelPresentation.exchange(before + now, since = 3L))
     }
 }

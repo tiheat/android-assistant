@@ -97,6 +97,7 @@ class RemoteTtsSynthesizerTest {
         val tts: RemoteTtsSynthesizer,
         val config: MutableStateFlow<RemoteTtsConfig?>,
         val events: MutableList<TtsEvent>,
+        val logs: MutableList<String>,
     )
 
     private fun TestScope.rig(config: RemoteTtsConfig? = remoteConfig, cooldownMs: Long = 60_000): Rig {
@@ -104,6 +105,7 @@ class RemoteTtsSynthesizerTest {
         val client = FakeClient()
         val player = FakePlayer()
         val cfg = MutableStateFlow(config)
+        val logs = mutableListOf<String>()
         val tts = RemoteTtsSynthesizer(
             fallback = fallback,
             client = client,
@@ -112,11 +114,12 @@ class RemoteTtsSynthesizerTest {
             scope = backgroundScope,
             fallbackCooldownMs = cooldownMs,
             clock = { testScheduler.currentTime },
+            log = { message, _ -> logs += message },
         )
         val events = mutableListOf<TtsEvent>()
         backgroundScope.launch { tts.events.collect { events += it } }
         runCurrent()
-        return Rig(fallback, client, player, tts, cfg, events)
+        return Rig(fallback, client, player, tts, cfg, events, logs)
     }
 
     private fun audio(text: String) = text.toByteArray()
@@ -396,5 +399,134 @@ class RemoteTtsSynthesizerTest {
         tts.speak("Oi.")
         runCurrent()
         assertEquals(listOf("Oi."), fallback.spoken)
+    }
+
+    // ------------------------------------------------------------ voz fixa no turno (issue #79)
+
+    /** Falha anterior deixa o remoto em cooldown (como um turno que falhou logo antes). */
+    private fun TestScope.degrade(r: Rig) {
+        r.tts.speak("Antes.")
+        runCurrent()
+        r.client.reply("Antes.").completeExceptionally(RemoteTtsException.Timeout())
+        runCurrent()
+        r.fallback.finish(); runCurrent()
+    }
+
+    @Test
+    fun `sem turno - cooldown que acaba entre a frase de espera e a resposta mistura as vozes (causa da issue 79)`() = runTest {
+        val r = rig(cooldownMs = 1_000)
+        degrade(r)
+        r.tts.speak("Um momento, vou verificar.")
+        runCurrent()
+        r.fallback.finish(); runCurrent()
+        testScheduler.advanceTimeBy(1_001) // a ferramenta roda e o cooldown acaba
+        r.tts.speak("São dez horas.")
+        runCurrent()
+        assertEquals("espera no aparelho", listOf("Antes.", "Um momento, vou verificar."), r.fallback.spoken)
+        assertEquals("resposta pedida ao remoto: outra voz", listOf("Antes.", "São dez horas."), r.client.requests)
+    }
+
+    @Test
+    fun `turno - cooldown que acaba no meio do turno nao volta para a voz remota`() = runTest {
+        val r = rig(cooldownMs = 1_000)
+        degrade(r)
+        r.tts.beginTurn()
+        r.tts.speak("Um momento, vou verificar.")
+        runCurrent()
+        r.fallback.finish(); runCurrent()
+        testScheduler.advanceTimeBy(1_001)
+        r.tts.speak("São dez horas.")
+        runCurrent()
+        assertEquals(listOf("Antes.", "Um momento, vou verificar.", "São dez horas."), r.fallback.spoken)
+        assertEquals("nem pede o remoto no resto do turno", listOf("Antes."), r.client.requests)
+        r.fallback.finish(); runCurrent()
+        r.tts.endTurn()
+        assertEquals("Voz do turno: aparelho (remoto em pausa depois de falha); 2 trecho(s)", r.logs.last())
+
+        // Turno seguinte, com o cooldown vencido: volta a tentar o remoto.
+        r.tts.beginTurn()
+        r.tts.speak("Algo mais?")
+        runCurrent()
+        assertEquals(listOf("Antes.", "Algo mais?"), r.client.requests)
+    }
+
+    @Test
+    fun `turno - falha do remoto com o proximo trecho ja baixado manda o resto do turno para o aparelho`() = runTest {
+        val r = rig()
+        r.tts.beginTurn()
+        r.tts.speak("Um.")
+        r.tts.speak("Dois.")
+        runCurrent()
+        r.client.reply("Um.").completeExceptionally(RemoteTtsException.Timeout())
+        r.client.reply("Dois.").complete(audio("Dois."))
+        runCurrent()
+        r.fallback.finish(); runCurrent()
+        assertEquals("o áudio remoto já baixado não toca", emptyList<String>(), r.player.played)
+        assertEquals(listOf("Um.", "Dois."), r.fallback.spoken)
+        r.fallback.finish(); runCurrent()
+        assertFalse(r.tts.isSpeaking.value)
+        assertFalse(r.events.any { it is TtsEvent.Error })
+    }
+
+    @Test
+    fun `turno - remoto que falha depois de tocar troca uma vez so e loga a troca sem o texto`() = runTest {
+        val r = rig(cooldownMs = 1_000)
+        r.tts.beginTurn()
+        r.tts.speak("Vou ver.")
+        runCurrent()
+        r.client.reply("Vou ver.").complete(audio("Vou ver."))
+        runCurrent()
+        r.player.finishCurrent(); runCurrent()
+        r.tts.speak("Achei a luz.")
+        runCurrent()
+        r.client.reply("Achei a luz.").completeExceptionally(RemoteTtsException.Network(RuntimeException("offline")))
+        runCurrent()
+        r.fallback.finish(); runCurrent()
+        testScheduler.advanceTimeBy(1_001)
+        r.tts.speak("Algo mais?")
+        runCurrent()
+        assertEquals(listOf("Vou ver."), r.player.played)
+        assertEquals("nunca volta para a remota no mesmo turno", listOf("Achei a luz.", "Algo mais?"), r.fallback.spoken)
+        assertEquals(listOf("Vou ver.", "Achei a luz."), r.client.requests)
+        r.fallback.finish(); runCurrent()
+        r.tts.endTurn()
+        val summary = r.logs.last()
+        assertEquals("Voz do turno: remota → aparelho (falha do TTS remoto); 1 trecho(s) remoto(s), 2 no aparelho", summary)
+        assertFalse(summary.contains("luz"))
+    }
+
+    @Test
+    fun `turno - tudo remoto continua remoto e stop no meio nao encerra o turno`() = runTest {
+        val r = rig()
+        r.tts.beginTurn()
+        r.tts.speak("Posso abrir?")
+        runCurrent()
+        r.client.reply("Posso abrir?").complete(audio("Posso abrir?"))
+        runCurrent()
+        r.player.finishCurrent(); runCurrent()
+        r.tts.stop() // o StreamingTts para entre os trechos do turno (confirmação)
+        r.tts.speak("Pronto.")
+        runCurrent()
+        r.client.reply("Pronto.").complete(audio("Pronto."))
+        runCurrent()
+        r.player.finishCurrent(); runCurrent()
+        assertEquals(listOf("Posso abrir?", "Pronto."), r.player.played)
+        assertTrue(r.fallback.spoken.isEmpty())
+        r.tts.endTurn()
+        assertEquals("Voz do turno: remota; 2 trecho(s)", r.logs.last())
+    }
+
+    @Test
+    fun `turno - motor do aparelho nas configuracoes fala o turno todo no aparelho`() = runTest {
+        val r = rig(config = null)
+        r.tts.beginTurn()
+        r.tts.speak("Um momento, vou verificar.")
+        runCurrent()
+        r.config.value = remoteConfig // mudou no meio do turno: vale no próximo
+        r.tts.speak("São dez horas.")
+        runCurrent()
+        r.fallback.finish(); runCurrent()
+        assertTrue(r.client.requests.isEmpty())
+        assertEquals(listOf("Um momento, vou verificar.", "São dez horas."), r.fallback.spoken)
     }
 }

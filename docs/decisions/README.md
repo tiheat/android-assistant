@@ -69,6 +69,7 @@ versionado junto do código.
 | [0027](0027-wake-word-oi-lume-microwakeword.md) | Wake word "oi, lume" com microWakeWord (modelo próprio Apache-2.0, dados permissivos, treino no Mac) | em andamento — etapa 1 concluída: pipeline em `tools/wakeword/`; candidato v3 (61 KB) ainda abaixo do `hey_jarvis` no teste com voz desconhecida; motor padrão inalterado; integração e A32 pendentes |
 | [0028](0028-agp-9-r8-otimizado.md) | AGP 9.5.3 + Gradle 9.6.1 (Kotlin embutido, sem suppress do `compileSdk` 37); R8 com redução de recursos otimizada e reempacotamento de classes (padrões do AGP 9, sem opt-out); tabela de símbolos nativos no AAB (`SYMBOL_TABLE`, NDK 30.0 fixado; só o JNI Java do ORT contribui) | em andamento (check, `release-inspect` e smokes no emulador API 37; dex −3,4%; Play Console da próxima versão e A32 `verificar`) |
 | [0029](0029-telemetria-pipeline-voz.md) | Telemetria do pipeline de voz no Sentry: porta `Telemetry` com vocabulário fechado (enums/números/booleanos), spans `voice.turn`/`voice.prepare` a 100%, logs e erros tratados com teto, Release Health explícito, dashboards/alertas especificados | em andamento (JVM e `check` verdes; dados reais no Sentry e dashboards/alertas `verificar`) |
+| [0030](0030-transparencia-modo-agentico.md) | Modo agêntico transparente (issues #79/#80): fala intermediária, cartão de ações (descrição natural + desfecho, sem JSON/argumentos/resultados) e resposta final em itens separados; histórico do LLM e privacidade da tela bloqueada inalterados; uma voz por turno no TTS LiteLLM (troca remota → aparelho no máximo uma vez, só por falha) | em andamento (JVM, guardrail e prints no emulador; voz LiteLLM e telas no S23/A32 `verificar`) |
 | [0032](0032-estado-na-rotacao.md) | Estado sobrevive à rotação sem `configChanges`: principal por altura disponível (deitado: coluna do Lume + conversa com campo; avisos abaixo do Lume; sem selo de espera com conversa; teclado esconde avisos/botões só com < 600 dp livres — #83), rascunho e ações de Configurações num `SettingsViewModel` (lido uma vez, `viewModelScope`), conversa sem pular ao fim ao recriar, `LumeExpandable` saveable, painel não repede o desbloqueio | em andamento (check e `E2eRotationDeviceTest` no emulador API 37; A32 `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
@@ -189,6 +190,16 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   (janela de 5 s; silêncio/ambíguo = não). Ajuste opt-in de ações simples com o celular bloqueado.
   JVM e emulador; LiteLLM/HA reais, bouncer e voz no A32/S23 `verificar`.
   [ADR 0026](0026-ferramentas-agente-fases-3-4.md), [docs/design/lume-v2/README.md](../design/lume-v2/README.md#confirmação-e-desbloqueio).
+
+- **Modo agêntico transparente — issues #79/#80** (`openchamber/feat-agente-transparencia`): a
+  conversa mostra em itens separados a fala intermediária (frase de espera, "Tentando de novo…",
+  preâmbulo, pergunta de confirmação, aviso falado), um cartão por volta de ferramentas (descrição
+  de `ToolPolicy.actionLabel` + desfecho: executando, executado, aguardando confirmação/desbloqueio,
+  recusado, não autorizado, falhou, tempo esgotado, interrompido) e a resposta final; o histórico do
+  LLM e o painel bloqueado não mudam. Causa da voz diferente: fallback por trecho do TTS LiteLLM
+  (cooldown que acaba no meio do turno ou trecho já baixado depois de uma falha); agora a voz é
+  fixa no turno. JVM, guardrail e prints no emulador; S23 (logcat `Voz do turno`) e A32 `verificar`.
+  [ADR 0030](0030-transparencia-modo-agentico.md), [docs/design/lume-v2/README.md](../design/lume-v2/README.md#conversa-do-modo-agêntico).
 
 - **Ferramentas do agente — fase 2** (`openchamber/feat-agentic-tools-phase2`): o cliente de chat monta
   `tool_calls` do SSE, o app roda o laço de ferramentas (até 4 voltas, 8 s por ferramenta, teto de

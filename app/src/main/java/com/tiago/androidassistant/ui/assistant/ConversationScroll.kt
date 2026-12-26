@@ -14,6 +14,10 @@ import androidx.compose.runtime.setValue
  * restaurado mantém onde o usuário estava lendo.
  */
 object ConversationScroll {
+    /** Muda quando a última mensagem cresce ou suas ações mudam de estado. */
+    fun progress(last: com.tiago.androidassistant.core.ConversationMessage?): Int =
+        if (last == null) 0 else last.text.length * 31 + last.actions.hashCode()
+
     fun key(count: Int, lastLength: Int): String = "$count:$lastLength"
 
     fun shouldScroll(lastScrolledFor: String?, count: Int, lastLength: Int): Boolean =
