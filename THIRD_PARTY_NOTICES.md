@@ -113,8 +113,8 @@ Consequências:
 
 | Componente | Versão | Licença | Aviso e texto completo |
 | --- | --- | --- | --- |
-| **Gradle (wrapper e build)** | 8.14.3 — `gradle/wrapper/gradle-wrapper.jar` versionado e execução do build | Apache-2.0 | © Gradle, Inc. <https://github.com/gradle/gradle/blob/master/LICENSE> · `licenses/Apache-2.0.txt` |
-| **Android Gradle Plugin** | 8.13.0 (`gradle/libs.versions.toml`) | Apache-2.0 | © Android Open Source Project / Google. <https://developer.android.com/build/releases/gradle-plugin> · `licenses/Apache-2.0.txt` |
+| **Gradle (wrapper e build)** | 9.6.1 — `gradle/wrapper/gradle-wrapper.jar` versionado e execução do build | Apache-2.0 | © Gradle, Inc. <https://github.com/gradle/gradle/blob/master/LICENSE> · `licenses/Apache-2.0.txt` |
+| **Android Gradle Plugin** | 9.5.3 (`gradle/libs.versions.toml`; Kotlin embutido) | Apache-2.0 | © Android Open Source Project / Google. <https://developer.android.com/build/releases/gradle-plugin> · `licenses/Apache-2.0.txt` |
 | **Kotlin Gradle plugin** | 2.2.21 (`gradle/libs.versions.toml`) | Apache-2.0 | © JetBrains. <https://github.com/JetBrains/kotlin/blob/master/license/LICENSE.txt> · `licenses/Apache-2.0.txt` |
 
 ## Ativos de teste (WAVs sintetizados por TTS da OpenAI)

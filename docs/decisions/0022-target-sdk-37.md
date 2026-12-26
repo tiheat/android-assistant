@@ -24,6 +24,8 @@ plataformas 36.1 e 37.0 (Android 17) e `build-tools` 37.0.0; o AGP é o 8.13.0.
   empacota e passa nos testes. Subir o AGP (e Gradle/Kotlin/Compose junto) é uma mudança grande e
   arriscada que não cabe numa correção de publicação; em vez disso `gradle.properties` ganhou
   `android.suppressUnsupportedCompileSdk=37.0`, que **deve sair** quando o AGP for atualizado.
+  **Atualização:** o AGP subiu para 9.5.3 (suporta a API 37) e o suppress saiu do `gradle.properties`
+  no [ADR 0028](0028-agp-9-r8-otimizado.md).
   Alternativa descartada: ficar no 36 (menos risco, mas só adia a exigência do ano que vem e deixa de
   testar o comportamento do 37 que a Play vai cobrar).
 - **CI:** `platforms;android-37.0` e `build-tools;37.0.0` nos workflows `ci`, `android-instrumented`,

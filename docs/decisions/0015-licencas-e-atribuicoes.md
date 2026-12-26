@@ -59,7 +59,7 @@ nos ADRs do `main` e dos PRs abertos.
   List embutida sujeita a **MPL-2.0** (aviso preservado em `licenses/OkHttp-PublicSuffix-NOTICE.txt`);
   Okio **3.6.0**, Guava listenablefuture **1.0** e JetBrains annotations **23.0.0** (Apache-2.0);
   JUnit 4.13.2 (EPL-1.0, teste), Hamcrest core 1.3 (BSD 3-Clause, teste), MockWebServer/
-  coroutines-test (Apache-2.0, teste); Gradle 8.14.3, AGP 8.13.0 e Kotlin Gradle plugin 2.2.21
+  coroutines-test (Apache-2.0, teste); Gradle 9.6.1, AGP 9.5.3 (Kotlin embutido; eram 8.14.3 e 8.13.0 até o [ADR 0028](0028-agp-9-r8-otimizado.md)) e Kotlin Gradle plugin 2.2.21
   (Apache-2.0, só build).
 - **Licença correta dos modelos openWakeWord:** os três modelos pré-treinados usados
   (`hey_jarvis_v0.1.onnx`, `melspectrogram.onnx` e `embedding_model.onnx`) são © David Scripka,

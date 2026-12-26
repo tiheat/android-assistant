@@ -23,7 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 9.6.1)
         uses: jdx/mise-action@v5
 
       - name: Cache do Gradle

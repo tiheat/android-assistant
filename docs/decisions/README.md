@@ -67,6 +67,7 @@ versionado junto do código.
 | [0025](0025-r8-minify-release.md) | R8 no release: minify/ofuscação (full mode), `shrinkResources`, keep só para JNI do sherpa-onnx/ORT, mapping ao Sentry | em andamento (check, `release-smoke` API 37 e LLM fake/download no API 30 verdes; dex −84%, APK −5,3%; Whisper com fala, upload do mapping e A32 `verificar`; entra no 0.1.4, que vai ao teste interno para essa validação; o 0.1.3 saiu sem R8) |
 | [0026](0026-ferramentas-agente-fases-3-4.md) | Ferramentas do agente, fases 3 e 4: `solicitar_desbloqueio` e pedido pendente (2 min, mesmo período de bloqueio, `requestDismissKeyguard` + `ACTION_USER_PRESENT`, retomada desbloqueada sem confirmação extra), escrita por risco (reversível × sensível pelos argumentos; desconhecida = sensível) e confirmação por voz no aparelho (5 s após a cauda de 300 ms; silêncio/ambíguo = não) | em andamento (JVM e emulador; LiteLLM/HA reais, bouncer e voz no A32/S23 `verificar`) |
 | [0027](0027-wake-word-oi-lume-microwakeword.md) | Wake word "oi, lume" com microWakeWord (modelo próprio Apache-2.0, dados permissivos, treino no Mac) | em andamento — etapa 1 concluída: pipeline em `tools/wakeword/`; candidato v3 (61 KB) ainda abaixo do `hey_jarvis` no teste com voz desconhecida; motor padrão inalterado; integração e A32 pendentes |
+| [0028](0028-agp-9-r8-otimizado.md) | AGP 9.5.3 + Gradle 9.6.1 (Kotlin embutido, sem suppress do `compileSdk` 37); R8 com redução de recursos otimizada e reempacotamento de classes (padrões do AGP 9, sem opt-out); tabela de símbolos nativos no AAB (`SYMBOL_TABLE`, NDK 30.0 fixado; só o JNI Java do ORT contribui) | em andamento (check, `release-inspect` e smokes no emulador API 37; dex −3,4%; Play Console da próxima versão e A32 `verificar`) |
 
 ¹ Wake surface em background e continuidade da conversa validadas no A32; tela bloqueada validada
 em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper tiny medida offline no
@@ -153,6 +154,12 @@ em emulador, confirmação no A32 pendente (`verificar`). Qualidade do Whisper t
   11 arquivos, 34 testes executados, 3 pulados permitidos e 0 falhas.
 
 ### Em andamento
+
+- **AGP 9 e R8 otimizado** (`openchamber/chore-agp-9-r8-otimizado`): AGP 9.5.3 + Gradle 9.6.1 com
+  Kotlin embutido, sem o suppress do `compileSdk` 37; o R8 passa a usar a redução de recursos
+  otimizada e o reempacotamento de classes apontados pelo Play Console na 0.1.5, e o AAB leva a
+  tabela de símbolos nativos (só o JNI Java do ORT tem símbolos; sherpa/ORT já vêm stripped).
+  Play Console da próxima versão e A32 `verificar`. [ADR 0028](0028-agp-9-r8-otimizado.md).
 
 - **Ferramentas do agente — fases 3 e 4** (`openchamber/feat-agentic-phases-3-4`): bloqueado, o
   agente chama `solicitar_desbloqueio` (ou pede uma ferramenta não permitida) e o app fala "Preciso

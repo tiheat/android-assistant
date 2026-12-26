@@ -266,7 +266,7 @@ jobs:
           VERSION_CODE: ${{ needs.plan.outputs.version_code }}
         run: python3 -I workflow-tools/.github/scripts/play-publish.py check --version-code "$VERSION_CODE"
 
-      - name: Instala ferramentas do mise (JDK 17 e Gradle 8.14.3)
+      - name: Instala ferramentas do mise (JDK 17 e Gradle 9.6.1)
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           cache: false
@@ -278,10 +278,12 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Instala componentes do Android SDK (platform 37.0, build-tools 37.0.0)
+      # NDK só para strip/objcopy dos .so e a tabela de símbolos nativos do AAB (ndkVersion em
+      # app/build.gradle.kts, ADR 0028); já vem na imagem ubuntu-latest, aqui fica garantido.
+      - name: Instala componentes do Android SDK (platform 37.0, build-tools 37.0.0, NDK 30.0)
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;30.0.16248370
 
       - name: Restaura o AAR do sherpa-onnx do cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -337,7 +337,7 @@ novo: [docs/sentry.md](docs/sentry.md).
 
 ## Requisitos
 
-- JDK 17 e Gradle 8.14.3 via `mise install` (ver `mise.toml`)
+- JDK 17 e Gradle 9.6.1 via `mise install` (ver `mise.toml`); AGP 9.5.3 com Kotlin embutido ([ADR 0028](docs/decisions/0028-agp-9-r8-otimizado.md))
 - Android SDK com `platforms;android-37.0` e `build-tools;37.0.0` (`ANDROID_HOME` apontando para o SDK)
 - O AAR do sherpa-onnx 2.0.4 (variante com ORT estático) não está no Maven Central: `mise run deps` baixa para `app/libs/` (SHA-256 conferido); as outras tasks já dependem dela.
 - Os testes JVM do openWakeWord usam os modelos reais: `mise run oww-models` baixa em `app/build/oww-models` (dependência de `test`/`check`; sem eles o teste é pulado).

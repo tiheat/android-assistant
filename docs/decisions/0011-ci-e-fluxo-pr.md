@@ -23,7 +23,7 @@ pull_request).
 - **Gatilhos:** `ci.yml` e `design-guardrails.yml` rodam em **`pull_request` para `main`**, em
   **`push` apenas na `main`** (validação pós-merge) e manualmente (**`workflow_dispatch`**). Push
   em branch de feature não dispara, só o PR (PR #8).
-- **`ci.yml`:** `ubuntu-latest`; instala JDK 17 e Gradle 8.14.3 pelo `mise.toml`
+- **`ci.yml`:** `ubuntu-latest`; instala JDK 17 e Gradle 9.6.1 (era 8.14.3 até o [ADR 0028](0028-agp-9-r8-otimizado.md)) pelo `mise.toml`
   (`jdx/mise-action`), componentes do Android SDK (`platform-tools`, `platforms;android-37.0`,
   `build-tools;37.0.0`; eram 35 e 36.0.0 até o [ADR 0022](0022-target-sdk-37.md)), cache do Gradle, cache de `app/libs` + `app/build/oww-models` (chave pelo
   hash do `mise.toml`) e roda **`mise run check`** (`testDebugUnitTest` com os modelos reais do
