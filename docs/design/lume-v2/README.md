@@ -25,7 +25,7 @@ implementados na camada `com.tiago.androidassistant.ui.designsystem` (o `applica
 6. **Carinha em todos os estados** (desligado, baixando, ouvindo, capturando, transcrevendo,
    pensando, falando, erro, sem permissão) com movimento comedido só nas fases ativas (piscar e
    orelhas 4,8 s; boca 0,8–0,9 s; pontinhos 1,3 s), estados passivos estáticos, sem morph; desde a issue #82 o corpo/halo respiram e os dois anéis variam raio/alpha de leve (ADR 0009); fallback estático com “remover animações” e fora de primeiro plano.
-7. **Painel do assistente:** só **Abrir** (primário) e **Fechar** (mute); sem “Cancelar”, “Falar de
+7. **Painel do assistente:** sem botões desde a issue #94 ([ADR 0031](../../decisions/0031-interacao-continua-e-modalidade.md); antes só **Abrir** e **Fechar**); sem “Cancelar”, “Falar de
    novo” ou retry no erro. Fechar e toque fora param a fala e fecham; arrastar para cima no
    handle/cabeçalho abre o app (folha segue o dedo, ≥ 96 dp ou ≥ 600 dp/s, saída 220 ms, entrada do
    app 240 ms, volta com mola sem quique). O painel mostra só a invocação atual.
@@ -134,7 +134,7 @@ Estados das Fases 3/4 (ADR 0026), só com tokens/componentes existentes (nenhum 
   e só a nota aparece.
 - **Pedido expirado / descartado / desbloqueio não confirmado:** `LumeNote` (`Lock`) informativa em
   vez do cartão de erro do painel.
-- Prints: `confirm`, `panel-confirming`, `panel-awaiting-unlock`, `panel-unlock-expired` e
+- Prints: `transcribe-text`, `transcribe-chat` (issue #98), `confirm`, `panel-confirming`, `panel-awaiting-unlock`, `panel-unlock-expired` e
   `settings-agent-locked-writes` ([`previews/fases-3-4/`](previews/fases-3-4/)).
 
 ### Conversa do modo agêntico

@@ -48,7 +48,6 @@ import com.tiago.androidassistant.ui.assistant.AssistantViewModel
 import com.tiago.androidassistant.ui.assistant.AutoScrollToEnd
 import com.tiago.androidassistant.ui.assistant.ConversationScroll
 import com.tiago.androidassistant.ui.assistant.ConversationItem
-import com.tiago.androidassistant.ui.assistant.PanelAction
 import com.tiago.androidassistant.ui.assistant.PanelPhase
 import com.tiago.androidassistant.ui.designsystem.AppTheme
 import com.tiago.androidassistant.ui.designsystem.LumeActionRow
@@ -132,7 +131,7 @@ class AssistActivity : ComponentActivity() {
                 // Tela acesa só durante uma interação (e o preparo de uma invocação). Com a
                 // escuta sempre ligada a sessão nunca acaba: isSessionActive manteria a tela
                 // acesa para sempre.
-                viewModel.uiState.collect { keepScreenOn(it.status.isTurnActive || it.status is AssistantState.Preparing) }
+                viewModel.uiState.collect { keepScreenOn(it.status.isTurnActive || it.status == AssistantState.SpeakingListening || it.status is AssistantState.Preparing) }
             }
         }
         lifecycleScope.launch {
@@ -354,8 +353,6 @@ internal fun AssistPanel(
     val exchange = remember(ui.messages, since) { AssistPanelPresentation.exchange(ui.messages, since) }
     val phase = AssistPanelPresentation.phase(ui.status, ui.notice, ui.micPermissionDenied)
     val header = AssistPanelPresentation.header(phase, ui.status, ui.micPermissionDenied, ui.awaitingUnlock)
-    var closeSignal by remember { mutableIntStateOf(0) }
-    var openSignal by remember { mutableIntStateOf(0) }
     LumeAssistSheet(
         closeLabel = stringResource(R.string.assist_scrim_close),
         openLabel = stringResource(R.string.assist_open_description),
@@ -364,12 +361,10 @@ internal fun AssistPanel(
         onDismissStart = onDismissStart,
         onDismissed = onDismissed,
         onOpen = onOpen,
-        closeSignal = closeSignal,
-        openSignal = openSignal,
         resetKey = resetKey,
         header = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LumeOrb(header.orb, AppTheme.sizes.orbPanel, ringed = false)
+                LumeOrb(header.orb, AppTheme.sizes.orbPanel, ringed = false, ears = header.ears)
                 LumeHSpace(AppTheme.spacing.sm)
                 Column(
                     Modifier
@@ -420,27 +415,6 @@ internal fun AssistPanel(
                 PanelPhase.TRANSCRIBING -> LumeNote(stringResource(R.string.assist_note_privacy_transcribe), icon = LumeIcons.Lock)
                 PanelPhase.SPEAKING -> LumeNote(stringResource(R.string.assist_note_speaking), icon = LumeIcons.Headphones)
                 PanelPhase.THINKING -> Unit
-            }
-        },
-        actions = {
-            LumeActionRow {
-                for (action in AssistPanelPresentation.actions) {
-                    when (action) {
-                        PanelAction.OPEN -> LumeButton(
-                            stringResource(R.string.assist_open_app),
-                            onClick = { openSignal++ },
-                            compact = true,
-                            modifier = Modifier.weight(1.55f),
-                        )
-                        PanelAction.CLOSE -> LumeButton(
-                            stringResource(R.string.assist_close),
-                            onClick = { closeSignal++ },
-                            variant = LumeButtonVariant.MUTE,
-                            compact = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
             }
         },
     )

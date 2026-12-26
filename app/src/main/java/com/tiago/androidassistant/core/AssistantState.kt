@@ -34,6 +34,13 @@ sealed interface AssistantState {
     data object Speaking : AssistantState
 
     /**
+     * O texto da resposta já está completo na tela e o TTS ainda fala o resto (ADR 0031): o turno
+     * acabou, a sessão já aceita wake word e texto (o novo pedido interrompe a fala) e [Parar]
+     * só cala a fala. Sem fala restante vira [Listening].
+     */
+    data object SpeakingListening : AssistantState
+
+    /**
      * Pergunta de confirmação de uma ação sensível já falada: microfone reaberto (sem wake word)
      * por [AssistantConfig.confirmWindowMs] esperando "sim" ou "não" (ADR 0026).
      */
@@ -51,6 +58,44 @@ val AssistantState.isTurnActive: Boolean
 /** `true` enquanto há sessão de escuta (do preparo até parar). */
 val AssistantState.isSessionActive: Boolean
     get() = this != AssistantState.Stopped && this !is AssistantState.Error
+
+// Disponibilidade (ADR 0031): fonte única do que cada fase aceita. O controlador decide por aqui
+// se aceita o texto; tela, painel e notificação mostram as orelhas e o Parar pelos mesmos valores.
+
+/**
+ * Envio de mensagem aceito: sem sessão (responde só na tela), esperando a wake word ou com a
+ * resposta já completa e o TTS terminando (a mensagem interrompe a fala).
+ */
+val AssistantState.acceptsText: Boolean
+    get() = this == AssistantState.Stopped || this is AssistantState.Error ||
+        this == AssistantState.Listening || this == AssistantState.SpeakingListening
+
+/**
+ * Lume ativo e disponível para ouvir ou receber mensagem: as **orelhas** do orbe aparecem
+ * (esperando a wake word, ouvindo o comando/a confirmação ou falando com a interação já liberada).
+ */
+val AssistantState.isAvailable: Boolean
+    get() = this == AssistantState.Listening || this == AssistantState.SpeakingListening ||
+        this is AssistantState.Capturing || this is AssistantState.Confirming
+
+/**
+ * Ação **Parar** da resposta: pensando/gerando texto (interrompe o turno) ou falando (cala a fala;
+ * resposta já completa fica inteira no histórico).
+ */
+val AssistantState.canStopReply: Boolean
+    get() = this == AssistantState.Thinking || this == AssistantState.Speaking || this == AssistantState.SpeakingListening
+
+/**
+ * Como o pedido chegou (ADR 0031): só [VOICE] responde em voz alta. Definida na origem (wake word,
+ * invocação, texto digitado) e guardada no pedido pendente para a retomada depois do desbloqueio.
+ */
+enum class InputModality {
+    /** Wake word, invocação do sistema ou retomada de um pedido falado: fala a resposta (TTS). */
+    VOICE,
+
+    /** Texto digitado: resposta só na tela, sem TTS, tom nem foco de áudio. */
+    TEXT,
+}
 
 enum class MessageRole { USER, ASSISTANT }
 
@@ -152,6 +197,14 @@ data class AssistantConfig(
     val wakeLockRefreshMs: Long = 5 * 60_000,
     /** Espera depois do fim do TTS antes de reabrir o microfone (cauda do alto-falante). */
     val reopenMicDelayMs: Long = 300,
+    /** Quanto a fala transcrita fica no campo do composer antes do envio automático (issue #98). */
+    val voiceDraftHoldMs: Long = 400,
+    /**
+     * Termos da wake word (minúsculas). Resposta que cita um deles mantém o microfone fechado
+     * enquanto a fala da resposta completa termina (ADR 0031): o KWS não dispara com o próprio eco.
+     * Ao trocar a wake word (ADR 0027), inclua os termos dela aqui.
+     */
+    val wakeEchoTerms: List<String> = listOf("lume"),
     /**
      * Voltas de ferramentas por turno (ADR 0024): depois disso, um novo pedido de ferramenta
      * encerra o turno com aviso. O teto total continua sendo [replyTimeoutMs].

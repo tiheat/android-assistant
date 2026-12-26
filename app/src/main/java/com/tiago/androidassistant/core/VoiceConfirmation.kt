@@ -71,6 +71,8 @@ data class PendingUnlock(
     val lockPeriod: Long,
     val createdAtMs: Long,
     val expiresAtMs: Long,
+    /** Como o pedido original chegou: a retomada só fala se ele foi por voz (ADR 0031). */
+    val modality: InputModality = InputModality.VOICE,
 ) {
     fun isExpired(nowMs: Long): Boolean = nowMs >= expiresAtMs
 

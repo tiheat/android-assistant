@@ -44,6 +44,8 @@ data class AssistantUiState(
     val alwaysListening: Boolean = false,
     /** Há um pedido esperando o desbloqueio do celular (ADR 0026). */
     val awaitingUnlock: Boolean = false,
+    /** Fala já transcrita (wake word ou microfone) que o composer mostra antes do envio automático (issue #98). */
+    val voiceDraft: String? = null,
 )
 
 /** Liga/desliga o foreground service de escuta (abstraído para não segurar Context na VM). */
@@ -78,8 +80,13 @@ class AssistantViewModel(
         controller.messages,
         controller.notice,
         settings.map<AppSettings, Boolean?> { it.isConfigured }.catch { emit(false) },
-        combine(local, preference.alwaysListening.catch { emit(false) }, controller.pendingUnlock, ::Triple),
-    ) { status, messages, notice, configured, (ui, always, pending) ->
+        combine(
+            combine(local, preference.alwaysListening.catch { emit(false) }, controller.pendingUnlock, ::Triple),
+            controller.voiceDraft,
+            ::Pair,
+        ),
+    ) { status, messages, notice, configured, (triple, draft) ->
+        val (ui, always, pending) = triple
         AssistantUiState(
             status = status,
             messages = messages,
@@ -88,6 +95,7 @@ class AssistantViewModel(
             micPermissionDenied = ui.micDenied,
             alwaysListening = always,
             awaitingUnlock = pending != null,
+            voiceDraft = draft,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState())
 
@@ -159,6 +167,15 @@ class AssistantViewModel(
     }
 
     fun cancelTurn() = controller.cancelTurn()
+
+    /**
+     * Microfone do composer (issue #94): captura um comando falado agora, sem wake word (mesmo
+     * caminho da invocação: sessão de uma interação ou antecipa a escuta contínua). Pedido por voz,
+     * então a resposta é falada (ADR 0031). Chamado com RECORD_AUDIO concedida.
+     */
+    fun startVoiceCommand() {
+        local.value = LocalUi(startError = service.invoke())
+    }
 
     fun sendText(text: String) = controller.submitText(text)
 

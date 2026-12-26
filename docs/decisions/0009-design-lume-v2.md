@@ -49,7 +49,7 @@ mensagens de erro. Em 22/12/2026 o usuário aprovou a especificação (snapshot 
    pensando, falando, erro, sem permissão; e os 5 do painel) com movimento comedido só nas fases
    ativas, passivos estáticos, sem pulsos de anéis nem morph, fallback estático com “remover
    animações” e fora de primeiro plano (`RESUMED`).
-8. **Painel:** só **Abrir** (primário) e **Fechar** (mute); removidos “Cancelar” e “Falar de novo”;
+8. **Painel:** (atualizado pelo [ADR 0031](0031-interacao-continua-e-modalidade.md): sem botões desde a issue #94, só gestos e ações do TalkBack) só **Abrir** (primário) e **Fechar** (mute); removidos “Cancelar” e “Falar de novo”;
    erro sem retry. Fechar e toque fora param a fala/cancelam o turno e fecham (160 ms); arrastar
    para cima no handle/cabeçalho abre o app (folha segue o dedo, `progress = dy/220 dp`, escala
    1→0,96, scrim 38%→24%; abre com ≥ **96 dp** ou ≥ **600 dp/s**; saída 220 ms; app entra em

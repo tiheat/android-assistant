@@ -103,7 +103,8 @@ fun LumeAssistSheet(
     resetKey: Int = 0,
     header: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
-    actions: @Composable ColumnScope.() -> Unit,
+    /** Botões opcionais no rodapé; o painel do assistente não tem nenhum (issue #94: só gestos). */
+    actions: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = AppTheme.colors
     val gesture = AppTheme.gesture
@@ -222,7 +223,11 @@ fun LumeAssistSheet(
                             )
                             .semantics {
                                 testTag = LumePanelTags.DRAG_HANDLE
-                                customActions = listOf(CustomAccessibilityAction(openLabel) { confirmOpen(); true })
+                                // Sem botões (issue #94): abrir e fechar também como ações do TalkBack.
+                                customActions = listOf(
+                                    CustomAccessibilityAction(openLabel) { confirmOpen(); true },
+                                    CustomAccessibilityAction(closeLabel) { close(); true },
+                                )
                             },
                     ) {
                         Box(Modifier.fillMaxWidth().height(AppTheme.sizes.touchTarget - AppTheme.spacing.md), contentAlignment = Alignment.Center) {

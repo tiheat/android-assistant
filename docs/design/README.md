@@ -148,6 +148,34 @@ As previews fazem parte do código e passam pelo mesmo guardrail: nada de cores/
 
 `LumeOrb` anima, além da expressão por fase, a **respiração** do corpo/halo, os **dois anéis** (externo: alpha 0,18→0,50, raio −3%, 6,2 s; interno: alpha 0,42→0,62, raio +3%, 7,4 s, defasado meio ciclo), um **arco de brilho de 100°** girando no anel externo (16 s) e a **forma orgânica do corpo** (ondas de 2 e 3 lobos ±2,2%/±1,6% em 9 s/−13 s e giro lento em 40 s; a carinha não gira). Opção A "Equilibrada" escolhida pelo usuário entre A/B/C ([proposta](proposta-movimento-lume.md), issue #82). Tokens `motion.orbBreath*`, `ringOuter*`, `ringInner*`, `ringArc*`, `bodyWave*`, `bodySpinMs` em `LumeMotion` (tabela em [lume-v2/design-system.md](lume-v2/design-system.md)); mesma cor única do Lume. Estados: animado só RESUMED e sem "remover animações" (`rememberAmbientMotionEnabled()`); fora disso, desenho estático idêntico ao original; `DOWNLOAD` fica estático. Previews: `listen` (estático) e `listen-motion` no catálogo. Decisão: [ADR 0009](../decisions/0009-design-lume-v2.md).
 
+## Disponibilidade: orelhas e Parar
+
+Decisão no [ADR 0031](../decisions/0031-interacao-continua-e-modalidade.md); especificação visual
+na [seção 4 do design-system.md](lume-v2/design-system.md#4-orbe-e-estados) (regra das orelhas) e no
+componente Composer.
+
+- **Orelhas = o Lume ouve ou recebe mensagem agora.** Visíveis esperando a wake word, ouvindo o
+  comando/confirmação e falando uma resposta já completa (estado `SpeakingListening`); ocultas
+  pensando, falando com o texto ainda chegando, transcrevendo, desligado, baixando e em erro. Uma
+  só regra (`AssistantState.isAvailable`) alimenta o controlador, a tela, o painel e as mini ondas
+  do selo; não recalcule por fase na tela.
+- **Botão do composer, um slot só (issue #94):** com texto, **Enviar** (em qualquer estado; durante
+  um turno a mensagem o interrompe e substitui); sem texto, **microfone** (começa a captura de um
+  comando falado, pedindo a permissão se faltar), **ouvindo** (mini ondas do selo animadas) enquanto
+  captura/transcreve/confirma — tocar cancela — e **Parar** pensando/gerando/falando. Não há
+  Parar/Cancelar na base (lá só iniciar/tentar de novo/“Parar escuta”). A notificação mantém
+  “Parar”/“Cancelar”.
+- **Fala no composer, um só jeito (issue #98):** wake word e microfone têm a mesma apresentação.
+  Transcrevendo sem texto, o hint do campo é “Transcrevendo…” (o TalkBack o lê); chegando a fala,
+  ela é escrita no campo e enviada sozinha logo depois (sem balão separado, botão ainda “ouvindo”,
+  campo sem edição até o envio). Previews: `transcribe` (hint) e `transcribe-text` (fala no campo).
+- **Painel sem botões (issue #94):** sem Abrir/Fechar; tocar fora ou voltar fecha e cala a fala,
+  arrastar para cima abre o app; TalkBack tem o scrim “Fechar o painel” e as ações “Abrir o app” e
+  “Fechar o painel” no cabeçalho. Confirmação e desbloqueio não mudam.
+- **Falando e já ouvindo:** selo “Falando…” com mini ondas em movimento, orelhas, e o subtítulo
+  diz que dá para chamar pela wake word ou digitar para interromper.
+- Prints: [`lume-v2/previews/interacao-continua/`](lume-v2/previews/interacao-continua/).
+
 ## Ícone e splash do Lume
 
 Decisão no [ADR 0021](../decisions/0021-rebrand-lume.md). Conceito **A, a carinha do Lume**. O ícone

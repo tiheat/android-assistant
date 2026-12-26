@@ -11,9 +11,11 @@
     <string name="assistant_service_thinking">Pensando…</string>
     <string name="assistant_service_confirming">Esperando sua confirmação…</string>
     <string name="assistant_service_speaking">Falando…</string>
+    <string name="assistant_service_speaking_listening">Falando… diga “oi, Lume” para interromper</string>
     <string name="assistant_service_error">Erro: %1$s</string>
     <string name="assistant_service_stop">Parar</string>
     <string name="assistant_service_cancel">Cancelar</string>
+    <string name="assistant_service_stop_reply">Parar</string>
     <string name="assistant_wake_channel">Painel do Lume</string>
     <string name="assistant_wake_title">Lume ouvindo</string>
     <string name="assistant_wake_text">Toque para ver o painel do Lume.</string>

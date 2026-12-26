@@ -10,9 +10,13 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -56,7 +60,7 @@ class LumeSemanticsDeviceTest {
     }
 
     @Test
-    fun painelTemSoAbrirEFecharEScrimFechaComRotulo() {
+    fun painelSemBotoesEScrimFechaComRotulo() {
         var dismissed = 0
         var opened = 0
         compose.setContent {
@@ -70,8 +74,9 @@ class LumeSemanticsDeviceTest {
                 )
             }
         }
-        compose.onNodeWithText("Abrir").assertHasClickAction()
-        compose.onNodeWithText("Fechar").assertHasClickAction()
+        // Issue #94: painel minimalista, sem Abrir/Fechar/Cancelar; gestos e ações do TalkBack.
+        compose.onAllNodesWithText("Abrir").assertCountEquals(0)
+        compose.onAllNodesWithText("Fechar").assertCountEquals(0)
         compose.onAllNodesWithText("Cancelar").assertCountEquals(0)
         compose.onAllNodesWithText("Falar de novo").assertCountEquals(0)
         compose.onAllNodes(politeLiveRegion).assertCountEquals(1)
@@ -104,21 +109,50 @@ class LumeSemanticsDeviceTest {
         }
         val handle = compose.onNodeWithTag(LumePanelTags.DRAG_HANDLE)
         val actions = handle.fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(listOf("Abrir o app"), actions.map { it.label })
+        assertEquals(listOf("Abrir o app", "Fechar o painel"), actions.map { it.label })
         // Arraste de 300 dp no topo da folha: passa do limite de 96 dp.
         handle.performTouchInput { swipe(center, Offset(center.x, center.y - 300.dp.toPx()), durationMillis = 300) }
         compose.waitUntil(3_000) { opened == 1 }
     }
 
     @Test
-    fun botaoFecharCancelaComoTocarFora() {
+    fun acaoAcessivelFecharEquivaleATocarFora() {
         var dismissed = 0
         compose.setContent {
             LumeTheme(reducedMotion = true) {
                 AssistPanel(AssistantUiState(status = AssistantState.Thinking), 0L, { dismissed++ }, {}, {})
             }
         }
-        compose.onNodeWithText("Fechar").performClick()
+        val handle = compose.onNodeWithTag(LumePanelTags.DRAG_HANDLE)
+        val close = handle.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Fechar o painel" }
+        compose.runOnIdle { close.action() }
         compose.waitUntil(3_000) { dismissed == 1 }
+    }
+
+    @Test
+    fun composerTrocaMicrofoneOuvindoEnviarEParar() {
+        var voice = 0
+        var cancel = 0
+        var state by androidx.compose.runtime.mutableStateOf<AssistantState>(AssistantState.Listening)
+        compose.setContent {
+            LumeTheme(reducedMotion = true) {
+                AssistantContent(
+                    AssistantUiState(status = state, configured = true),
+                    ignoringBattery = true,
+                    actions = AssistantActions(onVoice = { voice++ }, onCancel = { cancel++ }),
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Falar um comando").performClick()
+        assertEquals(1, voice)
+        state = AssistantState.Capturing()
+        compose.onNodeWithContentDescription("Ouvindo. Toque para cancelar").performClick()
+        state = AssistantState.Thinking
+        compose.onNodeWithContentDescription("Parar a resposta").performClick()
+        assertEquals(2, cancel)
+        // Sem botão Parar extra abaixo do input.
+        compose.onAllNodesWithText("Parar").assertCountEquals(0)
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("oi")
+        compose.onNodeWithContentDescription("Enviar").assertHasClickAction()
     }
 }

@@ -55,6 +55,7 @@ import com.tiago.androidassistant.ui.designsystem.LumeButton
 import com.tiago.androidassistant.ui.designsystem.LumeButtonVariant
 import com.tiago.androidassistant.ui.designsystem.LumeCard
 import com.tiago.androidassistant.ui.designsystem.LumeComposer
+import com.tiago.androidassistant.ui.designsystem.LumeComposerButton
 import com.tiago.androidassistant.ui.designsystem.LumeIconButton
 import com.tiago.androidassistant.ui.designsystem.LumeIcons
 import com.tiago.androidassistant.ui.designsystem.LumeActionCard
@@ -82,6 +83,8 @@ data class AssistantActions(
     val onStop: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onSend: (String) -> Unit = {},
+    /** Microfone do composer: captura um comando falado agora (issue #94). */
+    val onVoice: () -> Unit = {},
     val onClear: () -> Unit = {},
     val onAlwaysListening: (Boolean) -> Unit = {},
     val onAllowBattery: () -> Unit = {},
@@ -99,8 +102,10 @@ fun AssistantScreen(
     val ui by viewModel.uiState.collectAsState()
     val needsLocalNetwork by viewModel.needsLocalNetwork.collectAsState()
 
-    // Pedido de permissão em curso foi para ligar o modo sempre ouvindo (não só a escuta).
+    // Pedido de permissão em curso foi para ligar o modo sempre ouvindo (não só a escuta) ou para o
+    // microfone do composer (comando falado).
     var pendingAlways by rememberSaveable { mutableStateOf(false) }
+    var pendingVoice by rememberSaveable { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) {
@@ -108,17 +113,20 @@ fun AssistantScreen(
         when {
             !AudioCapture.hasRecordPermission(context) -> viewModel.onMicPermissionDenied()
             pendingAlways -> viewModel.setAlwaysListening(true)
+            pendingVoice -> viewModel.startVoiceCommand()
             else -> viewModel.startListening()
         }
         pendingAlways = false
+        pendingVoice = false
     }
 
-    fun withPermissions(always: Boolean, action: () -> Unit) {
+    fun withPermissions(always: Boolean, voice: Boolean = false, action: () -> Unit) {
         val missing = AssistantService.missingPermissions(context, needsLocalNetwork)
         if (missing.isEmpty()) {
             action()
         } else {
             pendingAlways = always
+            pendingVoice = voice
             permissions.launch(missing.toTypedArray())
         }
     }
@@ -141,6 +149,7 @@ fun AssistantScreen(
             onStop = viewModel::stopListening,
             onCancel = viewModel::cancelTurn,
             onSend = viewModel::sendText,
+            onVoice = { withPermissions(always = false, voice = true) { viewModel.startVoiceCommand() } },
             onClear = viewModel::clearConversation,
             onAlwaysListening = ::setAlwaysListening,
             onAllowBattery = { BatteryOptimization.requestExemption(context) },
@@ -176,28 +185,42 @@ fun AssistantContent(
     actions: AssistantActions,
     modifier: Modifier = Modifier,
     typing: Boolean = WindowInsets.isImeVisible,
+    /** Texto inicial do composer (só o catálogo de previews usa). */
+    initialInput: String = "",
 ) {
     val spacing = AppTheme.spacing
     val sizes = AppTheme.sizes
     // Antes de qualquer ramo do layout: a chave posicional do rememberSaveable não muda ao girar
     // (retrato ↔ paisagem), então rascunho e posição da conversa são restaurados.
-    var input by rememberSaveable { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf(initialInput) }
     val listState = rememberLazyListState()
     AutoScrollToEnd(listState, ui.messages.size, ConversationScroll.progress(ui.messages.lastOrNull()))
     val phase = AssistantPresentation.phase(ui.status, ui.micPermissionDenied)
     val hasChat = ui.messages.isNotEmpty()
 
     val composer: @Composable () -> Unit = {
+        // Um só botão (issue #94): enviar com texto; sem texto, voz, ouvindo (toque cancela) ou Parar.
+        // Fala transcrita (wake word ou microfone) entra no campo e é enviada sozinha (issue #98): o
+        // botão segue "ouvindo" (sem segundo envio) e o campo ignora edições até o envio.
+        val drafting = ui.voiceDraft != null
+        val button = AssistantPresentation.composerButton(ui.status, input.isNotBlank() && !drafting)
         LumeComposer(
-            value = input,
-            onValueChange = { input = it },
-            placeholder = stringResource(R.string.assistant_input_hint),
-            sendDescription = stringResource(R.string.assistant_send),
-            onSend = {
-                actions.onSend(input)
-                input = ""
+            value = AssistantPresentation.composerText(input, ui.voiceDraft),
+            onValueChange = { if (!drafting) input = it },
+            placeholder = stringResource(AssistantPresentation.composerHint(ui.status)),
+            button = button,
+            buttonDescription = stringResource(AssistantPresentation.composerButtonDescription(button)),
+            onButton = {
+                when (button) {
+                    LumeComposerButton.SEND -> {
+                        actions.onSend(input)
+                        input = ""
+                    }
+                    LumeComposerButton.VOICE -> actions.onVoice()
+                    LumeComposerButton.LISTENING, LumeComposerButton.STOP -> actions.onCancel()
+                }
             },
-            sendEnabled = AssistantPresentation.canSend(ui.status) && input.isNotBlank(),
+            buttonEnabled = button != LumeComposerButton.SEND || AssistantPresentation.canSend(ui.status),
         )
     }
     val alwaysListening: @Composable () -> Unit = {
@@ -359,6 +382,7 @@ private fun Hero(
             size = AppTheme.sizes.orbHero,
             progress = progress,
             contentDescription = stringResource(R.string.assistant_orb_description, chip),
+            ears = AssistantPresentation.ears(ui.status, ui.micPermissionDenied),
         )
         Spacer(Modifier.padding(top = spacing.md))
         // Selo + título + subtítulo como uma região anunciada (P2-10: liveRegion educado).
@@ -450,6 +474,7 @@ private fun CompactHeader(ui: AssistantUiState, phase: LumeOrbPhase) {
             ringed = false,
             progress = (ui.status as? AssistantState.Preparing)?.progress,
             contentDescription = if (showChip) null else stringResource(R.string.assistant_orb_description, chip),
+            ears = AssistantPresentation.ears(ui.status, ui.micPermissionDenied),
         )
         if (showChip) {
             Spacer(Modifier.padding(top = AppTheme.spacing.xs))
@@ -506,13 +531,8 @@ private fun MainActions(status: AssistantState, actions: AssistantActions) {
                     modifier = Modifier.weight(1f),
                 )
                 MainAction.RETRY -> LumeButton(stringResource(R.string.assistant_retry), actions.onStart, modifier = Modifier.weight(1f))
-                MainAction.CANCEL -> LumeButton(
-                    stringResource(R.string.assistant_cancel),
-                    actions.onCancel,
-                    variant = LumeButtonVariant.WARM,
-                    icon = LumeIcons.Close,
-                    modifier = Modifier.weight(1f),
-                )
+                // Ação do turno só no composer (issue #94); a base não repete Parar/Cancelar.
+                MainAction.CANCEL, MainAction.STOP_REPLY -> Unit
                 MainAction.STOP -> LumeButton(
                     stringResource(R.string.assistant_stop_listening),
                     actions.onStop,

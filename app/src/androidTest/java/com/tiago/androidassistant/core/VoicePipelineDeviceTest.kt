@@ -1,6 +1,7 @@
 package com.tiago.androidassistant.core
 
 import com.tiago.androidassistant.e2e.Full
+import com.tiago.androidassistant.e2e.isSpeakingPhase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tiago.androidassistant.audio.AudioCapture
 import com.tiago.androidassistant.audio.concat
@@ -138,13 +139,12 @@ class VoicePipelineDeviceTest {
             val afterReply = withTimeout(60_000) {
                 controller.state.first { s ->
                     if (s == AssistantState.Thinking) thought = true
-                    s == AssistantState.Speaking || (thought && s == AssistantState.Listening)
+                    s.isSpeakingPhase || (thought && s == AssistantState.Listening)
                 }
             }
-            assertEquals(
+            assertTrue(
                 "voltou a ouvir sem falar (aviso: ${controller.notice.value}; estados: $states)",
-                AssistantState.Speaking,
-                afterReply,
+                afterReply.isSpeakingPhase,
             )
             withTimeout(60_000) { controller.state.first { it == AssistantState.Listening } }
 
@@ -160,9 +160,10 @@ class VoicePipelineDeviceTest {
 
             val seen = states.map { it::class.simpleName }.distinct()
             log("estados vistos: $seen")
-            for (expected in listOf("Preparing", "Listening", "Capturing", "Transcribing", "Speaking")) {
+            for (expected in listOf("Preparing", "Listening", "Capturing", "Transcribing")) {
                 assertTrue("faltou $expected em $seen", expected in seen)
             }
+            assertTrue("faltou a fala em $seen", "Speaking" in seen || "SpeakingListening" in seen)
         } finally {
             controller.stop()
             withTimeout(10_000) { controller.state.first { it == AssistantState.Stopped } }

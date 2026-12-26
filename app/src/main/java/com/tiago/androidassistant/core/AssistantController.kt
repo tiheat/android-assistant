@@ -64,6 +64,7 @@ import com.tiago.androidassistant.observability.stage
 import com.tiago.androidassistant.observability.stageResult
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -95,6 +96,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
@@ -111,15 +113,27 @@ import java.util.concurrent.atomic.AtomicLong
  *    [SttRoutingEngineLoader]); texto vazio volta a escutar.
  * 4. **Thinking**: histórico + pergunta vão ao [ChatClient] em streaming; os deltas
  *    aparecem em [messages] e alimentam o [StreamingTts] frase a frase (**Speaking**).
- * 5. Fim da fala → espera [AssistantConfig.reopenMicDelayMs] → reabre o microfone.
+ * 5. Texto da resposta completo (ADR 0031) → o turno termina e, se o TTS ainda fala, a sessão
+ *    passa a [AssistantState.SpeakingListening]: depois de [AssistantConfig.reopenMicDelayMs]
+ *    o microfone reabre para o KWS e o texto digitado volta a ser aceito, com a fala terminando
+ *    em segundo plano ("cauda"). Sem fala restante, direto para [AssistantState.Listening].
  *
- * Wake lock parcial e foco de áudio da wake word até voltar a escutar; sem foco
+ * Wake lock parcial e foco de áudio da wake word até a fala acabar; sem foco
  * (ligação em curso) a resposta fica só na tela. Falhas no caminho de voz tocam um tom
  * de erro ([AudioCues.onError]) além do aviso; LLM/TTS têm teto [AssistantConfig.replyTimeoutMs].
  *
- * Decisões: sem barge-in (microfone fechado enquanto transcreve/pensa/fala, evita
- * eco do alto-falante no KWS/VAD; interrupção só por [cancelTurn]); foco de áudio
- * transitório com ducking da wake word até a volta a escutar; histórico só em
+ * Modalidade (ADR 0031): só pedido por voz ([InputModality.VOICE]: wake word, invocação, retomada
+ * de pedido falado) fala a resposta; texto digitado responde só na tela, sem foco de áudio, TTS
+ * nem tom, mesmo com a escuta contínua.
+ *
+ * Decisões: microfone fechado enquanto transcreve/pensa e enquanto o texto da resposta ainda chega
+ * (evita eco no KWS/VAD; interrupção por [cancelTurn]). Na cauda da fala o KWS escuta, com duas
+ * defesas contra eco: se a resposta cita a wake word ([AssistantConfig.wakeEchoTerms]) o
+ * microfone fica fechado até a fala acabar (só texto e Parar valem); e a wake word ouvida na
+ * cauda primeiro cala o TTS, espera a cauda do alto-falante e descarta o áudio antes de capturar
+ * o comando. Um novo pedido (wake word, texto, invocação, retomada) sempre cala a fala anterior
+ * antes de começar; a fila de pedidos é de um só e os turnos são sequenciais (sem turno nem
+ * ferramenta duplicados). Foco de áudio transitório com ducking até a fala acabar; histórico só em
  * memória ([AssistantConfig.maxHistoryExchanges] trocas).
  *
  * Privacidade na tela bloqueada: [deviceLock] é consultado a cada interação. Com o aparelho
@@ -187,6 +201,15 @@ class AssistantController(
 
     /** Último aviso de uma interação que falhou (não para a sessão); `null` = nada. */
     val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    private val _voiceDraft = MutableStateFlow<String?>(null)
+
+    /**
+     * Fala já transcrita de um comando por voz (wake word ou microfone), em espera de virar a
+     * mensagem do turno (issue #98): a tela a escreve no campo do composer e o envio é automático,
+     * logo em seguida. `null` fora dessa janela. O STT é em lote: o texto chega inteiro, sem parciais.
+     */
+    val voiceDraft: StateFlow<String?> = _voiceDraft.asStateFlow()
 
     private val history = ConversationHistory(config.maxHistoryExchanges)
 
@@ -263,6 +286,26 @@ class AssistantController(
     private var turn: Job? = null
     private var micOpen = false
 
+    /** Fala restante de uma resposta com texto já completo (ADR 0031); `null` = nenhuma. */
+    /** Primeiro erro do TTS de uma fala (coletado fora do turno, para valer também na cauda). */
+    private class TtsErrorWatch {
+        var message: String? = null
+    }
+
+    private class SpeechTail(val job: Job, val echoRisk: Boolean) {
+        /** Calada por Parar, novo pedido ou fim da sessão (não é erro de TTS). */
+        var stopped = false
+
+        /** O turno de voz (issue #79) só fecha quando a cauda acaba ou é calada, uma vez. */
+        var voiceTurnEnded = false
+    }
+
+    /** Só tocado no dispatcher de [scope]. */
+    private var tail: SpeechTail? = null
+
+    /** A fala foi calada por um pedido ainda na fila: a captura seguinte descarta o eco (só no dispatcher). */
+    private var echoToSettle = false
+
     /** KWS residente da sessão contínua (só no dispatcher de [scope]). */
     private var wake: WakeWordDetector? = null
     private var nextMessageId = 1L
@@ -334,6 +377,8 @@ class AssistantController(
                     if (continuous) oneShot = false
                     if (invoke) {
                         turn?.cancel()
+                        // Cala já a fala de uma resposta completa; a captura descarta o eco dela.
+                        if (stopTail()) echoToSettle = true
                         queueInvoke()
                     }
                     return@withLock
@@ -377,40 +422,106 @@ class AssistantController(
         session?.cancelAndJoin()
         session = null
         turn?.cancelAndJoin()
+        stopTail()
         oneShot = false
         resetLockedContext()
         if (_state.value !is AssistantState.Error) _state.value = AssistantState.Stopped
     }
 
-    /** Interrompe a interação em curso (captura, transcrição, LLM ou fala) e volta a escutar. */
+    /**
+     * **Parar** (ADR 0031): interrompe a interação em curso (captura, transcrição, LLM ou fala) e
+     * volta a escutar. Com o texto da resposta já completo e o TTS ainda falando, só cala a fala:
+     * a resposta fica inteira (DONE) na tela e no contexto.
+     */
     fun cancelTurn() {
-        scope.launch { turn?.cancel() }
+        scope.launch {
+            val current = turn
+            if (current?.isActive == true) {
+                current.cancel()
+            } else if (stopTail() && _state.value == AssistantState.SpeakingListening && micOpen) {
+                _state.value = AssistantState.Listening
+            }
+        }
     }
 
     /**
-     * Envia um comando por texto. Com sessão em [AssistantState.Listening] segue o
-     * mesmo caminho da voz (com fala); sem sessão responde só na tela.
+     * Cala a fala restante de uma resposta já completa e solta o foco dela; `true` se havia uma.
+     * Chamado antes de qualquer novo pedido: a fala anterior nunca se sobrepõe à nova interação.
+     */
+    private fun stopTail(): Boolean {
+        val current = tail ?: return false
+        tail = null
+        current.stopped = true
+        if (!current.job.isCompleted) streamingTts.stop()
+        endVoiceTurn(current)
+        audioFocus.release()
+        return true
+    }
+
+    private fun endVoiceTurn(t: SpeechTail) {
+        if (t.voiceTurnEnded) return
+        t.voiceTurnEnded = true
+        synthesizer.endTurn()
+    }
+
+    /** A cauda [ended] acabou sozinha: solta o foco e volta a [AssistantState.Listening]. Idempotente. */
+    private fun endTail(ended: SpeechTail) {
+        if (tail !== ended) return
+        tail = null
+        audioFocus.release()
+        // Listening só com o KWS de fato ouvindo; com o microfone ainda fechado, o laço da sessão
+        // passa a Listening quando reabrir.
+        if (_state.value == AssistantState.SpeakingListening && micOpen) _state.value = AssistantState.Listening
+    }
+
+    /**
+     * O texto da resposta está completo e o TTS ainda fala: a fala vira a cauda do turno, que
+     * termina já. [echoRisk]: a resposta cita a wake word (o KWS fica fechado até a fala acabar).
+     */
+    private fun beginTail(speech: Job, echoRisk: Boolean, errors: Job, watch: TtsErrorWatch) {
+        val started = SpeechTail(speech, echoRisk)
+        tail = started
+        _state.value = AssistantState.SpeakingListening
+        scope.launch {
+            speech.join()
+            yield() // erros já emitidos pelo sintetizador chegam ao coletor antes de fechá-lo
+            errors.cancel()
+            var error = watch.message
+            val stopped = started.stopped
+            if (!stopped && error == null) {
+                (streamingTts.state.value as? StreamingTtsState.Error)?.let { error = it.message }
+            }
+            endVoiceTurn(started)
+            endTail(started)
+            if (!stopped) error?.let { warn("Sem voz: $it", tone = true) }
+        }
+    }
+
+    /**
+     * Envia um comando por texto (sempre [InputModality.TEXT]: resposta só na tela, ADR 0031). Vale
+     * em qualquer estado (issue #94): com um turno em curso ([acceptsText] falso: ouvindo o comando,
+     * transcrevendo, pensando, falando, confirmando) ele é interrompido e substituído, como os outros
+     * pedidos novos; a fala de uma resposta completa é calada. Um turno por vez (o anterior termina
+     * antes de o novo começar), sem duplicar turno nem ferramenta. Sem sessão responde direto.
      */
     fun submitText(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         scope.launch {
             if (session?.isActive == true) {
-                if (_state.value == AssistantState.Listening) {
-                    requests.trySend(Request.Text(trimmed))
-                } else {
-                    _notice.value = "Aguarde o fim da interação atual."
-                }
+                if (!_state.value.acceptsText) turn?.cancel() // a mensagem substitui o turno em curso
+                stopTail() // e cala já a fala da resposta anterior
+                requests.trySend(Request.Text(trimmed))
                 return@launch
             }
-            if (turn?.isActive == true) return@launch
+            turn?.cancelAndJoin() // texto avulso em curso: o novo substitui
             turn = launch {
                 val trace = TurnTrace(TurnTrigger.TEXT)
                 var cause: Throwable? = null
                 try {
                     _notice.value = null
                     trace.span.set(Attr.SPEAK, false)
-                    converse(trimmed, speak = false, trace = trace)
+                    converse(trimmed, speak = false, modality = InputModality.TEXT, trace = trace)
                 } catch (e: CancellationException) {
                     cause = e
                     throw e
@@ -480,14 +591,19 @@ class AssistantController(
         }
     }
 
-    /** Desbloqueio cancelado ou com erro no painel: fala "Tudo bem, não vou fazer" e descarta. */
+    /**
+     * Desbloqueio cancelado ou com erro no painel: "Tudo bem, não vou fazer" na tela (e falado só
+     * se o pedido foi por voz) e descarta.
+     */
     fun onUnlockCancelled() {
         scope.launch {
-            if (_pendingUnlock.value == null) return@launch
+            val pending = _pendingUnlock.value ?: return@launch
             clearPending(ToolActivityState.DECLINED)
             telemetry.event(TelemetryEvent.UNLOCK_CANCELLED)
             addMessage(MessageRole.ASSISTANT, REPLY_UNLOCK_CANCELLED)
+            if (pending.modality != InputModality.VOICE) return@launch // pedido digitado: só na tela
             if (turn?.isActive == true) return@launch // não fala por cima de outro turno
+            stopTail()
             if (audioFocus.acquire(onLost = {})) {
                 try {
                     speakNotice(REPLY_UNLOCK_CANCELLED)
@@ -508,7 +624,7 @@ class AssistantController(
         }
     }
 
-    private fun createPending(text: String, reason: String, period: Long?, cardId: Long?) {
+    private fun createPending(text: String, reason: String, period: Long?, cardId: Long?, modality: InputModality) {
         clearPending()
         if (period == null) {
             log("Sem período de bloqueio: pedido pendente não criado", null)
@@ -516,7 +632,7 @@ class AssistantController(
             return
         }
         val now = clock()
-        val pending = PendingUnlock(nextPendingId++, text, reason, period, now, now + config.pendingUnlockTtlMs)
+        val pending = PendingUnlock(nextPendingId++, text, reason, period, now, now + config.pendingUnlockTtlMs, modality)
         _pendingUnlock.value = pending
         pendingCardId = cardId
         pendingExpiry = scope.launch {
@@ -542,19 +658,23 @@ class AssistantController(
         pendingCardId = null
     }
 
-    /** Retomada sem sessão de escuta (a invocação já terminou): turno com voz, sem microfone. */
+    /**
+     * Retomada sem sessão de escuta (a invocação já terminou), sem microfone: com voz se o pedido
+     * original foi falado; pedido digitado retoma só na tela, sem foco de áudio.
+     */
     private suspend fun runResume(pending: PendingUnlock) {
         var focused = false
+        val voice = pending.modality == InputModality.VOICE
         val trace = TurnTrace(TurnTrigger.UNLOCK_RESUME)
         var cause: Throwable? = null
         try {
             _notice.value = null
             wakeLock.acquire()
-            focused = audioFocus.acquire(onLost = ::cancelTurn)
+            if (voice) focused = audioFocus.acquire(onLost = ::cancelTurn)
             trace.focus(focused)
             runCatching { surface.showForWake() }.onFailure { onSurfaceFailure("Painel da retomada falhou", it) }
-            converse(pending.text, speak = focused, audio = null, resume = pending, trace = trace)
-            if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
+            converse(pending.text, speak = focused, modality = pending.modality, audio = null, resume = pending, trace = trace)
+            if (voice && !focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
         } catch (e: CancellationException) {
             cause = e
             throw e
@@ -683,6 +803,7 @@ class AssistantController(
             cues.onError()
         } finally {
             closeMic(audio)
+            stopTail() // sessão que falhou não deixa a fala da última resposta tocando
             audioFocus.release()
             wakeLock.release()
             wake?.close()
@@ -710,44 +831,79 @@ class AssistantController(
                     _state.value = AssistantState.Preparing(null)
                     engineLoader.loadWake().also { wake = it }
                 }
-                openMic(audio)
-                _state.value = AssistantState.Listening
-                awaitTrigger(detector, audio)
+                val speaking = tail
+                if (speaking != null && speaking.echoRisk) {
+                    // A resposta cita a wake word: o KWS não ouve a própria fala. Microfone fechado
+                    // até a fala acabar; texto, invocação e Parar continuam valendo.
+                    _state.value = AssistantState.SpeakingListening
+                    val request = select<Trigger?> {
+                        requests.onReceive { requestTrigger(it) }
+                        speaking.job.onJoin { null }
+                    }
+                    if (request == null) {
+                        if (speaking.job.isCompleted) {
+                            endTail(speaking)
+                            delay(config.reopenMicDelayMs) // cauda do alto-falante antes de reabrir
+                        }
+                        continue
+                    }
+                    request
+                } else {
+                    openMic(audio)
+                    _state.value = if (speaking != null) AssistantState.SpeakingListening else AssistantState.Listening
+                    awaitTrigger(detector, audio)
+                }
             }
             val job = launch { runInteraction(trigger, audio) }
             turn = job
             job.join()
             turn = null
             closeMic(audio)
-            audioFocus.release()
+            // A fala que continua depois do texto completo (cauda) segura o foco até acabar.
+            if (tail == null) audioFocus.release()
             if (oneShot && !invokePending && resumeQueued == null) return // invocação atendida: solta tudo
             delay(config.reopenMicDelayMs)
         }
     }
 
     private sealed interface Trigger {
+        /** Só pedido por voz fala a resposta (ADR 0031). */
+        val modality: InputModality get() = InputModality.VOICE
+
         class Wake(val detection: WakeWordDetection) : Trigger
-        class Text(val text: String) : Trigger
+        class Text(val text: String) : Trigger {
+            override val modality: InputModality get() = InputModality.TEXT
+        }
         data object Invoke : Trigger
-        class Resume(val pending: PendingUnlock) : Trigger
+        class Resume(val pending: PendingUnlock) : Trigger {
+            override val modality: InputModality get() = pending.modality
+        }
+    }
+
+    private fun requestTrigger(request: Request): Trigger? = when (request) {
+        is Request.Text -> Trigger.Text(request.text)
+        Request.Invoke -> {
+            invokePending = false
+            Trigger.Invoke
+        }
+        Request.Resume -> resumeQueued?.let {
+            resumeQueued = null
+            Trigger.Resume(it)
+        }
     }
 
     /** KWS sobre o fluxo do microfone até a wake word (ou um comando por texto). */
     private suspend fun awaitTrigger(wake: WakeWordDetector, audio: Channel<FloatArray>): Trigger {
         wake.reset()
         while (true) {
+            val speaking = tail
             val trigger = select<Trigger?> {
-                requests.onReceive { request ->
-                    when (request) {
-                        is Request.Text -> Trigger.Text(request.text)
-                        Request.Invoke -> {
-                            invokePending = false
-                            Trigger.Invoke
-                        }
-                        Request.Resume -> resumeQueued?.let {
-                            resumeQueued = null
-                            Trigger.Resume(it)
-                        }
+                requests.onReceive { requestTrigger(it) }
+                // Fim da cauda da fala: só atualiza o estado (o KWS segue no mesmo microfone).
+                if (speaking != null) {
+                    speaking.job.onJoin {
+                        endTail(speaking)
+                        null
                     }
                 }
                 audio.onReceive { samples ->
@@ -766,6 +922,7 @@ class AssistantController(
     private suspend fun runInteraction(trigger: Trigger, audio: Channel<FloatArray>) {
         // Sem foco (ex.: ligação em curso) não toca bipe, tom nem fala: responde só na tela.
         var focused = false
+        val voice = trigger.modality == InputModality.VOICE
         val trace = TurnTrace(
             when (trigger) {
                 is Trigger.Wake -> TurnTrigger.WAKE_WORD
@@ -777,14 +934,20 @@ class AssistantController(
         var cause: Throwable? = null
         try {
             _notice.value = null
-            focused = audioFocus.acquire(onLost = ::cancelTurn)
+            // Novo pedido durante a fala de uma resposta completa: cala essa fala antes de tudo.
+            val interruptedSpeech = stopTail() || echoToSettle
+            echoToSettle = false
+            // Texto digitado não fala nem bipa: nem pede o foco de áudio (ADR 0031).
+            if (voice) {
+                focused = audioFocus.acquire(onLost = ::cancelTurn)
+                if (!focused) log("Foco de áudio recusado", null)
+            }
             trace.focus(focused)
-            if (!focused) log("Foco de áudio recusado", null)
             if (trigger is Trigger.Resume) {
                 closeMic(audio)
                 runCatching { surface.showForWake() }.onFailure { onSurfaceFailure("Painel da retomada falhou", it) }
-                converse(trigger.pending.text, speak = focused, audio = audio, resume = trigger.pending, trace = trace)
-                if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
+                converse(trigger.pending.text, speak = focused, modality = trigger.modality, audio = audio, resume = trigger.pending, trace = trace)
+                if (voice && !focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
                 return
             }
             val text = when (trigger) {
@@ -800,11 +963,18 @@ class AssistantController(
                     } else {
                         log("Invocação do sistema", null)
                     }
-                    listenForCommand(fromBacklog = trigger == Trigger.Invoke, focused = focused, audio = audio, trace = trace) ?: return
+                    listenForCommand(
+                        fromBacklog = trigger == Trigger.Invoke,
+                        focused = focused,
+                        audio = audio,
+                        trace = trace,
+                        // Pedido com o TTS falando: o áudio no canal tem eco da fala.
+                        settleEcho = interruptedSpeech,
+                    )?.also { showVoiceDraft(it) } ?: return
                 }
             }
-            converse(text, speak = focused, audio = audio, trace = trace)
-            if (!focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
+            converse(text, speak = focused, modality = trigger.modality, audio = audio, trace = trace)
+            if (voice && !focused && _notice.value == null) _notice.value = NOTICE_FOCUS_DENIED
         } catch (e: CancellationException) {
             cause = e
             throw e
@@ -813,6 +983,7 @@ class AssistantController(
             trace.fail(ErrorCategory.INTERACTION, e)
             warn(e.message ?: e.javaClass.simpleName, tone = focused)
         } finally {
+            _voiceDraft.value = null
             trace.end(cause)
         }
     }
@@ -828,6 +999,7 @@ class AssistantController(
         focused: Boolean,
         audio: Channel<FloatArray>,
         trace: TurnTrace,
+        settleEcho: Boolean = false,
     ): String? =
         coroutineScope {
             var recognizer: SpeechRecognizer? = null
@@ -836,6 +1008,12 @@ class AssistantController(
             try {
                 val utterance = trace.span.stage(SpanOp.CAPTURE) { capture ->
                     vad = engineLoader.loadVad()
+                    if (settleEcho) {
+                        // A fala acabou de ser calada: espera a cauda do alto-falante e descarta o que
+                        // o microfone ouviu dela, para o VAD não tomar o eco do TTS pelo comando.
+                        delay(config.reopenMicDelayMs)
+                        drainAudio(audio)
+                    }
                     if (focused) cues.onWake()
                     _state.value = AssistantState.Capturing()
                     captureCommand(vad!!, audio, fromBacklog).also { heard ->
@@ -887,6 +1065,15 @@ class AssistantController(
                 recognizer?.close()
             }
         }
+
+    /**
+     * Mostra a fala transcrita no composer por [AssistantConfig.voiceDraftHoldMs] antes do envio
+     * automático (a mensagem entra na conversa em [converse], que limpa o rascunho).
+     */
+    private suspend fun showVoiceDraft(text: String) {
+        _voiceDraft.value = text
+        if (config.voiceDraftHoldMs > 0) delay(config.voiceDraftHoldMs)
+    }
 
     /** VAD sobre o mesmo fluxo de áudio; devolve o comando ou `null` se ninguém falou. */
     private suspend fun captureCommand(
@@ -946,18 +1133,21 @@ class AssistantController(
     private class Spoken(val text: String, val show: Boolean)
 
     /**
-     * [speak]: fala a resposta e toca o tom de erro nas falhas (caminho de voz). [audio]: canal
-     * do microfone da sessão (confirmação por voz); `null` sem sessão. [resume]: retomada do
-     * pedido pendente depois do desbloqueio (ADR 0026).
+     * [speak]: fala a resposta e toca o tom de erro nas falhas (só pedido por voz com foco).
+     * [modality]: como o pedido chegou (vai para o pedido pendente e decide a janela de
+     * confirmação). [audio]: canal do microfone da sessão (confirmação por voz); `null` sem sessão.
+     * [resume]: retomada do pedido pendente depois do desbloqueio (ADR 0026).
      */
     private suspend fun converse(
         text: String,
         speak: Boolean,
+        modality: InputModality,
         audio: Channel<FloatArray>? = null,
         resume: PendingUnlock? = null,
         trace: TurnTrace,
     ) {
         val current = settings()
+        _voiceDraft.value = null // o rascunho vira a mensagem do turno: um só envio
         addMessage(MessageRole.USER, text)
         if (!current.isConfigured) {
             trace.outcome(TurnOutcome.NOT_CONFIGURED)
@@ -1124,6 +1314,10 @@ class AssistantController(
             trace.span.set(Attr.RETRY_COUNT, retries)
             firstTokenMs?.let { trace.span.set(Attr.FIRST_TOKEN_MS, it) }
         }
+        // A fala da resposta completa pode virar cauda (ADR 0031) só numa sessão de escuta que
+        // continua depois do turno: é ela que reabre o KWS e aceita o próximo pedido.
+        val tailAllowed = speak && audio != null && !oneShot && session?.isActive == true
+        var releasedToTail = false
 
         fun onRetry(spoken: Channel<Spoken>): (RetryNotice) -> Unit = { retry ->
             retries++
@@ -1273,9 +1467,15 @@ class AssistantController(
             }
         }
 
-        /** Fala (ou só coleta) um trecho; `true` = terminou inteiro, sem erro nem cancelamento. */
+        /**
+         * Fala (ou só coleta) um trecho; `true` = terminou inteiro, sem erro nem cancelamento. Com
+         * [tailAllowed], a resposta final (não a pergunta de confirmação nem o pedido de desbloqueio,
+         * que esperam a fala acabar) libera o turno assim que o texto chega inteiro: a fala restante
+         * vira a cauda ([beginTail]).
+         */
         suspend fun play(approved: Approved?, notConfirmed: Boolean = false): Boolean {
             var done = false
+            val textReady = CompletableDeferred<Unit>()
             _state.value = AssistantState.Thinking
             // Falas fora da resposta (aviso de retry, frase de espera das ferramentas): mesma fila do
             // TTS da resposta, sem fala concorrente; aparecem como fala intermediária na tela e não
@@ -1292,6 +1492,7 @@ class AssistantController(
                     when (cause) {
                         null -> {
                             done = true
+                            textReady.complete(Unit)
                             // O texto do turno chegou inteiro (a fala pode seguir): vale para o
                             // contexto mesmo se cancelarem durante a fala. A pergunta de confirmação não.
                             if (segmentEnd !is SegmentEnd.Confirm) completed = true
@@ -1304,19 +1505,26 @@ class AssistantController(
                 val tts = trace.span.child(SpanOp.TTS)
                 val ttsStartedAt = clock()
                 val ttsErrorBefore = ttsError
+                // Erros do TTS: coletor fora do turno, que passa para a cauda se a fala continuar.
+                val watch = TtsErrorWatch()
+                val errors = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    synthesizer.events.filterIsInstance<TtsEvent.Error>().collect { e ->
+                        if (watch.message == null) watch.message = e.message
+                        if (!releasedToTail && ttsError == null) ttsError = e.message
+                    }
+                }
+                var audioStarted = false
+                fun onFirstAudio() {
+                    if (audioStarted) return
+                    audioStarted = true
+                    tts.set(Attr.FIRST_AUDIO_MS, clock() - ttsStartedAt)
+                    trace.firstAudio()
+                }
                 coroutineScope {
                     val watchers = launch(start = CoroutineStart.UNDISPATCHED) {
-                        launch(start = CoroutineStart.UNDISPATCHED) {
-                            synthesizer.isSpeaking.first { it }
-                            tts.set(Attr.FIRST_AUDIO_MS, clock() - ttsStartedAt)
-                            trace.firstAudio()
-                            if (_state.value == AssistantState.Thinking) _state.value = AssistantState.Speaking
-                        }
-                        launch(start = CoroutineStart.UNDISPATCHED) {
-                            synthesizer.events.filterIsInstance<TtsEvent.Error>().collect { e ->
-                                if (ttsError == null) ttsError = e.message
-                            }
-                        }
+                        synthesizer.isSpeaking.first { it }
+                        onFirstAudio()
+                        if (_state.value == AssistantState.Thinking) _state.value = AssistantState.Speaking
                     }
                     val extra = spoken.receiveAsFlow().map { item ->
                         if (item.show) addInterim(item.text)
@@ -1324,6 +1532,26 @@ class AssistantController(
                     }
                     val speech = streamingTts.speak(merge(extra, deltas))
                     try {
+                        if (tailAllowed) {
+                            select<Unit> {
+                                speech.onJoin { }
+                                textReady.onAwait { }
+                            }
+                            if (!speech.isCompleted && done && failure == null && segmentEnd == SegmentEnd.Done) {
+                                releasedToTail = true
+                                // A cauda relata os erros do TTS desta fala (inclusive os de antes).
+                                ttsError = null
+                                val echoRisk = config.wakeEchoTerms.any { reply.contains(it, ignoreCase = true) }
+                                beginTail(speech, echoRisk, errors, watch)
+                                // O span do TTS cobre a fala até o texto completar; a cauda segue fora do turno
+                                // (1º áudio depois disso não é medido).
+                                if (synthesizer.isSpeaking.value) onFirstAudio()
+                                tts.set(Attr.TTS_ERROR, false)
+                                tts.set(Attr.RESULT, StageResult.OK)
+                                tts.finish(SpanResult.OK)
+                                return@coroutineScope
+                            }
+                        }
                         speech.join()
                         // Teto por frase estourou (sintetizador sem onDone): além de
                         // destravar a fala, o controlador avisa que ficou sem voz.
@@ -1341,8 +1569,9 @@ class AssistantController(
                         tts.finish(spanResultOf(e))
                         throw e
                     } finally {
-                        if (!speech.isCompleted) streamingTts.stop()
+                        if (!releasedToTail && !speech.isCompleted) streamingTts.stop()
                         watchers.cancel()
+                        if (!releasedToTail) errors.cancel()
                     }
                 }
             } else {
@@ -1386,7 +1615,7 @@ class AssistantController(
                                 break
                             }
                             is SegmentEnd.Confirm -> {
-                                val answer = confirmByVoice(speak, audio, trace)
+                                val answer = confirmByVoice(cue = speak, allowed = speak || modality == InputModality.TEXT, sessionAudio = audio, trace = trace)
                                 log("Confirmação por voz: $answer", null)
                                 if (answer.approved) {
                                     approved = end.approved
@@ -1468,13 +1697,14 @@ class AssistantController(
                     val pending = unlock
                     closeTurn(MessageStatus.DONE, keepCard = pending?.cardId)
                     finishReply(text, reply.toString(), locked && epoch == lockedEpoch)
-                    pending?.let { createPending(text, it.reason, period, it.cardId) }
+                    pending?.let { createPending(text, it.reason, period, it.cardId, modality) }
                     if (deniedTools && _notice.value == null) _notice.value = NOTICE_TOOL_DENIED
                     ttsError?.let { warn("Sem voz: $it", tone = speak) }
                 }
             }
         } finally {
-            if (speak) synthesizer.endTurn()
+            // Com a fala em cauda, o turno de voz só fecha quando ela acabar (endVoiceTurn).
+            if (speak && !releasedToTail) synthesizer.endTurn()
         }
     }
 
@@ -1483,14 +1713,15 @@ class AssistantController(
      * ([AssistantConfig.reopenMicDelayMs]), reabre o microfone sem wake word e dá
      * [AssistantConfig.confirmWindowMs] para começar a responder. O "sim"/"não" é transcrito pelo
      * Whisper **do aparelho** e lido por [VoiceConfirmation] (só resposta curta reconhecida).
-     * Sem foco de áudio na sessão (ligação), microfone indisponível ou falha = [ConfirmationAnswer.SILENCE].
-     * Sem sessão (texto digitado no app), abre o microfone só para esta janela.
+     * Pedido por voz sem foco de áudio na sessão (ligação), microfone indisponível ou falha =
+     * [ConfirmationAnswer.SILENCE]. Pedido digitado ([allowed] sem [cue]): a pergunta fica só na
+     * tela e a janela abre sem bipe (ADR 0031); sem sessão, abre o microfone só para ela.
      */
-    private suspend fun confirmByVoice(speak: Boolean, sessionAudio: Channel<FloatArray>?, trace: TurnTrace): ConfirmationAnswer {
+    private suspend fun confirmByVoice(cue: Boolean, allowed: Boolean, sessionAudio: Channel<FloatArray>?, trace: TurnTrace): ConfirmationAnswer {
         val span = trace.span.child(SpanOp.CONFIRM)
         confirmFailed = false
         try {
-            val answer = confirmByVoiceUntraced(speak, sessionAudio)
+            val answer = confirmByVoiceUntraced(cue, allowed, sessionAudio)
             val code = if (confirmFailed) {
                 ConfirmAnswerCode.ERROR
             } else {
@@ -1516,8 +1747,9 @@ class AssistantController(
     /** A última confirmação falhou por exceção (telemetria: erro, não silêncio); só no dispatcher de [scope]. */
     private var confirmFailed = false
 
-    private suspend fun confirmByVoiceUntraced(speak: Boolean, sessionAudio: Channel<FloatArray>?): ConfirmationAnswer {
-        if (sessionAudio != null && !speak) return ConfirmationAnswer.SILENCE
+    private suspend fun confirmByVoiceUntraced(cue: Boolean, allowed: Boolean, sessionAudio: Channel<FloatArray>?): ConfirmationAnswer {
+        val speak = cue
+        if (sessionAudio != null && !allowed) return ConfirmationAnswer.SILENCE
         if (sessionAudio == null && session?.isActive == true) return ConfirmationAnswer.SILENCE
         val audio = sessionAudio ?: Channel(
             capacity = AUDIO_BUFFER_CHUNKS,
@@ -1703,6 +1935,11 @@ class AssistantController(
             microphone.stop()
             micOpen = false
         }
+        drainAudio(audio)
+    }
+
+    /** Descarta o áudio enfileirado sem fechar o microfone. */
+    private fun drainAudio(audio: Channel<FloatArray>) {
         while (audio.tryReceive().isSuccess) Unit // descarta o áudio antigo
         queuedSamples.set(0)
     }

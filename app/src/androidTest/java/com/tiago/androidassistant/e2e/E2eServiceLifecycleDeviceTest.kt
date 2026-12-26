@@ -140,14 +140,14 @@ class E2eServiceLifecycleDeviceTest {
         assertFalse("Parar desliga o sempre ouvindo", runBlocking { settings.isAlwaysListening() })
     }
 
-    /** S-02: "Cancelar" da notificação durante a fala corta o TTS e volta a escutar. */
+    /** S-02: "Parar" da notificação durante a fala corta o TTS e volta a escutar (ADR 0031). */
     @Test
     fun s02_cancelarDaNotificacaoDuranteAFala() {
         val h = harness { E2eHarness(tts = RecordingSynthesizer(utteranceMs = 8_000)) }
         h.llm.enqueueSse("Uma resposta comprida para dar tempo de cancelar.")
         startService(h)
         h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), readWavAsset("stt/frase1.wav"), lowNoise(2f, seed = 6))
-        h.awaitState(90_000) { it == AssistantState.Speaking }
+        h.awaitState(90_000) { it.isSpeakingPhase }
         val stops = h.tts.stopCount
         sendServiceAction(AssistantService.ACTION_CANCEL_TURN)
         h.awaitState(10_000) { it == AssistantState.Listening }
@@ -240,8 +240,9 @@ class E2eServiceLifecycleDeviceTest {
         val h = harness { E2eHarness(tts = RecordingSynthesizer(utteranceMs = 8_000)) }
         h.llm.enqueueSse("Resposta longa que vai ser interrompida.")
         startService(h)
-        h.controller.submitText("fala algo")
-        h.awaitState(60_000) { it == AssistantState.Speaking }
+        // Pedido falado: texto digitado não fala nem pede foco (ADR 0031).
+        h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), readWavAsset("stt/frase1.wav"), lowNoise(2f, seed = 6))
+        h.awaitState(90_000) { it.isSpeakingPhase }
         val audio = targetContext.getSystemService(AudioManager::class.java)
         val other = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
@@ -275,7 +276,8 @@ class E2eServiceLifecycleDeviceTest {
             }.isSuccess
             assumeTrue("a imagem do emulador não iniciou a ligação (sem discador/modem)", inCall)
             h.controller.dismissNotice()
-            h.controller.submitText("e agora?")
+            // Pedido falado (o microfone do teste é fake): texto digitado nem pede o foco (ADR 0031).
+            h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), readWavAsset("stt/frase1.wav"), lowNoise(2f, seed = 6))
             assertEquals(AssistantController.NOTICE_FOCUS_DENIED, h.awaitNotice(60_000) { it == AssistantController.NOTICE_FOCUS_DENIED })
             assertTrue("falou durante a ligação: ${h.tts.spoken}", h.tts.spoken.isEmpty())
             assertEquals("Resposta durante a ligação.", h.controller.messages.value.last().text)

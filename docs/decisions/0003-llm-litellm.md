@@ -43,7 +43,7 @@ etapa só o texto da conversa sai do aparelho.
   `replyTimeoutMs` de 120 s para Thinking + Speaking; sem barge-in (microfone fechado enquanto
   transcreve/pensa/fala); foco de áudio `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (`USAGE_ASSISTANT`)
   da wake word até voltar a escutar; foco recusado (ligação) mantém resposta só na tela, sem
-  bipe/tom/fala.
+  bipe/tom/fala. **Atualizado pelo [ADR 0031](0031-interacao-continua-e-modalidade.md):** com o texto da resposta completo, a fala segue em cauda com o KWS reaberto (barge-in pela wake word, com defesas contra eco) e o texto digitado é aceito; o microfone continua fechado enquanto o texto ainda chega.
 - **HTTPS em release, HTTP só em debug:** o manifest principal usa
   `android:usesCleartextTraffic="false"`; apenas o overlay `src/debug/AndroidManifest.xml` libera
   cleartext para desenvolvimento local. `SettingsValidator`, `SettingsRepository` e

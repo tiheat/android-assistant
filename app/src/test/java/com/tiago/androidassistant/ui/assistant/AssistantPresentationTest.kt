@@ -3,9 +3,11 @@ package com.tiago.androidassistant.ui.assistant
 import com.tiago.androidassistant.R
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
+import com.tiago.androidassistant.core.isAvailable
 import com.tiago.androidassistant.core.isTurnActive
 import com.tiago.androidassistant.core.ConversationMessage
 import com.tiago.androidassistant.core.MessageRole
+import com.tiago.androidassistant.ui.designsystem.LumeComposerButton
 import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
 import com.tiago.androidassistant.core.MessageKind
 import com.tiago.androidassistant.core.ToolActivity
@@ -28,6 +30,8 @@ class AssistantPresentationTest {
         AssistantState.Transcribing,
         AssistantState.Thinking,
         AssistantState.Speaking,
+        AssistantState.SpeakingListening,
+        AssistantState.Confirming(),
         AssistantState.Error("falha"),
     )
 
@@ -89,7 +93,68 @@ class AssistantPresentationTest {
         assertEquals(listOf(MainAction.RETRY), AssistantPresentation.actions(AssistantState.Error("x")))
         assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Listening))
         assertEquals(listOf(MainAction.STOP), AssistantPresentation.actions(AssistantState.Preparing(null)))
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(AssistantState.Speaking))
+        // Issue #94: a base nunca repete Parar/Cancelar do turno; só parar a escuta.
+        for (state in listOf(AssistantState.Speaking, AssistantState.Thinking, AssistantState.SpeakingListening, AssistantState.Capturing(), AssistantState.Transcribing, AssistantState.Confirming())) {
+            assertEquals(state.toString(), listOf(MainAction.STOP), AssistantPresentation.actions(state))
+        }
+    }
+
+    @Test
+    fun `botao do composer - Enviar com texto, senao Parar, ouvindo ou microfone`() {
+        for (state in allStates) {
+            assertEquals("texto digitado: $state", LumeComposerButton.SEND, AssistantPresentation.composerButton(state, hasText = true))
+            val expected = when {
+                state == AssistantState.Thinking || state == AssistantState.Speaking || state == AssistantState.SpeakingListening -> LumeComposerButton.STOP
+                state is AssistantState.Capturing || state == AssistantState.Transcribing || state is AssistantState.Confirming -> LumeComposerButton.LISTENING
+                else -> LumeComposerButton.VOICE
+            }
+            assertEquals(state.toString(), expected, AssistantPresentation.composerButton(state, hasText = false))
+            // Parar também na notificação nos mesmos estados.
+            assertEquals(state.toString(), expected == LumeComposerButton.STOP, AssistantPresentation.turnAction(state) == MainAction.STOP_REPLY)
+            assertTrue("envio aceito em $state (interrompe o turno)", AssistantPresentation.canSend(state))
+        }
+        assertEquals(R.string.assistant_voice_command, AssistantPresentation.composerButtonDescription(LumeComposerButton.VOICE))
+        assertEquals(R.string.assistant_listening_cancel, AssistantPresentation.composerButtonDescription(LumeComposerButton.LISTENING))
+        assertEquals(R.string.assistant_stop_reply_description, AssistantPresentation.composerButtonDescription(LumeComposerButton.STOP))
+        assertEquals(R.string.assistant_send, AssistantPresentation.composerButtonDescription(LumeComposerButton.SEND))
+        assertEquals(null, AssistantPresentation.turnAction(AssistantState.Listening))
+        assertEquals(null, AssistantPresentation.turnAction(AssistantState.Stopped))
+    }
+
+    @Test
+    fun `orelhas aparecem so quando o Lume esta disponivel para ouvir ou receber mensagem`() {
+        val withEars = setOf<AssistantState>(
+            AssistantState.Listening,
+            AssistantState.SpeakingListening,
+            AssistantState.Capturing(),
+            AssistantState.Capturing(speechDetected = true),
+            AssistantState.Confirming(),
+        )
+        for (state in allStates) assertEquals(state.toString(), state in withEars, AssistantPresentation.ears(state))
+        assertFalse("sem permissão, sem orelhas", AssistantPresentation.ears(AssistantState.Listening, micDenied = true))
+        // A fala com a escuta liberada é SPEAK com orelhas; o padrão da fase continua sem.
+        assertEquals(LumeOrbPhase.SPEAK, AssistantPresentation.phase(AssistantState.SpeakingListening))
+        assertFalse(LumeOrbPhase.SPEAK.hasEars)
+        // Nos estados de sempre, a regra coincide com o padrão da fase do DS.
+        for (state in allStates - AssistantState.SpeakingListening) {
+            assertEquals(state.toString(), AssistantPresentation.phase(state).hasEars, AssistantPresentation.ears(state))
+        }
+    }
+
+    @Test
+    fun `falando com a escuta liberada tem texto e ondas de escuta`() {
+        val hero = AssistantPresentation.hero(AssistantState.SpeakingListening)
+        assertEquals(R.string.assistant_hint_speaking_listening, hero.body)
+        assertTrue(hero.wavesMoving)
+        assertFalse(AssistantPresentation.hero(AssistantState.Speaking).wavesMoving)
+        assertEquals(PanelPhase.SPEAKING, AssistPanelPresentation.phase(AssistantState.SpeakingListening, notice = null))
+        val panel = AssistPanelPresentation.header(PanelPhase.SPEAKING, AssistantState.SpeakingListening)
+        assertEquals(R.string.assist_hint_speaking_listening, panel.hint)
+        assertTrue(panel.ears)
+        assertFalse(AssistPanelPresentation.header(PanelPhase.SPEAKING, AssistantState.Speaking).ears)
+        assertTrue(AssistPanelPresentation.header(PanelPhase.LISTENING, AssistantState.Listening).ears)
+        assertFalse(AssistPanelPresentation.header(PanelPhase.THINKING, AssistantState.Thinking).ears)
+        assertFalse("erro do painel sem orelhas", AssistPanelPresentation.header(PanelPhase.ERROR, AssistantState.Listening).ears)
     }
 
     @Test
@@ -98,12 +163,7 @@ class AssistantPresentationTest {
         assertFalse(AssistantPresentation.showAlwaysListening(AssistantState.Thinking, micDenied = false))
         assertFalse(AssistantPresentation.showAlwaysListening(AssistantState.Stopped, micDenied = true))
         assertTrue(AssistantPresentation.canSend(AssistantState.Error("x")))
-        assertFalse(AssistantPresentation.canSend(AssistantState.Speaking))
-    }
-
-    @Test
-    fun `painel tem so Abrir e Fechar em todos os estados`() {
-        assertEquals(listOf(PanelAction.OPEN, PanelAction.CLOSE), AssistPanelPresentation.actions)
+        assertTrue("texto durante a fala interrompe", AssistantPresentation.canSend(AssistantState.Speaking))
     }
 
     @Test
@@ -144,7 +204,8 @@ class AssistantPresentationTest {
     fun `mini ondas do selo so se mexem enquanto ouve`() {
         for (state in allStates) {
             val moving = AssistantPresentation.hero(state).wavesMoving
-            val expected = state is AssistantState.Listening || state is AssistantState.Capturing
+            // Ouvindo = mesma disponibilidade das orelhas (inclui confirmar e falar já ouvindo).
+            val expected = state.isAvailable
             assertEquals("hero $state", expected, moving)
             // Quem se mexe tem mini ondas; nunca o contrário (ponto não anima).
             if (moving) assertTrue(AssistantPresentation.hero(state).waves)
@@ -165,7 +226,8 @@ class AssistantPresentationTest {
         val header = AssistPanelPresentation.header(PanelPhase.LISTENING, confirming)
         assertEquals(R.string.assist_status_confirming, header.chip)
         assertTrue(header.wavesMoving)
-        assertEquals(listOf(MainAction.CANCEL, MainAction.STOP), AssistantPresentation.actions(confirming))
+        assertEquals(LumeComposerButton.LISTENING, AssistantPresentation.composerButton(confirming, hasText = false))
+        assertEquals(MainAction.CANCEL, AssistantPresentation.turnAction(confirming))
     }
 
     @Test
@@ -219,5 +281,21 @@ class AssistantPresentationTest {
             ConversationMessage(6, MessageRole.ASSISTANT, "Preciso que você desbloqueie o celular para ligar luz."),
         )
         assertEquals(now, AssistPanelPresentation.exchange(before + now, since = 3L))
+    }
+
+    @Test
+    fun `hint do composer - Transcrevendo so ao transcrever, igual para wake word e microfone`() {
+        for (state in allStates) {
+            val expected = if (state == AssistantState.Transcribing) R.string.assistant_input_transcribing else R.string.assistant_input_hint
+            assertEquals(state.toString(), expected, AssistantPresentation.composerHint(state))
+        }
+    }
+
+    @Test
+    fun `campo do composer mostra a fala transcrita e, sem ela, o texto digitado`() {
+        assertEquals("acende a luz", AssistantPresentation.composerText("", "acende a luz"))
+        assertEquals("acende a luz", AssistantPresentation.composerText("digitando", "acende a luz"))
+        assertEquals("digitando", AssistantPresentation.composerText("digitando", null))
+        assertEquals("", AssistantPresentation.composerText("", null))
     }
 }

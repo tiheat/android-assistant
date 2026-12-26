@@ -32,6 +32,8 @@ import com.tiago.androidassistant.ui.designsystem.AppearanceSettings
 import com.tiago.androidassistant.ui.designsystem.LumeBackground
 import com.tiago.androidassistant.ui.designsystem.LumeButton
 import com.tiago.androidassistant.ui.designsystem.LumeButtonVariant
+import com.tiago.androidassistant.ui.designsystem.LumeComposer
+import com.tiago.androidassistant.ui.designsystem.LumeComposerButton
 import com.tiago.androidassistant.ui.designsystem.LumeIcons
 import com.tiago.androidassistant.ui.designsystem.LumeOrb
 import com.tiago.androidassistant.ui.designsystem.LumeOrbPhase
@@ -120,8 +122,15 @@ object LumePreviewCatalog {
         "listen-chat" to AssistantUiState(status = AssistantState.Listening, configured = true, alwaysListening = true, messages = listOf(question, answered)),
         "capture" to AssistantUiState(status = AssistantState.Capturing(), configured = true),
         "transcribe" to AssistantUiState(status = AssistantState.Transcribing, configured = true),
+        // Issue #98: fala já transcrita (wake word ou microfone, a mesma apresentação) no campo do composer.
+        "transcribe-text" to AssistantUiState(status = AssistantState.Transcribing, configured = true, voiceDraft = "Acende a luz da sala"),
+        "transcribe-chat" to AssistantUiState(status = AssistantState.Transcribing, configured = true, messages = listOf(question, answered)),
         "think" to AssistantUiState(status = AssistantState.Thinking, configured = true, messages = listOf(question, streaming)),
-        "speak" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(question, answered)),
+        "speak" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(question, streaming)),
+        // ADR 0031: texto completo, TTS terminando, wake word e envio já liberados (orelhas; Parar no composer).
+        "speak-listening" to AssistantUiState(status = AssistantState.SpeakingListening, configured = true, alwaysListening = true, messages = listOf(question, answered)),
+        // Issue #94: microfone do composer ouvindo um comando, já com conversa.
+        "capture-chat" to AssistantUiState(status = AssistantState.Capturing(speechDetected = true), configured = true, messages = listOf(question, answered)),
         "confirm" to AssistantUiState(status = AssistantState.Confirming(), configured = true, messages = listOf(garage, garageCard, confirmQuestion)),
         "agent-done" to AssistantUiState(status = AssistantState.Speaking, configured = true, messages = listOf(homeRequest, waitPhrase, homeCard, homeReply)),
         "agent-running" to AssistantUiState(status = AssistantState.Thinking, configured = true, messages = listOf(homeRequest, waitPhrase, homeRunning)),
@@ -135,7 +144,8 @@ object LumePreviewCatalog {
         "panel-listening" to AssistantUiState(status = AssistantState.Capturing()),
         "panel-transcribing" to AssistantUiState(status = AssistantState.Transcribing),
         "panel-thinking" to AssistantUiState(status = AssistantState.Thinking, messages = listOf(question, streaming)),
-        "panel-speaking" to AssistantUiState(status = AssistantState.Speaking, messages = listOf(question, answered)),
+        "panel-speaking" to AssistantUiState(status = AssistantState.Speaking, messages = listOf(question, streaming)),
+        "panel-speaking-listening" to AssistantUiState(status = AssistantState.SpeakingListening, messages = listOf(question, answered)),
         "panel-error" to AssistantUiState(status = AssistantState.Listening, messages = listOf(question), notice = "Erro do LLM: HTTP 502"),
         "panel-confirming" to AssistantUiState(status = AssistantState.Confirming(), messages = listOf(garage, garageCard, confirmQuestion)),
         "panel-awaiting-unlock" to AssistantUiState(messages = listOf(lightRequest, unlockCard, unlockAsk), awaitingUnlock = true),
@@ -184,6 +194,12 @@ object LumePreviewCatalog {
     /** Sufixo "-typing" (ex.: "listen-chat-typing"): principal como se o teclado estivesse aberto. */
     private const val TYPING_SUFFIX = "-typing"
 
+    /** Texto já digitado no composer (com ele o botão vira Enviar), por nome de tela completo. */
+    private val mainInputs: Map<String, String> = mapOf(
+        "speak-listening-typing" to "E em Paris?",
+        "think-typing" to "Na verdade, e em Paris?",
+    )
+
     @Composable
     fun Render(screen: String, themeId: LumeThemeId, dark: Boolean) {
         // Sufixo "-motion" (ex.: "listen-motion") liga as animações, para capturar quadros do movimento;
@@ -202,9 +218,9 @@ object LumePreviewCatalog {
             val ignoringBattery = main != "listen" && main != "listen-chat"
             // Sem o sufixo, o teclado de verdade (WindowInsets) decide, como no app.
             if (typing) {
-                AssistantContent(ui = it, ignoringBattery = ignoringBattery, actions = AssistantActions(), typing = true)
+                AssistantContent(ui = it, ignoringBattery = ignoringBattery, actions = AssistantActions(), typing = true, initialInput = mainInputs[screen].orEmpty())
             } else {
-                AssistantContent(ui = it, ignoringBattery = ignoringBattery, actions = AssistantActions())
+                AssistantContent(ui = it, ignoringBattery = ignoringBattery, actions = AssistantActions(), initialInput = mainInputs[screen].orEmpty())
             }
             return
         }
@@ -331,6 +347,13 @@ object LumePreviewCatalog {
                         }
                     }
                 }
+                LumeSectionLabel("Carinha · falando e já ouvindo (orelhas)")
+                LumeOrb(LumeOrbPhase.SPEAK, AppTheme.sizes.orbHeader, ringed = false, ears = true)
+                LumeSectionLabel("Composer · voz, ouvindo, Enviar e Parar")
+                LumeComposer("", {}, "Digite uma mensagem…", LumeComposerButton.VOICE, "Falar um comando", {})
+                LumeComposer("", {}, "Digite uma mensagem…", LumeComposerButton.LISTENING, "Ouvindo. Toque para cancelar", {})
+                LumeComposer("E em Paris?", {}, "Digite uma mensagem…", LumeComposerButton.SEND, "Enviar", {})
+                LumeComposer("", {}, "Digite uma mensagem…", LumeComposerButton.STOP, "Parar a resposta", {})
                 LumeSectionLabel("Selo · mini ondas")
                 Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm)) {
                     // Ouvindo: ondas em movimento (aqui, com a animação do sistema ligada); parado: barras na altura base.
@@ -414,6 +437,18 @@ private fun PreviewCapture() = LumePreviewCatalog.Render("capture", LumeThemeId.
 @Composable
 private fun PreviewTranscribe() = LumePreviewCatalog.Render("transcribe", LumeThemeId.CREME, dark = false)
 
+@Preview(name = "Principal · transcrevendo (hint) · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewTranscribeDark() = LumePreviewCatalog.Render("transcribe", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Principal · fala transcrita no campo · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewTranscribeText() = LumePreviewCatalog.Render("transcribe-text", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · fala transcrita no campo · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewTranscribeTextDark() = LumePreviewCatalog.Render("transcribe-text", LumeThemeId.MARE, dark = true)
+
 @Preview(name = "Principal · pensando · Maré escuro", widthDp = 360, heightDp = 800)
 @Composable
 private fun PreviewThink() = LumePreviewCatalog.Render("think", LumeThemeId.MARE, dark = true)
@@ -421,6 +456,30 @@ private fun PreviewThink() = LumePreviewCatalog.Render("think", LumeThemeId.MARE
 @Preview(name = "Principal · falando · Floresta escuro", widthDp = 360, heightDp = 800)
 @Composable
 private fun PreviewSpeak() = LumePreviewCatalog.Render("speak", LumeThemeId.FLORESTA, dark = true)
+
+@Preview(name = "Principal · pensando, Parar no composer · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewThinkStop() = LumePreviewCatalog.Render("think", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · pensando, digitando (Enviar substitui) · Creme escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewThinkTyping() = LumePreviewCatalog.Render("think-typing", LumeThemeId.CREME, dark = true)
+
+@Preview(name = "Principal · falando e já ouvindo · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSpeakListeningLight() = LumePreviewCatalog.Render("speak-listening", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · falando e já ouvindo · Creme escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSpeakListeningDark() = LumePreviewCatalog.Render("speak-listening", LumeThemeId.CREME, dark = true)
+
+@Preview(name = "Principal · falando e digitando, teclado aberto · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewSpeakListeningTyping() = LumePreviewCatalog.Render("speak-listening-typing", LumeThemeId.CREME, dark = false)
+
+@Preview(name = "Principal · ouvindo pelo microfone do composer · Creme claro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewCaptureChat() = LumePreviewCatalog.Render("capture-chat", LumeThemeId.CREME, dark = false)
 
 @Preview(name = "Principal · erro · Creme claro", widthDp = 360, heightDp = 800)
 @Composable
@@ -441,6 +500,10 @@ private fun PreviewPanelThinking() = LumePreviewCatalog.Render("panel-thinking",
 @Preview(name = "Painel · falando · Maré escuro", widthDp = 360, heightDp = 800)
 @Composable
 private fun PreviewPanelSpeaking() = LumePreviewCatalog.Render("panel-speaking", LumeThemeId.MARE, dark = true)
+
+@Preview(name = "Painel · falando e já ouvindo (sem botões) · Maré escuro", widthDp = 360, heightDp = 800)
+@Composable
+private fun PreviewPanelSpeakingListening() = LumePreviewCatalog.Render("panel-speaking-listening", LumeThemeId.MARE, dark = true)
 
 @Preview(name = "Painel · erro · Creme claro", widthDp = 360, heightDp = 800)
 @Composable

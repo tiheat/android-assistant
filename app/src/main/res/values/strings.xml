@@ -14,10 +14,13 @@
     <string name="assistant_hint_listening">Diga **“oi, Lume”** e, depois do bipe, faça o seu pedido. A palavra de ativação é experimental: fale perto do celular.</string>
     <string name="assistant_hint_capturing">Quando você terminar, eu envio.</string>
     <string name="assistant_hint_capturing_speech">Estou ouvindo. Pare de falar para enviar.</string>
-    <string name="assistant_hint_speaking">Volto a te ouvir quando eu terminar de falar.</string>
+    <string name="assistant_hint_speaking">Já te ouço assim que a resposta estiver completa. Toque em Parar para me interromper.</string>
+    <string name="assistant_hint_speaking_listening">Pode dizer “oi, Lume” ou digitar: eu paro de falar e te ouço.</string>
+    <string name="assistant_stop_reply_description">Parar a resposta</string>
+    <string name="assistant_voice_command">Falar um comando</string>
+    <string name="assistant_listening_cancel">Ouvindo. Toque para cancelar</string>
     <string name="assistant_start_listening">Iniciar escuta</string>
     <string name="assistant_stop_listening">Parar escuta</string>
-    <string name="assistant_cancel">Cancelar</string>
     <string name="assistant_retry">Tentar novamente</string>
     <string name="assistant_clear">Limpar</string>
     <string name="assistant_dismiss">Dispensar</string>
@@ -26,6 +29,7 @@
     <string name="assistant_message_interrupted">interrompida</string>
     <string name="assistant_message_failed">Resposta incompleta: houve um erro.</string>
     <string name="assistant_input_hint">Digite uma mensagem…</string>
+    <string name="assistant_input_transcribing">Transcrevendo…</string>
     <string name="assistant_send">Enviar</string>
     <string name="assistant_role_user">Você</string>
     <string name="assistant_role_assistant">Lume</string>
@@ -44,8 +48,6 @@
     <string name="assistant_action_timed_out">Tempo esgotado</string>
     <string name="assistant_action_interrupted">Interrompido</string>
     <string name="assistant_error_not_configured">Configure a URL base e o modelo do LLM para o assistente responder.</string>
-    <string name="assist_open_app">Abrir</string>
-    <string name="assist_close">Fechar</string>
     <string name="voice_service_label">Lume</string>
     <string name="assistant_always_title">Sempre ouvindo</string>
     <string name="assistant_always_on">Ligado · ouve com a tela apagada e o app fechado</string>
@@ -167,7 +169,8 @@
     <string name="assist_hint_listening">Pode falar — eu envio quando você terminar.</string>
     <string name="assist_hint_transcribing" tools:ignore="Typos">Só um instante — o texto aparece já já.</string>
     <string name="assist_hint_thinking">A resposta aparece aqui conforme chega.</string>
-    <string name="assist_hint_speaking">Volto a te ouvir quando eu terminar.</string>
+    <string name="assist_hint_speaking">Já te ouço assim que a resposta estiver completa.</string>
+    <string name="assist_hint_speaking_listening">Diga “oi, Lume” para me interromper e pedir outra coisa.</string>
     <string name="assist_status_listening">Escutando…</string>
     <string name="assist_status_preparing">Preparando a voz…</string>
     <string name="assist_status_transcribing">Transcrevendo…</string>
@@ -191,7 +194,7 @@
     <string name="assist_note_unlock_expired">O pedido que esperava o desbloqueio expirou. Repita se ainda quiser.</string>
     <string name="assist_note_unlock_discarded">A tela apagou e o pedido que esperava o desbloqueio foi descartado. Repita se ainda quiser.</string>
     <string name="assist_note_unlock_not_confirmed">Não consegui confirmar o desbloqueio. Repita o pedido.</string>
-    <string name="assist_note_speaking">“Fechar” ou tocar fora interrompe a fala e fecha o painel.</string>
+    <string name="assist_note_speaking">Tocar fora ou voltar interrompe a fala e fecha o painel.</string>
     <string name="assist_drag_hint">Deslize para cima para abrir</string>
     <string name="assist_drag_release">Solte para abrir o app</string>
     <string name="assist_scrim_close">Fechar o painel</string>

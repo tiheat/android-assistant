@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -396,22 +397,31 @@ fun LumeStatusChip(
         ) {
             val glyph = AppTheme.sizes.iconTiny
             if (waves) {
-                val scales = rememberChipWaveScales(wavesMoving && animate)
-                Canvas(Modifier.size(glyph)) {
-                    val w = size.width / 5
-                    val heights = floatArrayOf(0.55f, 0.85f, 0.65f)
-                    for (i in 0..2) {
-                        val x = w * (1 + i * 1.5f)
-                        // Leitura do State só na fase de desenho: anima sem recompor.
-                        val h = size.height * heights[i] * scales[i].value
-                        drawLine(dot, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), strokeWidth = w * 0.9f, cap = StrokeCap.Round)
-                    }
-                }
+                LumeWavesGlyph(dot, moving = wavesMoving && animate, modifier = Modifier.size(glyph))
             } else {
                 Box(Modifier.size(AppTheme.sizes.chipDot).background(dot, AppTheme.shapes.circle))
             }
             Spacer(Modifier.width(AppTheme.spacing.xs))
             Text(text, style = AppTheme.typography.labelMedium, color = fg)
+        }
+    }
+}
+
+/**
+ * Mini ondas de "ouvindo" (3 barras): o glifo do selo de escuta e do botão do composer ouvindo
+ * (ADR 0031). [moving] só com a animação ligada; parado, barras na altura base.
+ */
+@Composable
+internal fun LumeWavesGlyph(color: Color, moving: Boolean, modifier: Modifier = Modifier) {
+    val scales = rememberChipWaveScales(moving)
+    Canvas(modifier) {
+        val w = size.width / 5
+        val heights = floatArrayOf(0.55f, 0.85f, 0.65f)
+        for (i in 0..2) {
+            val x = w * (1 + i * 1.5f)
+            // Leitura do State só na fase de desenho: anima sem recompor.
+            val h = size.height * heights[i] * scales[i].value
+            drawLine(color, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), strokeWidth = w * 0.9f, cap = StrokeCap.Round)
         }
     }
 }
@@ -852,16 +862,25 @@ fun LumeTypingDots(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Composer pílula com botão de enviar circular (seta para cima). */
+/**
+ * Ação do botão circular do composer (um só slot, ADR 0031/issue #94): [SEND] com texto digitado;
+ * sem texto, [VOICE] (microfone: começa a captura), [LISTENING] (ouvindo/transcrevendo, mini ondas
+ * animadas; tocar cancela) ou [STOP] (pensando/falando; tocar para).
+ */
+enum class LumeComposerButton { SEND, VOICE, LISTENING, STOP }
+
+/** Composer pílula com o botão circular do [button] (enviar, voz, ouvindo ou Parar). */
 @Composable
 fun LumeComposer(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    sendDescription: String,
-    onSend: () -> Unit,
-    sendEnabled: Boolean,
+    button: LumeComposerButton,
+    buttonDescription: String,
+    onButton: () -> Unit,
     modifier: Modifier = Modifier,
+    buttonEnabled: Boolean = true,
+    animate: Boolean = rememberAmbientMotionEnabled(),
 ) {
     val colors = AppTheme.colors
     val shape = AppTheme.shapes.composer
@@ -893,16 +912,43 @@ fun LumeComposer(
         )
         Spacer(Modifier.width(AppTheme.spacing.xs))
         Box(Modifier.size(AppTheme.sizes.touchTarget), contentAlignment = Alignment.Center) {
+            // Enviar e ouvindo em destaque (primary); voz e Parar no tom suave (o mesmo do Parar).
+            val strong = button == LumeComposerButton.SEND || button == LumeComposerButton.LISTENING
             Surface(
-                onClick = onSend,
-                enabled = sendEnabled,
+                onClick = onButton,
+                enabled = buttonEnabled,
                 shape = AppTheme.shapes.circle,
-                color = if (sendEnabled) colors.primary else colors.surfaceContainer,
-                contentColor = if (sendEnabled) colors.onPrimary else colors.muted,
-                modifier = Modifier.size(AppTheme.sizes.sendButton),
+                color = when {
+                    !buttonEnabled -> colors.surfaceContainer
+                    strong -> colors.primary
+                    else -> colors.primaryContainer
+                },
+                contentColor = when {
+                    !buttonEnabled -> colors.muted
+                    strong -> colors.onPrimary
+                    else -> colors.onPrimaryContainer
+                },
+                modifier = Modifier
+                    .size(AppTheme.sizes.sendButton)
+                    .semantics { contentDescription = buttonDescription },
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(LumeIcons.ArrowUp, contentDescription = sendDescription, modifier = Modifier.size(AppTheme.sizes.icon))
+                    when (button) {
+                        LumeComposerButton.LISTENING -> LumeWavesGlyph(
+                            LocalContentColor.current,
+                            moving = animate,
+                            modifier = Modifier.size(AppTheme.sizes.icon),
+                        )
+                        else -> Icon(
+                            when (button) {
+                                LumeComposerButton.SEND -> LumeIcons.ArrowUp
+                                LumeComposerButton.VOICE -> LumeIcons.Mic
+                                else -> LumeIcons.Stop
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(AppTheme.sizes.icon),
+                        )
+                    }
                 }
             }
         }
