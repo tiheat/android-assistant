@@ -4,7 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import com.tiago.androidassistant.ui.designsystem.LumeThemeId
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -44,11 +47,25 @@ class LauncherIconSync(private val components: LauncherComponents) {
             .forEach { components.setEnabled(it, false) }
     }
 
-    /** Aplica o tema atual e cada troca seguinte (primeiro start, upgrade, boot e troca em runtime). */
-    suspend fun follow(themes: Flow<LumeThemeId>) {
-        themes.distinctUntilChanged().collect { theme ->
-            runCatching { apply(theme) }
-        }
+    /**
+     * Aplica o tema atual e cada troca seguinte (primeiro start, upgrade, boot e troca em runtime),
+     * mas **só com o app em segundo plano**: desabilitar o alias pelo qual a task foi aberta
+     * fecha a task na hora (Android 15+ no emulador; reportado como "fecha ao trocar de tema"),
+     * então a troca de ícone espera [BACKGROUND_GRACE_MS] depois de o app sair da tela.
+     * Voltar ao app antes disso cancela a espera.
+     */
+    suspend fun follow(themes: Flow<LumeThemeId>, foreground: Flow<Boolean>) {
+        combine(themes.distinctUntilChanged(), foreground.distinctUntilChanged()) { theme, fg -> theme to fg }
+            .collectLatest { (theme, fg) ->
+                if (fg) return@collectLatest
+                delay(BACKGROUND_GRACE_MS)
+                runCatching { apply(theme) }
+            }
+    }
+
+    companion object {
+        /** Folga para recriações (rotação, troca de Activity) não contarem como "foi para o fundo". */
+        const val BACKGROUND_GRACE_MS = 1_500L
     }
 }
 
@@ -72,4 +89,27 @@ class AndroidLauncherComponents(context: Context) : LauncherComponents {
             PackageManager.DONT_KILL_APP,
         )
     }
+}
+
+/** Diz se alguma Activity do app está visível (started); alimenta [LauncherIconSync.follow]. */
+class ForegroundTracker : android.app.Application.ActivityLifecycleCallbacks {
+    private var started = 0
+    private val state = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val foreground: kotlinx.coroutines.flow.StateFlow<Boolean> = state
+
+    override fun onActivityStarted(activity: android.app.Activity) {
+        started++
+        state.value = true
+    }
+
+    override fun onActivityStopped(activity: android.app.Activity) {
+        started = (started - 1).coerceAtLeast(0)
+        state.value = started > 0
+    }
+
+    override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+    override fun onActivityResumed(activity: android.app.Activity) = Unit
+    override fun onActivityPaused(activity: android.app.Activity) = Unit
+    override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+    override fun onActivityDestroyed(activity: android.app.Activity) = Unit
 }

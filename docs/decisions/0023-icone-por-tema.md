@@ -36,8 +36,9 @@ do app. O Android permite trocar o ícone em runtime com `activity-alias` + `Pac
 
 ## Consequências
 
-- O launcher pode demorar a atualizar o ícone e alguns (OEMs) podem fechar a tarefa ou mostrar o
-  ícone antigo por instantes ao trocar; não mata o processo do app (`DONT_KILL_APP`).
+- O launcher pode demorar a atualizar o ícone e alguns (OEMs) podem mostrar o ícone antigo por
+  instantes ao trocar; não mata o processo do app (`DONT_KILL_APP`), mas veja a correção abaixo
+  sobre a tarefa aberta.
 - Atalhos fixados na tela inicial para o alias antigo podem sumir quando ele é desabilitado
   (comportamento do Android); `verificar` no A32.
 - `mise run e2e-*`/scripts que usam `am start` com a `MainActivity` por nome continuam valendo;
@@ -50,3 +51,19 @@ do app. O Android permite trocar o ícone em runtime com `activity-alias` + `Pac
   resolve de MAIN/LAUNCHER devolve só o alias do tema, tema original restaurado.
 - Pendente (`verificar`): atualização visual do launcher e atalhos fixados no A32 (One UI);
   prints do launcher real.
+
+## Correção: app fechava ao trocar de tema (0.1.2)
+
+- **Sintoma:** em Configurações > Aparência, tocar em outro tema fechava o app (S23, Play 0.1.2).
+- **Causa raiz:** o app é aberto por um `activity-alias` (ex.: `LauncherCreme`); ao salvar o tema,
+  `LauncherIconSync` desabilitava na hora o alias pelo qual a tarefa foi aberta, e o sistema fecha
+  essa tarefa (`DONT_KILL_APP` preserva o processo, não a tarefa). Reproduzido em emulador API 37:
+  transição `CLOSE` da task `LauncherCreme` no instante do toque, sem exceção (não é crash do
+  Compose), processo vivo.
+- **Correção:** `LauncherIconSync.follow(themes, foreground)` só aplica a troca de alias com o app
+  em segundo plano (nenhuma Activity started, via `ForegroundTracker`), após
+  `BACKGROUND_GRACE_MS` (1,5 s, cancelada se o app volta). Cobre também o primeiro start após
+  upgrade. O ícone muda ao sair do app, não mais na hora do toque.
+- **Evidência:** JVM `LauncherIconTest` (`follow…` com `runTest`: nada em primeiro plano, aplica
+  após o fundo, cancela ao voltar); emulador API 37 com build debug: 5 trocas seguidas com o app
+  aberto sem fechar, ícone do launcher trocou ao ir para a home, tema salvo após reabrir.
