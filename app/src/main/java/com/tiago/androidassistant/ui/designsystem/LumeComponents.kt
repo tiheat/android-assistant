@@ -1,7 +1,14 @@
 package com.tiago.androidassistant.ui.designsystem
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -326,7 +334,13 @@ fun LumeIconButton(
  * Segue a cor fixa do tema (família `primary`), igual ao orbe, em todos os estados: o estado vai só no texto.
  */
 @Composable
-fun LumeStatusChip(text: String, modifier: Modifier = Modifier, waves: Boolean = false) {
+fun LumeStatusChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    waves: Boolean = false,
+    wavesMoving: Boolean = false,
+    animate: Boolean = rememberAmbientMotionEnabled(),
+) {
     val fg = AppTheme.colors.onPrimaryContainer
     val dot = fg
     Surface(
@@ -343,12 +357,14 @@ fun LumeStatusChip(text: String, modifier: Modifier = Modifier, waves: Boolean =
         ) {
             val glyph = AppTheme.sizes.iconTiny
             if (waves) {
+                val scales = rememberChipWaveScales(wavesMoving && animate)
                 Canvas(Modifier.size(glyph)) {
                     val w = size.width / 5
                     val heights = floatArrayOf(0.55f, 0.85f, 0.65f)
                     for (i in 0..2) {
                         val x = w * (1 + i * 1.5f)
-                        val h = size.height * heights[i]
+                        // Leitura do State só na fase de desenho: anima sem recompor.
+                        val h = size.height * heights[i] * scales[i].value
                         drawLine(dot, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), strokeWidth = w * 0.9f, cap = StrokeCap.Round)
                     }
                 }
@@ -358,6 +374,28 @@ fun LumeStatusChip(text: String, modifier: Modifier = Modifier, waves: Boolean =
             Spacer(Modifier.width(AppTheme.spacing.xs))
             Text(text, style = AppTheme.typography.labelMedium, color = fg)
         }
+    }
+}
+
+private val StaticWaveScale: State<Float> = object : State<Float> { override val value: Float = 1f }
+
+/** Escala de altura das 3 barras do selo: estática (1) ou em onda defasada enquanto [moving]. */
+@Composable
+private fun rememberChipWaveScales(moving: Boolean): List<State<Float>> {
+    if (!moving) return remember { List(3) { StaticWaveScale } }
+    val motion = AppTheme.motion
+    val transition = rememberInfiniteTransition(label = "lume-chip-waves")
+    return List(3) { i ->
+        transition.animateFloat(
+            initialValue = motion.chipWaveMinScale,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(motion.chipWaveMs / 2, easing = FastOutSlowInEasing),
+                RepeatMode.Reverse,
+                StartOffset(i * motion.chipWaveStaggerMs),
+            ),
+            label = "lume-chip-wave-$i",
+        )
     }
 }
 

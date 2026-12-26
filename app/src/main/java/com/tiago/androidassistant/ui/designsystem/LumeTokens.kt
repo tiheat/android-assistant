@@ -201,6 +201,10 @@ data class LumeMotion(
     val thoughtMs: Int = 1300,
     val thoughtStaggerMs: Int = 160,
     val themeMs: Int = 220,
+    /** Mini ondas do selo ao ouvir: período de uma subida+descida, defasagem entre barras e escala mínima da altura. */
+    val chipWaveMs: Int = 900,
+    val chipWaveStaggerMs: Int = 150,
+    val chipWaveMinScale: Float = 0.45f,
 )
 
 /** Parâmetros do gesto do painel (spec do painel, "Gestos e animação do swipe up"). */

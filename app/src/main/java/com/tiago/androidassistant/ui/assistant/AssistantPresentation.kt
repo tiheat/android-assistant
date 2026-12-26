@@ -15,6 +15,8 @@ data class HeroCopy(
     @StringRes val body: Int?,
     /** Selo com mini ondas (fases ativas) em vez de ponto. */
     val waves: Boolean = false,
+    /** Mini ondas se mexem (só enquanto ouve: aguardando a wake word ou capturando o comando). */
+    val wavesMoving: Boolean = false,
 )
 
 /** Cartão de erro da sessão: título do que houve + instrução útil. */
@@ -48,12 +50,13 @@ object AssistantPresentation {
                 if (downloading) R.string.assistant_hint_downloading else R.string.assistant_hint_loading,
             )
         }
-        LumeOrbPhase.LISTEN -> HeroCopy(R.string.assistant_status_listening, R.string.assistant_title_listening, R.string.assistant_hint_listening, waves = true)
+        LumeOrbPhase.LISTEN -> HeroCopy(R.string.assistant_status_listening, R.string.assistant_title_listening, R.string.assistant_hint_listening, waves = true, wavesMoving = true)
         LumeOrbPhase.CAPTURE -> HeroCopy(
             R.string.assistant_status_capturing,
             R.string.assistant_title_capturing,
             if ((status as? AssistantState.Capturing)?.speechDetected == true) R.string.assistant_hint_capturing_speech else R.string.assistant_hint_capturing,
             waves = true,
+            wavesMoving = true,
         )
         LumeOrbPhase.TRANSCRIBE -> HeroCopy(R.string.assistant_status_transcribing, R.string.assistant_title_transcribing, R.string.assistant_hint_transcribing, waves = true)
         LumeOrbPhase.THINK -> HeroCopy(R.string.assistant_status_thinking, R.string.assistant_title_thinking, R.string.assistant_hint_thinking, waves = true)
@@ -103,6 +106,7 @@ data class PanelHeader(
     @StringRes val chip: Int,
     @StringRes val hint: Int,
     val waves: Boolean = false,
+    val wavesMoving: Boolean = false,
 )
 
 /** Ações do painel: sempre só Abrir (primária) e Fechar (mute), em todos os estados. */
@@ -138,9 +142,9 @@ object AssistPanelPresentation {
         PanelPhase.SPEAKING -> PanelHeader(LumeOrbPhase.SPEAK, R.string.assist_status_speaking, R.string.assist_hint_speaking, waves = true)
         PanelPhase.LISTENING -> when (status) {
             is AssistantState.Preparing -> PanelHeader(LumeOrbPhase.DOWNLOAD, R.string.assist_status_preparing, R.string.assistant_hint_loading)
-            AssistantState.Listening -> PanelHeader(LumeOrbPhase.LISTEN, R.string.assistant_status_listening, R.string.assist_hint_wake, waves = true)
+            AssistantState.Listening -> PanelHeader(LumeOrbPhase.LISTEN, R.string.assistant_status_listening, R.string.assist_hint_wake, waves = true, wavesMoving = true)
             AssistantState.Stopped -> PanelHeader(LumeOrbPhase.IDLE, R.string.assist_status_done, R.string.assist_hint_done)
-            else -> PanelHeader(LumeOrbPhase.CAPTURE, R.string.assist_status_listening, R.string.assist_hint_listening, waves = true)
+            else -> PanelHeader(LumeOrbPhase.CAPTURE, R.string.assist_status_listening, R.string.assist_hint_listening, waves = true, wavesMoving = true)
         }
     }
 

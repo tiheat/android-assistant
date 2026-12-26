@@ -3,6 +3,7 @@ package com.tiago.androidassistant.ui.preview
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -109,11 +110,15 @@ object LumePreviewCatalog {
             "settings-voice-custom",
         ) + transcriptionStates.keys + listOf("settings-connection", "ds-gallery")
 
+    private const val MOTION_SUFFIX = "-motion"
+
     @Composable
     fun Render(screen: String, themeId: LumeThemeId, dark: Boolean) {
-        LumeTheme(themeId = themeId, isDarkOverride = dark, reducedMotion = true) {
+        // Sufixo "-motion" (ex.: "listen-motion") liga as animações, para capturar quadros do movimento;
+        // sem ele, tudo fica no fallback estático (prints reproduzíveis).
+        LumeTheme(themeId = themeId, isDarkOverride = dark, reducedMotion = !screen.endsWith(MOTION_SUFFIX)) {
             LumeSystemBars()
-            Screen(screen, themeId, dark)
+            Screen(screen.removeSuffix(MOTION_SUFFIX), themeId, dark)
         }
     }
 
@@ -212,6 +217,12 @@ object LumePreviewCatalog {
                             LumeStatusChip(phase.name.lowercase())
                         }
                     }
+                }
+                LumeSectionLabel("Selo · mini ondas")
+                Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm)) {
+                    // Ouvindo: ondas em movimento (aqui, com a animação do sistema ligada); parado: barras na altura base.
+                    LumeStatusChip("ouvindo", waves = true, wavesMoving = true)
+                    LumeStatusChip("parado", waves = true, wavesMoving = false)
                 }
                 LumeSectionLabel("Ícones")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.md), verticalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm)) {
