@@ -37,6 +37,17 @@ updates estavam desligados e o dependency graph não continha o Gradle. O GitHub
    os scripts shell de `.github/scripts`) e consome Code Security AI credits na conta pessoal.
    Ligar o de PR depois de definir um budget (`pendente`, decisão do usuário).
 
+7. **Bouncy Castle forçado no classpath de build.** A primeira dependency review achou o
+   `bcprov-jdk18on` 1.80.2 (uma critical e duas high: GHSA-9pwp-9qqc-pr26, GHSA-qp49-qgx5-5m26,
+   GHSA-cggx-vw4r-j93f, corrigidas no 1.85). Ele vem do AGP 9.5.3, que é a última versão estável,
+   e só entra no build (assinatura), não no APK. O `build.gradle.kts` raiz força `bcprov`, `bcpkix`
+   e `bcutil` na versão `bouncycastle` do catálogo (1.87) até o AGP atualizar. Com isso, `mise run
+   check` e `RELEASE_DEBUG_SIGNING=true RELEASE_ARTIFACT=both mise run release` passaram, e o
+   `apksigner verify` (v2) e o `jarsigner -verify` do AAB conferiram.
+8. **Alerta já existente:** o Dependabot achou o `datasets` (pip, medium) em
+   `tools/wakeword/requirements.txt`, ferramenta de treino da wake word, fora do app. Fica para
+   um PR próprio (`pendente`).
+
 ## Consequências
 
 - Alertas de vulnerabilidade passam a cobrir as dependências do Gradle (diretas e transitivas)
