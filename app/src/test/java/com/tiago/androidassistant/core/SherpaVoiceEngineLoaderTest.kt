@@ -8,13 +8,10 @@ import com.tiago.androidassistant.audio.stt.SttModelCatalog
 import com.tiago.androidassistant.audio.vad.VadEngine
 import com.tiago.androidassistant.audio.vad.VadSegment
 import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
-import com.tiago.androidassistant.audio.wake.KwsModelCatalog
-import com.tiago.androidassistant.audio.wake.KwsModelStore
-import com.tiago.androidassistant.audio.wake.OwwModelCatalog
-import com.tiago.androidassistant.audio.wake.OwwModelStore
 import com.tiago.androidassistant.audio.stt.DownloadBody
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
+import com.tiago.androidassistant.audio.wake.MwwConfig
 import com.tiago.androidassistant.audio.wake.WakeWordDetection
 import com.tiago.androidassistant.audio.wake.WakeWordDetector
 import kotlinx.coroutines.CancellationException
@@ -91,14 +88,10 @@ class SherpaVoiceEngineLoaderTest {
     ): SherpaVoiceEngineLoader {
         val dir = tmp.newFolder("models")
         val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
-        val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
-        (stt.all + kws.all).forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(dummy) }
+        stt.all.forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(dummy) }
         val http = ModelHttpClient { throw IOException("sem rede no teste") }
         return SherpaVoiceEngineLoader(
             sttModels = ModelStore(dir, http, stt),
-            kwsModels = KwsModelStore(dir, http, kws),
-            keywordsFile = { File(dir, "keywords.txt") },
-            kwsBytes = kws.totalBytes,
             sttBytes = stt.totalBytes,
             wakeFactory = { wake },
             vadFactory = vadFactory,
@@ -138,7 +131,6 @@ class SherpaVoiceEngineLoaderTest {
         val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         fun real(path: String) = ModelFile(path, "http://x/$path", payload.size.toLong(), sha)
         val stt = SttModelCatalog(real("w/enc"), real("w/dec"), real("w/tok"), real("v/vad"))
-        val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
         stt.all.forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(payload) }
         File(dir, "w/dec").writeBytes(ByteArray(payload.size) { 1 }) // mesmo tamanho, hash errado
         val requested = mutableListOf<String>()
@@ -149,10 +141,8 @@ class SherpaVoiceEngineLoaderTest {
         var attempts = 0
         val l = SherpaVoiceEngineLoader(
             sttModels = ModelStore(dir, http, stt, Dispatchers.Unconfined),
-            kwsModels = KwsModelStore(dir, http, kws, Dispatchers.Unconfined),
-            keywordsFile = { File(dir, "keywords.txt") },
-            kwsBytes = kws.totalBytes,
             sttBytes = stt.totalBytes,
+            wakeFactory = { wake },
             recognizerFactory = {
                 attempts++
                 if (attempts == 1) throw IllegalStateException("modelo corrompido")
@@ -203,7 +193,6 @@ class SherpaVoiceEngineLoaderTest {
         val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         fun real(path: String) = ModelFile(path, "http://x/$path", payload.size.toLong(), sha)
         val stt = SttModelCatalog(real("w/enc"), real("w/dec"), real("w/tok"), real("v/vad"))
-        val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
         stt.all.forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(payload) }
         File(dir, "w/dec").writeBytes(ByteArray(payload.size) { 1 }) // mesmo tamanho, hash errado
         File(dir, "v/vad").writeBytes(ByteArray(payload.size) { 2 })
@@ -215,10 +204,8 @@ class SherpaVoiceEngineLoaderTest {
         fun intact(file: File) = file.readBytes().contentEquals(payload)
         val l = SherpaVoiceEngineLoader(
             sttModels = ModelStore(dir, http, stt, Dispatchers.Unconfined),
-            kwsModels = KwsModelStore(dir, http, kws, Dispatchers.Unconfined),
-            keywordsFile = { File(dir, "keywords.txt") },
-            kwsBytes = kws.totalBytes,
             sttBytes = stt.totalBytes,
+            wakeFactory = { wake },
             vadFactory = {
                 if (!intact(it)) throw IllegalStateException("VAD corrompido")
                 VoiceActivityDetector(vad)
@@ -239,80 +226,6 @@ class SherpaVoiceEngineLoaderTest {
         assertEquals(setOf("http://x/w/dec", "http://x/v/vad"), requested.toSet())
         assertEquals(2, requested.size)
         assertTrue(intact(File(dir, "w/dec")) && intact(File(dir, "v/vad")))
-    }
-
-    @Test
-    fun `modelo de wake KWS corrompido e recuperado no loadWake`() = runBlocking {
-        val dir = tmp.newFolder("kws-recovery")
-        val payload = ByteArray(3) { 13 }
-        val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
-        fun real(path: String) = ModelFile(path, "http://k/$path", payload.size.toLong(), sha)
-        val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
-        val kws = KwsModelCatalog(real("k/enc"), real("k/dec"), real("k/join"), real("k/tok"))
-        kws.all.forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(payload) }
-        File(dir, "k/enc").writeBytes(ByteArray(payload.size) { 2 })
-        val requested = mutableListOf<String>()
-        val http = ModelHttpClient { url ->
-            requested += url
-            DownloadBody(ByteArrayInputStream(payload), payload.size.toLong())
-        }
-        val wakeDetector = ClosableWake()
-        val l = SherpaVoiceEngineLoader(
-            sttModels = ModelStore(dir, http, stt, Dispatchers.Unconfined),
-            kwsModels = KwsModelStore(dir, http, kws, Dispatchers.Unconfined),
-            keywordsFile = { File(dir, "keywords.txt") },
-            kwsBytes = kws.totalBytes,
-            sttBytes = stt.totalBytes,
-            wakeFactory = { files ->
-                if (!files.encoder.readBytes().contentEquals(payload)) {
-                    throw IllegalStateException("KWS corrompido")
-                }
-                wakeDetector
-            },
-        )
-
-        assertSame(wakeDetector, l.loadWake())
-        assertEquals(listOf("http://k/k/enc"), requested)
-        assertArrayEquals(payload, File(dir, "k/enc").readBytes())
-    }
-
-    @Test
-    fun `modelo de wake openWakeWord corrompido e recuperado no loadWake`() = runBlocking {
-        val dir = tmp.newFolder("oww-recovery")
-        val payload = ByteArray(3) { 17 }
-        val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
-        fun real(path: String) = ModelFile(path, "http://o/$path", payload.size.toLong(), sha)
-        val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
-        val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
-        val oww = OwwModelCatalog(real("o/mel"), real("o/emb"), real("o/jarvis"))
-        oww.all.forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(payload) }
-        File(dir, "o/jarvis").writeBytes(ByteArray(payload.size) { 3 })
-        val requested = mutableListOf<String>()
-        val http = ModelHttpClient { url ->
-            requested += url
-            DownloadBody(ByteArrayInputStream(payload), payload.size.toLong())
-        }
-        val owwWake = ClosableWake()
-        val l = SherpaVoiceEngineLoader(
-            sttModels = ModelStore(dir, http, stt, Dispatchers.Unconfined),
-            kwsModels = KwsModelStore(dir, http, kws, Dispatchers.Unconfined),
-            keywordsFile = { File(dir, "keywords.txt") },
-            owwModels = OwwModelStore(dir, http, oww, Dispatchers.Unconfined),
-            kwsBytes = kws.totalBytes,
-            owwBytes = oww.totalBytes,
-            sttBytes = stt.totalBytes,
-            wakeFactory = { fail("KWS não deveria carregar"); wake },
-            owwFactory = { files, _ ->
-                if (!files.wakeWord.readBytes().contentEquals(payload)) {
-                    throw IllegalStateException("openWakeWord corrompido")
-                }
-                owwWake
-            },
-        )
-
-        assertSame(owwWake, l.loadWake())
-        assertEquals(listOf("http://o/o/jarvis"), requested)
-        assertArrayEquals(payload, File(dir, "o/jarvis").readBytes())
     }
 
     @Test
@@ -344,7 +257,6 @@ class SherpaVoiceEngineLoaderTest {
         val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         fun real(path: String) = ModelFile(path, "http://x/$path", 3, sha)
         val stt = SttModelCatalog(real("w/enc"), real("w/dec"), real("w/tok"), real("v/vad"))
-        val kws = KwsModelCatalog(real("k/enc"), real("k/dec"), real("k/join"), real("k/tok"))
         val requested = mutableListOf<String>()
         val http = ModelHttpClient { url ->
             requested += url
@@ -352,9 +264,6 @@ class SherpaVoiceEngineLoaderTest {
         }
         val loader = SherpaVoiceEngineLoader(
             sttModels = ModelStore(dir, http, stt),
-            kwsModels = KwsModelStore(dir, http, kws),
-            keywordsFile = { File(dir, "keywords.txt") },
-            kwsBytes = kws.totalBytes,
             sttBytes = stt.totalBytes,
             wakeFactory = { wake },
             vadFactory = { VoiceActivityDetector(vad) },
@@ -401,7 +310,6 @@ class SherpaVoiceEngineLoaderTest {
         val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         fun real(path: String) = ModelFile(path, "http://x/$path", 3, sha)
         val stt = SttModelCatalog(real("w/enc"), real("w/dec"), real("w/tok"), real("v/vad"))
-        val kws = KwsModelCatalog(real("k/enc"), real("k/dec"), real("k/join"), real("k/tok"))
         var metered = false
         val network = NetworkStatus { metered }
         var requests = 0
@@ -423,9 +331,6 @@ class SherpaVoiceEngineLoaderTest {
         }
         val l = SherpaVoiceEngineLoader(
             sttModels = ModelStore(dir, http, stt),
-            kwsModels = KwsModelStore(dir, http, kws),
-            keywordsFile = { File(dir, "keywords.txt") },
-            kwsBytes = kws.totalBytes,
             sttBytes = stt.totalBytes,
             wakeFactory = { wake },
             vadFactory = { VoiceActivityDetector(vad) },
@@ -459,41 +364,49 @@ class SherpaVoiceEngineLoaderTest {
     }
 
     @Test
-    fun `openWakeWord baixa so os modelos dele e o KWS fica de fora`() = runBlocking {
-        val dir = tmp.newFolder("oww")
+    fun `wake word vem do APK e nao entra no download nem no progresso`() = runBlocking {
+        val dir = tmp.newFolder("so-stt")
         val payload = ByteArray(3) { 7 }
         val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         fun real(path: String) = ModelFile(path, "http://x/$path", 3, sha)
-        val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
-        val kws = KwsModelCatalog(file("k/enc"), file("k/dec"), file("k/join"), file("k/tok"))
-        val oww = OwwModelCatalog(real("o/mel"), real("o/emb"), real("o/jarvis"))
-        stt.all.forEach { File(dir, it.relativePath).apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(3)) }
+        val stt = SttModelCatalog(real("w/enc"), real("w/dec"), real("w/tok"), real("v/vad"))
         val requested = mutableListOf<String>()
         val http = ModelHttpClient { url ->
             requested += url
             DownloadBody(ByteArrayInputStream(payload), payload.size.toLong())
         }
-        val owwWake = ClosableWake()
+        val configs = mutableListOf<MwwConfig>()
         val l = SherpaVoiceEngineLoader(
-            sttModels = ModelStore(dir, http, stt),
-            kwsModels = KwsModelStore(dir, http, kws),
-            keywordsFile = { File(dir, "keywords.txt") },
-            owwModels = OwwModelStore(dir, http, oww, Dispatchers.Unconfined),
-            kwsBytes = kws.totalBytes,
-            owwBytes = oww.totalBytes,
+            sttModels = ModelStore(dir, http, stt, Dispatchers.Unconfined),
             sttBytes = stt.totalBytes,
-            wakeFactory = { fail("KWS não deveria carregar"); wake },
-            owwFactory = { files, _ ->
-                assertTrue(files.wakeWord.path.endsWith("o/jarvis"))
-                owwWake
-            },
+            wakeConfig = { MwwConfig(threshold = 0.7f, refractoryMs = 900) },
+            wakeFactory = { configs += it; wake },
             vadFactory = { VoiceActivityDetector(vad) },
             recognizerFactory = { recognizer },
         )
         val progress = mutableListOf<Float?>()
         l.ensureModels({ progress += it }, ModelDownloadMode.ALLOW_METERED)
-        assertTrue("só os 3 do openWakeWord: $requested", requested.size == 3 && requested.all { "/o/" in it })
+        assertEquals("só os 4 do Whisper/Silero: $requested", 4, requested.size)
+        assertTrue(requested.none { "jarvis" in it || "oww" in it || "kws" in it })
         assertNull(progress.last())
-        assertSame(owwWake, l.loadWake())
+        assertTrue(progress.filterNotNull().all { it in 0f..1f })
+        assertSame(wake, l.loadWake())
+        assertEquals(listOf(MwwConfig(threshold = 0.7f, refractoryMs = 900)), configs)
+    }
+
+    @Test
+    fun `falha nativa do LiteRT na wake word vira ModelLoadException`() = runBlocking {
+        val dir = tmp.newFolder("litert")
+        val stt = SttModelCatalog(file("w/enc"), file("w/dec"), file("w/tok"), file("v/vad"))
+        val l = SherpaVoiceEngineLoader(
+            sttModels = ModelStore(dir, { throw IOException("sem rede") }, stt),
+            wakeFactory = { throw UnsatisfiedLinkError("libLiteRt.so") },
+        )
+        try {
+            l.loadWake()
+            fail("esperava ModelLoadException")
+        } catch (e: ModelLoadException) {
+            assertTrue(e.message!!.contains("oi, lume"))
+        }
     }
 }

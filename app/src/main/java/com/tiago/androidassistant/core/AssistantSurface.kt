@@ -5,7 +5,7 @@ package com.tiago.androidassistant.core
  * plano ou com a tela bloqueada). A invocação pelo sistema já abre a sua própria superfície.
  */
 fun interface AssistantSurface {
-    /** "Hey Jarvis" detectado: mostrar o painel do assistente. Não pode bloquear. */
+    /** "oi, Lume" detectado: mostrar o painel do assistente. Não pode bloquear. */
     fun showForWake()
 
     companion object {

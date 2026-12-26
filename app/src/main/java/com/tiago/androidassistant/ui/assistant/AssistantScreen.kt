@@ -71,6 +71,7 @@ import com.tiago.androidassistant.ui.designsystem.LumeSwitchRow
 import com.tiago.androidassistant.ui.designsystem.LumeText
 import com.tiago.androidassistant.ui.designsystem.LumeTextAction
 import com.tiago.androidassistant.ui.designsystem.LumeTone
+import com.tiago.androidassistant.ui.designsystem.LumeBadge
 import com.tiago.androidassistant.ui.settings.BatteryOptimization
 import com.tiago.androidassistant.ui.settings.rememberIgnoringBatteryOptimizations
 
@@ -365,7 +366,11 @@ private fun Hero(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
-            LumeStatusChip(chip, waves = copy.waves, wavesMoving = copy.wavesMoving)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                LumeStatusChip(chip, waves = copy.waves, wavesMoving = copy.wavesMoving)
+                // Wake word "oi, Lume" v3 experimental (ADR 0027, issue #90): selo junto do estado de espera.
+                if (copy.experimentalWake) LumeBadge(stringResource(R.string.assistant_wake_experimental), LumeTone.WARNING)
+            }
             Spacer(Modifier.padding(top = spacing.sm))
             LumeText(
                 stringResource(copy.title),
@@ -424,7 +429,7 @@ private fun Hero(
 }
 
 /**
- * Lume pequeno com conversa. Ouvindo à espera da wake word, o selo "Ouvindo 'Hey Jarvis'" sai
+ * Lume pequeno com conversa. Ouvindo à espera da wake word, o selo "Ouvindo 'oi, Lume'" sai
  * (issue #83): o orbe leva a descrição do estado na região viva.
  */
 @Composable

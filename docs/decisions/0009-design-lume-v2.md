@@ -121,11 +121,11 @@ nas cores de ação/estado, `onPrimary` ≥ 3:1 sobre `tertiary`) e não cobra 3
 - Validação no Galaxy A32 (roteiro no PR #23): temas/modo, carinha e animações, painel
   (Abrir/Fechar/toque fora/swipe) inclusive com a tela bloqueada.
 - Merge do PR #10 (seção Voz já portada para o DS no branch) e rebase/porte do PR #12.
-- Wake word “Hey Jarvis” vs nova (ex.: “Hey Lume”) segue em aberto ([ADR 0004](0004-wake-word.md)).
+- Wake word: decidido “oi, Lume” (experimental) na issue #90 ([ADR 0027](0027-wake-word-oi-lume-microwakeword.md)); selo **Experimental** ao lado de “Ouvindo “oi, Lume”” ([docs/design/README.md](../design/README.md#wake-word-experimental)).
 
 ## Atualização — mini ondas do selo (25/12/2026, `feat/animate-listening-icon`)
 
-O ícone de 3 barras do selo de estado agora pulsa em onda **só ao ouvir** (aguardando “Hey Jarvis” e capturando o comando): token `motion.chipWave` (900 ms, defasagem 150 ms, escala mín. 0,45; [design-system.md](lume-v2/design-system.md)). Transcrevendo/pensando/falando e estados passivos ficam estáticos. Só com a tela RESUMED e sem “remover animações”; leitura do `State` na fase de desenho (sem recomposição). Teste: `AssistantPresentationTest` (`wavesMoving`). Validação em movimento no A32 `verificar`.
+O ícone de 3 barras do selo de estado agora pulsa em onda **só ao ouvir** (aguardando a wake word e capturando o comando): token `motion.chipWave` (900 ms, defasagem 150 ms, escala mín. 0,45; [design-system.md](lume-v2/design-system.md)). Transcrevendo/pensando/falando e estados passivos ficam estáticos. Só com a tela RESUMED e sem “remover animações”; leitura do `State` na fase de desenho (sem recomposição). Teste: `AssistantPresentationTest` (`wavesMoving`). Validação em movimento no A32 `verificar`.
 
 ## Links
 

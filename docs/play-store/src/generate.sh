@@ -21,7 +21,7 @@ while IFS='|' read -r nome img titulo sub; do
   sips -s format jpeg -s formatOptions 95 "$TMP/$nome.png" --out "../screenshots/0${n}-$nome.jpg" >/dev/null
   n=$((n+1))
 done <<'L'
-listening|main-listen-creme-light|Diga “Hey Jarvis”|O Lume fica ouvindo e atende por voz
+listening|main-listen-creme-light|Diga “oi, Lume”|O Lume fica ouvindo e atende por voz
 conversation|main-speak-creme-light|Pergunte e ouça a resposta|Respostas faladas, em português
 appearance|settings-appearance-creme-light|Quatro temas, claro e escuro|Creme, Maré, Lavanda e Floresta
 assistant|settings-system-creme-light|Use como assistente padrão|Abre pelo gesto, até com a tela bloqueada

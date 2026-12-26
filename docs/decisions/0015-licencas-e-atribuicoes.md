@@ -10,14 +10,25 @@
   [app/build.gradle.kts](../../app/build.gradle.kts),
   [gradle/libs.versions.toml](../../gradle/libs.versions.toml),
   [mise.toml](../../mise.toml),
-  [OwwModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt),
-  [OpenWakeWord.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OpenWakeWord.kt),
-  [KwsModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/KwsModelStore.kt),
+  [MicroWakeWord.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/MicroWakeWord.kt),
+  [MicroFrontend.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/MicroFrontend.kt),
   [ModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt),
   [ThirdPartyNoticesTest.kt](../../app/src/test/java/com/tiago/androidassistant/licenses/ThirdPartyNoticesTest.kt),
   [ADR 0004](0004-wake-word.md), [ADR 0012](0012-modelos-e-binarios.md)
 
 ## Contexto
+
+> **Atualização (26/12/2026, issue #90):** o openWakeWord (modelos CC BY-NC-SA 4.0, código
+> adaptado Apache-2.0), o ORT Java 1.28.0 e o KWS do ModelScope saíram do app; com eles saíram
+> `licenses/OpenWakeWord-NOTICE.txt` e `licenses/CC-BY-NC-SA-4.0.txt` e os WAVs `wake/hey_jarvis_*`.
+> Entraram LiteRT 1.4.2 (`licenses/LiteRT-LICENSE.txt`), o port Kotlin do micro_frontend/TFLite
+> Micro e do kissfft (`licenses/kissfft-BSD-3-Clause.txt`) e o modelo próprio `oi_lume_v3.tflite`
+> (Apache-2.0, `licenses/MicroWakeWord-oi-lume-NOTICE.txt` com as atribuições CC BY 4.0 dos dados de
+> treino e as pendências `verificar`: base `lessac` da voz `libritts_r` e RIR do MIT). Os WAVs de
+> teste da wake word agora são clipes Kokoro-82M (Apache-2.0) documentados em
+> `THIRD_PARTY_NOTICES.md`. As menções ao openWakeWord abaixo são histórico.
+> `ThirdPartyNoticesTest` cobra a ausência dos arquivos antigos.
+
 
 Revisão geral apontou (P2-13) que o repositório público, à época, não tinha `LICENSE`,
 `NOTICE`/aviso de terceiros nem tela de licenças; a atribuição do modelo `hey_jarvis` só aparecia

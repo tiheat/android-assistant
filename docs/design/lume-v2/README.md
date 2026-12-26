@@ -35,7 +35,7 @@ implementados na camada `com.tiago.androidassistant.ui.designsystem` (o `applica
 9. **19 ícones vetoriais locais** (`LumeIcons`), sem `material-icons-extended`.
 10. **Escopo:** UI/UX + preferências locais; pipeline de voz/LLM/STT/TTS inalterado.
 11. **Principal por altura disponível (ADR 0032, issue #83):** avisos logo abaixo do Lume; com
-    conversa, o selo "Ouvindo 'Hey Jarvis'" sai do cabeçalho (o orbe anuncia o estado; outros estados
+    conversa, o selo "Ouvindo 'oi, Lume'" sai do cabeçalho (o orbe anuncia o estado; outros estados
     seguem com selo); janela baixa (< `compactHeight` 480 dp, celular deitado) = coluna do Lume
     (orbe/estado, avisos, "Sempre ouvindo", botões) + coluna do chat (conversa + campo); teclado
     aberto esconde avisos/"Sempre ouvindo"/botões só com altura livre < `typingRoomyHeight` 600 dp.

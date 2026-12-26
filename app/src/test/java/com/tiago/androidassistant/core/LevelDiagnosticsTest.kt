@@ -52,7 +52,7 @@ class LevelDiagnosticsTest {
         val d = LevelDiagnostics(log = { logs += it }, reportSamples = 3_200, nearMiss = 0.1f)
         d.onListeningAudio(FloatArray(1_600), 0)
         listOf(0.01f, 0.2f, 0.7f, 0.3f, 0.05f, 0.02f).forEach(d::onWakeScore)
-        assertEquals(listOf("KWS diag: score=0.700 (240 ms acima de 0.100) t=0.1 s"), logs)
+        assertEquals(listOf("KWS diag: score=0.700 (90 ms acima de 0.100) t=0.1 s"), logs)
         d.onListeningAudio(FloatArray(1_600), 0)
         assertTrue(logs.last(), logs.last().endsWith("scoreMax=0.700"))
         d.onListeningAudio(FloatArray(3_200), 0)
@@ -66,6 +66,7 @@ class LevelDiagnosticsTest {
             WakeDiagConfig(threshold = 0.35f, collect = true, maxCollectFiles = 20),
             WakeDiagConfig.parse("# calibração\nthreshold = 0.35\ncollect=1\nmax_files=20\n"),
         )
-        assertEquals(WakeDiagConfig(threshold = null), WakeDiagConfig.parse("threshold=2\ncollect=0"))
+        assertEquals(WakeDiagConfig(threshold = null), WakeDiagConfig.parse("threshold=2.5\ncollect=0"))
+        assertEquals(WakeDiagConfig(threshold = 1.5f), WakeDiagConfig.parse("threshold=1.5")) // > 1 desliga o disparo (coleta)
     }
 }

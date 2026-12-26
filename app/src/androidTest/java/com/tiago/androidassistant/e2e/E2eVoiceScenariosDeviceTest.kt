@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 import java.text.Normalizer
 
 /**
- * Cenários de voz ponta a ponta com o controlador **do app** (motores reais: openWakeWord, Silero,
+ * Cenários de voz ponta a ponta com o controlador **do app** (motores reais: "oi, lume", Silero,
  * Whisper; `OpenAiChatClient` real contra o [FakeLlmServer]); só microfone (WAV) e TTS são fakes,
  * injetados pelo hook debug-only `TestHooks`. IDs do catálogo: `docs/e2e-roteiro-device.md`.
  */
@@ -46,7 +46,7 @@ class E2eVoiceScenariosDeviceTest {
 
     private fun norm(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
 
-    private val heyJarvis get() = readWavAsset("wake/hey_jarvis_alloy.wav")
+    private val oiLume get() = readWavAsset("wake/oi_lume_dora.wav")
     private val frase1 get() = readWavAsset("stt/frase1.wav") // "Qual vai ser a previsão do tempo amanhã em São Paulo?"
     private val frase2 get() = readWavAsset("stt/frase2.wav") // "Liga a luz da sala e coloca uma música tranquila."
     private val frase3 get() = readWavAsset("stt/frase3.wav")
@@ -77,7 +77,7 @@ class E2eVoiceScenariosDeviceTest {
         E2eMetrics.check("listening_ready_ms", ready - t0, "ms", "V-01")
         E2eMetrics.check("pss_listening_kb", E2eMetrics.pssKb(), "KB", "V-01")
 
-        h.mic.enqueue(lowNoise(1f), heyJarvis, lowNoise(0.4f, seed = 5), frase1, lowNoise(2f, seed = 6))
+        h.mic.enqueue(lowNoise(1f), oiLume, lowNoise(0.4f, seed = 5), frase1, lowNoise(2f, seed = 6))
         h.awaitState(60_000) { it == AssistantState.Speaking }
         h.awaitState(60_000) { it == AssistantState.Listening }
 
@@ -120,7 +120,7 @@ class E2eVoiceScenariosDeviceTest {
     fun v02_wakeInvalidaNaoAbreCaptura() {
         val h = harness()
         h.startListening()
-        h.mic.enqueue(lowNoise(0.5f), frase2, lowNoise(0.5f, seed = 3), reversed(heyJarvis), lowNoise(0.5f, seed = 4), frase1, lowNoise(1f, seed = 9))
+        h.mic.enqueue(lowNoise(0.5f), frase2, lowNoise(0.5f, seed = 3), reversed(oiLume), lowNoise(0.5f, seed = 4), frase1, lowNoise(1f, seed = 9))
         h.drainMic()
         Thread.sleep(1_000)
         assertFalse("disparou captura sem wake word: ${h.seenStates()}", "Capturing" in h.seenStates())
@@ -158,7 +158,7 @@ class E2eVoiceScenariosDeviceTest {
     fun v05_wakeSemComandoExpiraComAviso() {
         val h = harness()
         h.startListening()
-        h.mic.enqueue(lowNoise(0.5f), heyJarvis, lowNoise(10f, seed = 12))
+        h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(10f, seed = 12))
         h.awaitState(30_000) { it is AssistantState.Capturing }
         val notice = h.awaitNotice(30_000)
         assertEquals(AssistantController.NOTICE_NO_SPEECH, notice)
@@ -178,7 +178,7 @@ class E2eVoiceScenariosDeviceTest {
         val h = harness()
         h.llm.enqueueSse("Ok.")
         h.startListening()
-        h.mic.enqueue(lowNoise(0.5f), heyJarvis, noise(4f, amplitude = 0.08f, seed = 13), lowNoise(8f, seed = 14))
+        h.mic.enqueue(lowNoise(0.5f), oiLume, noise(4f, amplitude = 0.08f, seed = 13), lowNoise(8f, seed = 14))
         h.awaitState(30_000) { it is AssistantState.Capturing }
         h.awaitState(60_000) { it == AssistantState.Listening }
         val notice = h.controller.notice.value
@@ -200,7 +200,7 @@ class E2eVoiceScenariosDeviceTest {
         h.llm.enqueueSse("Feito.")
         h.startListening()
         val gap = silence(0.2f)
-        h.mic.enqueue(lowNoise(0.5f), heyJarvis, lowNoise(0.4f, seed = 5), frase1, gap, frase2, gap, frase3, gap, frase1, lowNoise(2f, seed = 6))
+        h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), frase1, gap, frase2, gap, frase3, gap, frase1, lowNoise(2f, seed = 6))
         h.awaitAssistantDone(1, timeoutMs = 180_000)
         val heard = norm(h.userTexts().single())
         e2eLog("V-07: '$heard'")
@@ -221,7 +221,7 @@ class E2eVoiceScenariosDeviceTest {
         val gap = silence(0.15f)
         val long = concat(frase1, gap, frase2, gap, frase3, gap, frase1, gap, frase2, gap, frase3, gap, frase1)
         e2eLog("V-08: fala de ${long.size / STT_SAMPLE_RATE} s")
-        h.mic.enqueue(lowNoise(0.5f), heyJarvis, lowNoise(0.3f, seed = 5), long, lowNoise(2f, seed = 6))
+        h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.3f, seed = 5), long, lowNoise(2f, seed = 6))
         h.awaitAssistantDone(1, timeoutMs = 240_000)
         h.awaitState(60_000) { it == AssistantState.Listening }
         assertTrue(h.userTexts().single().isNotBlank())
@@ -240,11 +240,11 @@ class E2eVoiceScenariosDeviceTest {
         h.llm.enqueueSse("Primeira frase bem longa. ", "Segunda frase que não deve terminar.")
         h.llm.enqueueSse("Luz ligada.")
         h.startListening()
-        h.mic.enqueue(lowNoise(0.5f), heyJarvis, lowNoise(0.4f, seed = 5), frase1, lowNoise(2f, seed = 6))
+        h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), frase1, lowNoise(2f, seed = 6))
         h.awaitState(90_000) { it == AssistantState.Speaking }
         Thread.sleep(500)
         assertFalse("microfone aberto durante a fala (sem barge-in por voz)", h.mic.isOpen)
-        // Um "Hey Jarvis" falado agora não chega a ninguém; o comando seguinte fica na fila.
+        // Um "oi, lume" falado agora não chega a ninguém; o comando seguinte fica na fila.
         h.mic.enqueue(lowNoise(0.3f, seed = 7), frase2, lowNoise(2f, seed = 8))
         val stopsBefore = h.tts.stopCount
         h.controller.invoke()
@@ -271,7 +271,7 @@ class E2eVoiceScenariosDeviceTest {
             h.currentSettings = other.settings(model = "modelo-b").copy(sttMode = com.tiago.androidassistant.data.SttMode.LITELLM)
             other.enqueue(okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "application/json").setBody("{\"text\":\"acende a luz da cozinha\"}"))
             other.enqueueSse("Resposta do servidor B.")
-            h.mic.enqueue(lowNoise(0.5f), heyJarvis, lowNoise(0.4f, seed = 5), frase2, lowNoise(2f, seed = 6))
+            h.mic.enqueue(lowNoise(0.5f), oiLume, lowNoise(0.4f, seed = 5), frase2, lowNoise(2f, seed = 6))
             h.awaitAssistantDone(2, timeoutMs = 120_000)
 
             assertEquals("servidor A não recebe mais nada", 1, h.llm.requestCount)

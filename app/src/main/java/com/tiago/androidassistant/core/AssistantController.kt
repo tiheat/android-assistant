@@ -291,7 +291,7 @@ class AssistantController(
 
     /**
      * Invocação explícita (botão/gesto de assistente do sistema): captura o comando já,
-     * sem esperar "Hey Jarvis". Sem sessão, abre uma sessão de UMA interação, que termina
+     * sem esperar "oi, Lume". Sem sessão, abre uma sessão de UMA interação, que termina
      * sozinha (microfone e motores soltos). Com a escuta contínua ligada, só antecipa a
      * próxima interação e volta a escutar depois; uma interação em curso é cancelada.
      */
@@ -306,7 +306,7 @@ class AssistantController(
      */
     suspend fun hasActiveSession(): Boolean = lifecycle.withLock { session?.isActive == true }
 
-    /** `true` se ainda falta baixar algum modelo (~108 MB quando faltam STT/VAD). */
+    /** `true` se ainda falta baixar algum modelo (~104 MB quando faltam STT/VAD). */
     fun requiresModelDownload(): Boolean = engineLoader.requiresDownload()
 
     /**

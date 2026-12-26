@@ -12,9 +12,10 @@ okhttp = "4.12.0"
 kotlinxSerializationJson = "1.7.3"
 datastore = "1.1.7"
 junit = "4.13.2"
-# Mesma versão no app (Android) e nos testes JVM (desktop). O sherpa-onnx usa a variante com
-# ORT estático, então não há dois libonnxruntime.so no APK.
-onnxruntime = "1.28.0"
+# Wake word "oi, lume" (microWakeWord, ADR 0027). O 1.4.x é Java puro e um .so só; o 2.x exige metadata
+# Kotlin 2.4 (o projeto usa 2.2) e traz guava + acelerador GPU. Paridade com o ai-edge-litert 2.5.0 da
+# avaliação conferida no MicroWakeWordDeviceTest.
+litert = "1.4.2"
 androidxTestRunner = "1.6.2"
 androidxTestExtJunit = "1.2.1"
 # Espresso >= 3.6 (usado pelo compose ui-test): o 3.5 do BOM quebra no Android 15+ (InputManager.getInstance).
@@ -46,8 +47,7 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 junit4 = { group = "junit", name = "junit", version.ref = "junit" }
-onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
-onnxruntime-jvm = { group = "com.microsoft.onnxruntime", name = "onnxruntime", version.ref = "onnxruntime" }
+litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 androidx-test-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
 androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }

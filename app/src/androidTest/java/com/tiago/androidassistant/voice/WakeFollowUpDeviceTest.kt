@@ -14,12 +14,11 @@ import com.tiago.androidassistant.audio.log
 import com.tiago.androidassistant.audio.lowNoise
 import com.tiago.androidassistant.audio.readWavAsset
 import com.tiago.androidassistant.audio.stt.ModelStore
+import com.tiago.androidassistant.audio.wake.MicroWakeWordModel
+import com.tiago.androidassistant.audio.wake.microWakeWordFactory
 import com.tiago.androidassistant.audio.targetContext
 import com.tiago.androidassistant.audio.tts.SpeechSynthesizer
 import com.tiago.androidassistant.audio.tts.TtsEvent
-import com.tiago.androidassistant.audio.wake.KwsModelStore
-import com.tiago.androidassistant.audio.wake.OwwModelStore
-import com.tiago.androidassistant.audio.wake.WakeKeywords
 import com.tiago.androidassistant.core.AssistantController
 import com.tiago.androidassistant.core.AssistantState
 import com.tiago.androidassistant.core.DeviceLock
@@ -27,7 +26,6 @@ import com.tiago.androidassistant.core.MessageRole
 import com.tiago.androidassistant.core.MessageStatus
 import com.tiago.androidassistant.core.Microphone
 import com.tiago.androidassistant.core.SherpaVoiceEngineLoader
-import com.tiago.androidassistant.core.WakeEngine
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.llm.ChatChunk
 import com.tiago.androidassistant.llm.ChatClient
@@ -58,11 +56,11 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Continuidade da conversa pelo painel da wake word: "Hey Jarvis" com o app em segundo plano
- * abre o painel ([AssistActivity], origem wake); depois da resposta, um novo "Hey Jarvis" com o
+ * Continuidade da conversa pelo painel da wake word: "oi, lume" com o app em segundo plano
+ * abre o painel ([AssistActivity], origem wake); depois da resposta, um novo "oi, lume" com o
  * painel aberto precisa abrir outro turno no MESMO painel, com o contexto da troca anterior.
  *
- * Motores reais (openWakeWord, Silero, Whisper) e o [AssistantController] do app (trocado no
+ * Motores reais ("oi, lume", Silero, Whisper) e o [AssistantController] do app (trocado no
  * [AppContainer] para o painel usar o mesmo); só o microfone (WAV), o LLM e o TTS são fakes.
  * Mexe no aparelho (papel de assistente, Home): só roda com `-e wakeSurface true`.
  * ```
@@ -146,7 +144,7 @@ class WakeFollowUpDeviceTest {
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
-    /** Silêncio entre a volta a escutar e o 2º "Hey Jarvis" (`-e gapSeconds`). */
+    /** Silêncio entre a volta a escutar e o 2º "oi, lume" (`-e gapSeconds`). */
     private val gapSeconds: Float get() = InstrumentationRegistry.getArguments().getString("gapSeconds")?.toFloatOrNull() ?: 2.5f
     private val pkg get() = targetContext.packageName
     private val enabled get() = InstrumentationRegistry.getArguments().getString("wakeSurface") == "true"
@@ -217,9 +215,9 @@ class WakeFollowUpDeviceTest {
         waitFor(5_000, "painel fechado") { assistActivities(Stage.RESUMED).isEmpty() && !AppVisibility.isVisible }
     }
 
-    /** O painel fechou (toque fora, tela apagada): o próximo "Hey Jarvis" abre outro. */
+    /** O painel fechou (toque fora, tela apagada): o próximo "oi, lume" abre outro. */
     @Test
-    fun painelReabreNoProximoHeyJarvisDepoisDeFechado() {
+    fun painelReabreNoProximoOiLumeDepoisDeFechado() {
         shell("input keyevent KEYCODE_WAKEUP")
         shell("wm dismiss-keyguard")
         shell("input keyevent KEYCODE_HOME")
@@ -234,10 +232,10 @@ class WakeFollowUpDeviceTest {
     }
 
     @Test
-    fun segundoHeyJarvisComOPainelAbertoAbreNovoTurno() = runBlocking {
+    fun segundoOiLumeComOPainelAbertoAbreNovoTurno() = runBlocking {
         val turn1 = concat(
             lowNoise(1.5f),
-            readWavAsset("wake/hey_jarvis_alloy.wav"),
+            readWavAsset("wake/oi_lume_dora.wav"),
             lowNoise(0.4f, seed = 5),
             readWavAsset("stt/frase1.wav"),
             lowNoise(2f, seed = 6),
@@ -245,7 +243,7 @@ class WakeFollowUpDeviceTest {
         // Depois da resposta o microfone reabre e o WAV continua daqui.
         val turn2 = concat(
             lowNoise(gapSeconds, seed = 7),
-            readWavAsset("wake/hey_jarvis_echo.wav"),
+            readWavAsset("wake/oi_lume_santa.wav"),
             lowNoise(0.4f, seed = 8),
             readWavAsset("stt/frase2.wav"),
             lowNoise(2f, seed = 9),
@@ -257,10 +255,8 @@ class WakeFollowUpDeviceTest {
             scope = scope,
             engineLoader = SherpaVoiceEngineLoader(
                 sttModels = ModelStore.create(targetContext),
-                kwsModels = KwsModelStore.create(targetContext),
-                keywordsFile = { WakeKeywords.materialize(targetContext) },
-                owwModels = OwwModelStore.create(targetContext),
-                wakeEngine = WakeEngine.OPEN_WAKE_WORD,
+                // Mesmo motor do app: "oi, lume" (microWakeWord v3, modelo do APK).
+                wakeFactory = microWakeWordFactory(MicroWakeWordModel.load(targetContext)),
             ),
             microphone = mic,
             chatClient = chat,
@@ -294,7 +290,7 @@ class WakeFollowUpDeviceTest {
             log("1º turno: ${controller.messages.value} | aviso: ${controller.notice.value}")
             assertTrue("painel continua aberto depois da resposta", assistActivities(Stage.RESUMED).isNotEmpty())
 
-            // 2º "Hey Jarvis" com o painel aberto: novo turno.
+            // 2º "oi, lume" com o painel aberto: novo turno.
             withTimeout(60_000) { controller.state.first { it is AssistantState.Capturing } }
             withTimeout(60_000) {
                 controller.messages.first { m -> m.count { it.role == MessageRole.ASSISTANT && it.status == MessageStatus.DONE } == 2 }

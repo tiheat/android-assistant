@@ -234,7 +234,7 @@ Pares adicionais verificados no script de paleta: `on-tertiary-soft` sobre `tert
 |---|---|---|---|---|---|
 | Desligado | `idle` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos fechados em linha + sorriso pequeno (dormindo) | estático |
 | Baixando/carregando | `download` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos fechados + sorriso + anel de progresso real | estático (só o anel reflete o progresso real) |
-| Ouvindo “Hey Jarvis” | `listen` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos abertos + sorriso + **orelhas** atentas | piscar (1 evento a cada 4,8 s) + orelhas inclinam ±6–10° no mesmo ciclo; sem piscar: olhos abertos, orelhas paradas |
+| Ouvindo “oi, Lume” | `listen` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos abertos + sorriso + **orelhas** atentas | piscar (1 evento a cada 4,8 s) + orelhas inclinam ±6–10° no mesmo ciclo; sem piscar: olhos abertos, orelhas paradas |
 | Ouvindo comando | `capture` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhos atentos (maiores) + **boca em ondas** (5 barras) + orelhas | boca em barras 0,9 s (amplitude 4–11 dp) + orelhas 3,4 s; sem animação: olhos atentos + barras na altura base |
 | Transcrevendo | `transcribe` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | olhar para cima + **3 pontinhos** acima dos olhos + sorriso pequeno | pontinhos 1,3 s (subida 3 dp); sem animação: olhar para cima + 3 pontos estáticos |
 | Pensando (streaming) | `think` | `primary-soft` / `on-primary-soft` (texto do estado) | `orb-lume-a/b` | mesma carinha de transcrição (olhar para cima + 3 pontinhos) | pontinhos 1,3 s; fallback estático igual |
@@ -326,7 +326,7 @@ No Compose, usar `Modifier.shadow(elevation, shape, ambientColor, spotColor)` ou
 | `motion.earTwitch` | 4800 ms (ouvir) / 3400 ms (capturar) | `FastOutSlowInEasing` | Orelhas atentas inclinando ±6–10° uma vez por ciclo |
 | `motion.mouth` | 900 ms (capturar) / 800 ms (falar) | `FastOutSlowInEasing`, alternate | Boca em 5 barras (altura 4–11 dp, defasagem ~150 ms); só nas fases ativas |
 | `motion.thought` | 1300 ms | `FastOutSlowInEasing` | 3 pontinhos acima dos olhos em transcrição/pensamento (subida 3 dp, defasagem 160 ms) |
-| `motion.chipWave` | 900 ms (subida+descida), defasagem 150 ms, escala mín. 0,45 | `FastOutSlowInEasing`, reverse | Mini ondas (3 barras) do selo de estado **só ao ouvir** (aguardando “Hey Jarvis” e capturando); transcrevendo/pensando/falando e demais estados ficam estáticos. Só com a tela RESUMED e sem “remover animações”; senão, barras na altura base |
+| `motion.chipWave` | 900 ms (subida+descida), defasagem 150 ms, escala mín. 0,45 | `FastOutSlowInEasing`, reverse | Mini ondas (3 barras) do selo de estado **só ao ouvir** (aguardando “oi, Lume” e capturando); transcrevendo/pensando/falando e demais estados ficam estáticos. Só com a tela RESUMED e sem “remover animações”; senão, barras na altura base |
 | `motion.orbMorph` (opcional, desligado por padrão) | 9000 ms | `FastOutSlowInEasing`, alternate | Morph do blob — **não** usar por padrão (bateria/distração); se ativado, respeitar reduced motion |
 | `motion.typing` | 1150 ms | idem | Indicador de digitação na bolha |
 | `motion.theme` | 220 ms | `FastOutSlowInEasing` | Troca de tema/aparência (opcional; pode ser corte seco) |

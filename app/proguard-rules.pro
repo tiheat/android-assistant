@@ -14,7 +14,7 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# --- sherpa-onnx (KWS, VAD Silero e Whisper via JNI) ----------------------------------------------
+# --- sherpa-onnx (VAD Silero e Whisper via JNI) ----------------------------------------------
 # O AAR não traz regras (proguard.txt vazio). O libsherpa-onnx-jni.so lê os campos dos *Config por
 # nome (GetFieldID: "encoder", "tokens", "numThreads"...) e cria os objetos de resultado pelo nome
 # da classe/construtor; nada disso é visível ao R8, que renomearia ou removeria esses membros
@@ -23,9 +23,8 @@
 # cada versão do AAR e um campo esquecido só quebra em runtime (crash de JNI no aparelho).
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 
-# --- ONNX Runtime Java (openWakeWord) -------------------------------------------------------------
-# O onnxruntime-android também não traz regras. O libonnxruntime4j_jni.so instancia OnnxTensor,
-# OnnxMap, OnnxSequence, OrtException, NodeInfo/TensorInfo etc. por nome de classe e assinatura do
-# construtor (FindClass/GetMethodID) e lê campos de enums por nome. Mesma lógica do sherpa: regra
-# no pacote da biblioteca, não no app.
--keep class ai.onnxruntime.** { *; }
+# --- LiteRT / TensorFlow Lite (wake word "oi, Lume", ADR 0027) ----------------------------------
+# O AAR só mantém o que tem @UsedByReflection. O TensorFlowLite carrega o InterpreterFactoryImpl
+# por Class.forName e o libtensorflowlite_jni.so cria/lê classes do pacote pelo nome (JNI); como no
+# sherpa, regra restrita ao pacote da biblioteca (~40 classes), não ao app.
+-keep class org.tensorflow.lite.** { *; }

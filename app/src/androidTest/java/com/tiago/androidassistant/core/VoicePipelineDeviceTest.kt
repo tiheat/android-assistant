@@ -8,11 +8,10 @@ import com.tiago.androidassistant.audio.log
 import com.tiago.androidassistant.audio.lowNoise
 import com.tiago.androidassistant.audio.readWavAsset
 import com.tiago.androidassistant.audio.stt.ModelStore
+import com.tiago.androidassistant.audio.wake.MicroWakeWordModel
+import com.tiago.androidassistant.audio.wake.microWakeWordFactory
 import com.tiago.androidassistant.audio.targetContext
 import com.tiago.androidassistant.audio.tts.AndroidTtsSynthesizer
-import com.tiago.androidassistant.audio.wake.KwsModelStore
-import com.tiago.androidassistant.audio.wake.OwwModelStore
-import com.tiago.androidassistant.audio.wake.WakeKeywords
 import com.tiago.androidassistant.data.AppSettings
 import com.tiago.androidassistant.llm.ChatChunk
 import com.tiago.androidassistant.llm.ChatClient
@@ -39,8 +38,8 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Loop de voz inteiro no device com os motores reais (KWS + Silero + Whisper +
- * TextToSpeech) e o [AssistantController] real. Só o microfone (WAV "Hey Jarvis" +
+ * Loop de voz inteiro no device com os motores reais ("oi, lume" + Silero + Whisper +
+ * TextToSpeech) e o [AssistantController] real. Só o microfone (WAV "oi, lume" +
  * frase em pt-BR, em tempo ~2x real) e o LLM (resposta fixa) são fakes.
  * Resultados: `adb logcat -s SttDevice`.
  */
@@ -97,10 +96,10 @@ class VoicePipelineDeviceTest {
         .replace(Regex("\\p{M}"), "")
 
     @Test
-    fun heyJarvisMaisComandoPassaPorTodosOsEstados() = runBlocking {
+    fun oiLumeMaisComandoPassaPorTodosOsEstados() = runBlocking {
         val audio = concat(
             lowNoise(1f),
-            readWavAsset("wake/hey_jarvis_alloy.wav"),
+            readWavAsset("wake/oi_lume_dora.wav"),
             lowNoise(0.4f, seed = 5),
             readWavAsset("stt/frase1.wav"),
             lowNoise(2f, seed = 6),
@@ -113,11 +112,8 @@ class VoicePipelineDeviceTest {
             scope = scope,
             engineLoader = SherpaVoiceEngineLoader(
                 sttModels = ModelStore.create(targetContext),
-                kwsModels = KwsModelStore.create(targetContext),
-                keywordsFile = { WakeKeywords.materialize(targetContext) },
-                // Mesmo motor do app: openWakeWord.
-                owwModels = OwwModelStore.create(targetContext),
-                wakeEngine = WakeEngine.OPEN_WAKE_WORD,
+                // Mesmo motor do app: "oi, lume" (microWakeWord v3, modelo do APK).
+                wakeFactory = microWakeWordFactory(MicroWakeWordModel.load(targetContext)),
             ),
             microphone = mic,
             chatClient = chat,

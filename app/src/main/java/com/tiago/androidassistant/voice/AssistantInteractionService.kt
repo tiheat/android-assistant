@@ -49,7 +49,7 @@ class AssistantInteractionService : VoiceInteractionService() {
     companion object {
         /**
          * Instância vinculada pelo sistema enquanto o app é o assistente digital (mesmo
-         * processo). Usada para abrir a sessão quando "Hey Jarvis" dispara em segundo plano.
+         * processo). Usada para abrir a sessão quando "oi, Lume" dispara em segundo plano.
          */
         @Volatile
         var active: AssistantInteractionService? = null

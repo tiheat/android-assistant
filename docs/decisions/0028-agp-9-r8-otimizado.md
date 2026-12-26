@@ -133,3 +133,9 @@ renomeadas vão para o pacote padrão.
 - [ADR 0019 — Build de release](0019-build-de-release.md) (símbolos nativos)
 - [ADR 0018 — Sentry](0018-sentry.md)
 - Notas de versão do AGP: <https://developer.android.com/build/releases/gradle-plugin>
+
+## Atualização (26/12/2026, issue #90)
+
+Sem o ORT Java, o `libonnxruntime4j_jni.so` saiu do APK; o novo `.so` é o `libtensorflowlite_jni.so`
+do LiteRT 1.4.2 (wake word "oi, Lume"). O tamanho da tabela de símbolos nativos no AAB com ele
+fica `verificar` no próximo release ([ADR 0027](0027-wake-word-oi-lume-microwakeword.md#integração-no-app-issue-90)).

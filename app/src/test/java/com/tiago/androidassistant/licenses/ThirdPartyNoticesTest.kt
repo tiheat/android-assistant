@@ -64,18 +64,18 @@ class ThirdPartyNoticesTest {
                 "Copyright (c) 2020-present Silero Team",
                 "Permission is hereby granted",
             ),
-            "CC-BY-NC-SA-4.0.txt" to listOf(
-                "Attribution-NonCommercial-ShareAlike 4.0 International",
-                "NonCommercial",
-                "ShareAlike",
-            ),
-            "OpenWakeWord-NOTICE.txt" to listOf(
-                "Apache-2.0",
-                "CC BY-NC-SA 4.0",
-                "hey_jarvis_v0.1.onnx",
-                "melspectrogram.onnx",
-                "embedding_model.onnx",
-                "David Scripka",
+            "LiteRT-LICENSE.txt" to listOf("Apache License", "Caffe"),
+            "kissfft-BSD-3-Clause.txt" to listOf("Mark Borgerding", "Redistribution and use in source and binary forms"),
+            "MicroWakeWord-oi-lume-NOTICE.txt" to listOf(
+                "oi_lume_v3.tflite",
+                "d54134d4b0667eb02ce2842b981059c737439cde251ae07d56b6a9bc71336706",
+                "Apache License 2.0",
+                "microWakeWord",
+                "Kevin Ahrendt",
+                "micro_frontend",
+                "CC BY 4.0",
+                "Nenhum áudio de usuário",
+                "EXPERIMENTAL",
             ),
             "EPL-1.0.txt" to listOf("Eclipse Public License - v 1.0"),
             "Hamcrest-LICENSE.txt" to listOf(
@@ -134,7 +134,7 @@ class ThirdPartyNoticesTest {
             "kotlinxSerializationJson" to "1.7.3",
             "datastore" to "1.1.7",
             "junit" to "4.13.2",
-            "onnxruntime" to "1.28.0",
+            "litert" to "1.4.2",
             "androidxTestRunner" to "1.6.2",
             "androidxTestExtJunit" to "1.2.1",
         )
@@ -173,31 +173,40 @@ class ThirdPartyNoticesTest {
     }
 
     @Test
-    fun `avisos cobrem openWakeWord CC BY-NC-SA e atribuicao`() {
-        val required = listOf(
-            "hey_jarvis_v0.1.onnx",
-            "melspectrogram.onnx",
-            "embedding_model.onnx",
-            "David Scripka",
-            "CC BY-NC-SA 4.0",
-            "Apache-2.0",
-            "OpenWakeWordDetector",
-            "adaptação/reimplementação",
-            "KWS",
-            "ModelScope",
-            "verificar",
-        )
-        required.forEach { term ->
+    fun `avisos cobrem a wake word oi Lume e nao sobra openWakeWord`() {
+        listOf(
+            "oi_lume_v3.tflite",
+            "modelo próprio",
+            "LiteRT",
+            "microWakeWord",
+            "micro_frontend",
+            "kissfft",
+            "CC BY 4.0",
+            "só pesquisa",
+            "fontes secundárias",
+            "experimental",
+        ).forEach { term ->
             assertTrue("aviso obrigatório ausente em THIRD_PARTY_NOTICES.md: $term", noticesText.contains(term))
         }
+        // O openWakeWord só aparece como removido; nenhum catálogo/arquivo dele sobra no app.
+        assertTrue(noticesText.contains("deixaram de ser usados e baixados"))
+        listOf("OwwModelStore", "OpenWakeWordDetector", "KwsModelStore", "ModelScope", "CC-BY-NC-SA-4.0.txt").forEach {
+            assertFalse("referência antiga em THIRD_PARTY_NOTICES.md: $it", noticesText.contains(it))
+        }
+        listOf("OpenWakeWord-NOTICE.txt", "CC-BY-NC-SA-4.0.txt").forEach {
+            assertFalse("licença do openWakeWord ainda empacotada: $it", licensesDir.resolve(it).exists())
+        }
+        listOf("OpenWakeWord.kt", "OwwModelStore.kt", "KwsModelStore.kt", "SherpaKwsWakeWordDetector.kt").forEach {
+            assertFalse("código do motor antigo: $it", repoRoot.resolve("app/src/main/java/com/tiago/androidassistant/audio/wake/$it").exists())
+        }
+        val mww = repoRoot.resolve("app/src/main/java/com/tiago/androidassistant/audio/wake/MicroFrontend.kt").readText()
+        assertTrue("MicroFrontend.kt sem crédito Apache-2.0", mww.contains("Apache License, Version 2.0"))
+        assertTrue("MicroFrontend.kt sem crédito ao kissfft", mww.contains("Mark Borgerding"))
         val readmeRequired = listOf(
             "## Licenças e atribuições",
             "THIRD_PARTY_NOTICES.md",
             "docs/decisions/0015-licencas-e-atribuicoes.md",
-            "hey_jarvis_v0.1.onnx",
-            "melspectrogram.onnx",
-            "embedding_model.onnx",
-            "CC BY-NC-SA 4.0",
+            "oi_lume_v3.tflite",
             "gpt-4o-mini-tts",
             "Tela in-app",
             "licenses/INDEX.md",
@@ -206,19 +215,6 @@ class ThirdPartyNoticesTest {
         readmeRequired.forEach { term ->
             assertTrue("README sem referência esperada: $term", readmeText.contains(term, ignoreCase = true))
         }
-        val owwStore = repoRoot.resolve(
-            "app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt",
-        ).readText()
-        assertTrue("KDoc de OwwModelStore não cita CC BY-NC-SA 4.0 dos 3 modelos", owwStore.contains("CC BY-NC-SA 4.0"))
-        listOf("hey_jarvis_v0.1.onnx", "melspectrogram.onnx", "embedding_model.onnx").forEach { model ->
-            assertTrue("KDoc de OwwModelStore sem $model", owwStore.contains(model))
-        }
-        val openWakeWord = repoRoot.resolve(
-            "app/src/main/java/com/tiago/androidassistant/audio/wake/OpenWakeWord.kt",
-        ).readText()
-        assertTrue("OpenWakeWord.kt sem crédito Apache-2.0", openWakeWord.contains("Apache License, Version 2.0"))
-        assertTrue("OpenWakeWord.kt sem crédito a David Scripka", openWakeWord.contains("David Scripka"))
-        assertTrue("OpenWakeWord.kt sem aviso CC BY-NC-SA dos modelos", openWakeWord.contains("CC BY-NC-SA 4.0"))
     }
 
     @Test
@@ -291,12 +287,6 @@ class ThirdPartyNoticesTest {
             "não altera nem concede direitos",
             "somente",
             "terceiros",
-            "CC BY-NC-SA 4.0",
-            "uso não comercial",
-            "hey_jarvis_v0.1.onnx",
-            "melspectrogram.onnx",
-            "embedding_model.onnx",
-            "runtime",
             "microWakeWord",
             "modelo próprio",
         ).forEach { term ->
@@ -310,12 +300,6 @@ class ThirdPartyNoticesTest {
             "não altera nem concede direitos",
             "somente",
             "terceiros",
-            "CC BY-NC-SA 4.0",
-            "uso não comercial",
-            "hey_jarvis_v0.1.onnx",
-            "melspectrogram.onnx",
-            "embedding_model.onnx",
-            "runtime",
             "microWakeWord",
             "modelo próprio",
         ).forEach { term ->
@@ -348,13 +332,10 @@ class ThirdPartyNoticesTest {
     }
 
     @Test
-    fun `WAVs de teste sao TTS da OpenAI documentado e sem vozes do macOS`() {
+    fun `WAVs de teste sao TTS documentado e sem vozes do macOS`() {
         fun String.flat() = replace(Regex("""\s+"""), " ")
         val assets = repoRoot.resolve("app/src/androidTest/assets")
         val expected = mapOf(
-            "wake/hey_jarvis_alloy.wav" to "alloy",
-            "wake/hey_jarvis_echo.wav" to "echo",
-            "wake/hey_jarvis_onyx.wav" to "onyx",
             "stt/frase1.wav" to "nova",
             "stt/frase2.wav" to "echo",
             "stt/frase3.wav" to "shimmer",
@@ -374,13 +355,18 @@ class ThirdPartyNoticesTest {
 
         val notices = noticesText.flat()
         listOf("gpt-4o-mini-tts", "/v1/audio/speech", "23/12/2026", "afconvert -f WAVE -d LEI16@16000 -c 1",
-            "Hey Jarvis.", "Qual vai ser a previsão do tempo amanhã em São Paulo?",
+            "Qual vai ser a previsão do tempo amanhã em São Paulo?",
             "Liga a luz da sala e coloca uma música tranquila.").forEach {
             assertTrue("aviso deve documentar a geração dos WAVs: $it", notices.contains(it))
         }
         expected.forEach { (rel, voice) ->
             assertTrue("aviso deve listar $rel com a voz $voice", notices.contains("`$rel` | `$voice`"))
         }
+        // Fixtures da wake word: TTS Kokoro (Apache-2.0), cada um documentado.
+        val wakeWavs = assets.resolve("wake").listFiles { f -> f.extension == "wav" }!!.map { it.name }.sorted()
+        assertEquals(listOf("neg_boi_lume.wav", "neg_oi_boa_noite.wav", "neg_oi_mae.wav", "oi_lume_alex.wav", "oi_lume_dora.wav", "oi_lume_santa.wav"), wakeWavs)
+        assertTrue(notices.contains("Kokoro-82M"))
+        wakeWavs.forEach { assertTrue("aviso deve listar wake/$it", notices.contains("`wake/$it`")) }
         assertFalse("pendência das vozes macOS ainda no aviso", notices.contains("Pendência de licença — contrato das vozes do macOS"))
         listOf("README.md", "docs/decisions/0015-licencas-e-atribuicoes.md").forEach { rel ->
             val t = repoRoot.resolve(rel).readText().flat()

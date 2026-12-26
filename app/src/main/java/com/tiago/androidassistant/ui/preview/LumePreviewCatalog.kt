@@ -116,7 +116,7 @@ object LumePreviewCatalog {
         "idle" to AssistantUiState(configured = true),
         "download" to AssistantUiState(status = AssistantState.Preparing(0.42f), configured = true, alwaysListening = true),
         "listen" to AssistantUiState(status = AssistantState.Listening, configured = true, alwaysListening = true),
-        // Conversa iniciada e de volta à espera: sem o selo "Ouvindo 'Hey Jarvis'" (issue #83).
+        // Conversa iniciada e de volta à espera: sem o selo "Ouvindo 'oi, Lume'" (issue #83).
         "listen-chat" to AssistantUiState(status = AssistantState.Listening, configured = true, alwaysListening = true, messages = listOf(question, answered)),
         "capture" to AssistantUiState(status = AssistantState.Capturing(), configured = true),
         "transcribe" to AssistantUiState(status = AssistantState.Transcribing, configured = true),

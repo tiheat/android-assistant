@@ -1,6 +1,6 @@
 # Transcrição (STT)
 
-O comando falado depois de "Hey Jarvis" é recortado pelo Silero VAD e transcrito por um de
+O comando falado depois da wake word ("oi, Lume") é recortado pelo Silero VAD e transcrito por um de
 dois caminhos, escolhido em **Configurações → Transcrição da fala**:
 
 | Modo | Como | Privacidade | Precisão (medida abaixo) |

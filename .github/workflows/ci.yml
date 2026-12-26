@@ -34,12 +34,10 @@ jobs:
         with:
           packages: platform-tools platforms;android-37.0 build-tools;37.0.0
 
-      - name: Cache do AAR do sherpa-onnx e dos modelos openWakeWord
+      - name: Cache do AAR do sherpa-onnx
         uses: actions/cache@v6
         with:
-          path: |
-            app/libs
-            app/build/oww-models
+          path: app/libs
           key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
           restore-keys: android-deps-${{ runner.os }}-
 

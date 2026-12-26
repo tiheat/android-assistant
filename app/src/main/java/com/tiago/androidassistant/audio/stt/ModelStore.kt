@@ -98,8 +98,8 @@ class ModelVerificationException(message: String) : IOException(message)
 
 /**
  * Conjunto de [ModelFile]s em [modelsDir]: verificação no disco e download com
- * tamanho + SHA-256. Sem estado próprio; reutilizado por [ModelStore] (STT/VAD) e
- * pelo `KwsModelStore` e pelo `OwwModelStore` (wake word), que compartilham `filesDir/models`.
+ * tamanho + SHA-256. Sem estado próprio; usado por [ModelStore] (STT/VAD); a wake word
+ * "oi, lume" vem no APK e não usa `filesDir/models`.
  *
  * - Download vai para `<arquivo>.part` e só é renomeado depois de verificado.
  * - Divergência de tamanho/hash apaga o `.part` e lança [ModelVerificationException].

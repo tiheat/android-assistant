@@ -1,18 +1,17 @@
 # ADR 0027 — Wake word "oi, lume" com microWakeWord (modelo próprio, Apache-2.0)
 
-- **Status:** em andamento — etapa 1 (viabilidade + modelo candidato) concluída no Mac; o modelo
-  candidato **ainda não supera** o `hey_jarvis` do openWakeWord e o motor padrão do app **não muda**.
-  Etapa 2 (v3 com a voz real do usuário no A32): coleta guiada feita (110 "oi, lume" + 30 "hey jarvis"
-  + 15 min de negativos): v3 com 45% de recall a 0,5, disparos em frases parecidas com "lume" e FA/h
-  alto em fala. **v5 (issue #91):** fine-tune do v3 com hard negatives TTS/minerados, mídia privada
-  do Jellyfin/Dispatcharr e voz real do usuário no treino; subiu o recall da voz real para **100%**
-  no held-out do A32 (p2/p6 40/40; 20/20 nos clipes do gravador), mas **não reduziu de forma clara**
-  os falsos aceites em frases parecidas (20 disparos/2 min contra 22 do v3), piorou FA/h em
-  ruído/música (12,4 contra 2,5) e filmes/séries de teste (22,5 contra 5,0), e o recall sintético
-  (`say`) caiu de 83% para 65%. O v5 **não está pronto** e não supera o v3/Hey Jarvis no conjunto;
-  próximo passo é o v6. Motor do app inalterado. Integração no app: `pendente`.
+- **Status:** em andamento — **v3 integrado no app como a única wake word, experimental**
+  (issue [#90](https://github.com/tiheat/lume-android-assistant/issues/90), seção
+  [Integração no app](#integração-no-app-issue-90)); o "Hey Jarvis"/openWakeWord e o KWS sherpa
+  foram removidos ([ADR 0004](0004-wake-word.md) substituído). Etapa 1 (viabilidade + candidato) e
+  coleta guiada no A32 concluídas (tabelas no [PR #96](https://github.com/tiheat/lume-android-assistant/pull/96); v3 ~45% de recall a 0,5 na voz real, falsos aceites em frases
+  parecidas com "lume"); retreino **v5** na issue [#91](https://github.com/tiheat/lume-android-assistant/issues/91):
+  fine-tune do v3 com hard negatives TTS/minerados, mídia privada (Jellyfin/Dispatcharr) e voz real; recall
+  real held-out **100%** (40/40; 20/20 nos clipes do gravador), mas frases parecidas ainda 20 disparos/2 min
+  (v3: 22), FA/h pior em ruído/música (12,4 vs 2,5) e filmes/séries (22,5 vs 5,0) e recall sintético 65%
+  (v3: 83%): **v5 não pronto, próximo v6**, v3 segue embarcado. Validação do app com o motor novo no A32: `verificar`.
 - **Registrado em:** 26/12/2026
-- **Relacionado:** [ADR 0004](0004-wake-word.md) (motor atual e plano B microWakeWord),
+- **Relacionado:** [ADR 0004](0004-wake-word.md) (motor anterior, substituído),
   [ADR 0012](0012-modelos-e-binarios.md) (modelos fora do git), [ADR 0015](0015-licencas-e-atribuicoes.md)
   (licenças)
 - **Evidências:** [tools/wakeword/](../../tools/wakeword/README.md) (pipeline),
@@ -333,7 +332,7 @@ aquecem com piso sintético):**
   v3/v5/v6 e Hey Jarvis no mesmo protocolo. O v5 **não** deve substituir o motor padrão, e o modelo
   treinado com mídia privada não é publicável como está (ver `DATA_SOURCES.md`).
 
-## Plano de integração no app (quando houver modelo melhor que o baseline)
+## Plano de integração no app (registro original; o executado está em [Integração no app](#integração-no-app-issue-90))
 
 1. **`MicroWakeWordDetector`** implementando `WakeWordDetector`, nova entrada `WakeEngine.MICRO_WAKE_WORD`
    em `LumePorts.kt`; o padrão continua `OPEN_WAKE_WORD` até a validação no A32 (fallback na transição:
@@ -348,7 +347,7 @@ aquecem com piso sintético):**
    atual (zero MB a mais, ~50× mais computação por inferência; ainda pequeno). Decisão `pendente`
    (recomendação: LiteRT empacotado, por simplicidade e fidelidade).
 4. **Distribuição:** modelo pequeno (61 KB) e, se treinado só com as fontes permissivas e com a
-   licença do `libritts_r`/`lessac` e das RIR do MIT confirmadas, publicável como Apache-2.0 + avisos
+   sem `libritts_r`/`lessac` (só pesquisa) e com RIR de licença explícita, publicável como Apache-2.0 + avisos
    CC BY. Proposta: publicar em GitHub Release deste repositório e baixar como os modelos atuais
    (`OwwModelCatalog`-like: URL, tamanho e SHA-256 fixos, `filesDir/models/mww-<versão>/`); versionar
    no git só se o tamanho e a licença permitirem (decisão `pendente`). NOTICE em
@@ -368,7 +367,8 @@ aquecem com piso sintético):**
 - Dados, features e runs: `~/.cache/lume-wakeword` (~90 GB; `dl/` ~15 GB pode ser apagado).
 - Modelo candidato v3: `~/.cache/lume-wakeword/runs/v3/model/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite`
   (60.808 bytes, SHA-256 `d54134d4b0667eb02ce2842b981059c737439cde251ae07d56b6a9bc71336706`).
-  Não publicado: não supera o baseline e há licenças a confirmar.
+  Empacotado no APK como `app/src/main/assets/wake/oi_lume_v3.tflite` (issue #90); licenças a
+  confirmar listadas abaixo.
 - Modelo v5 (privado, treinado com voz/mídia do usuário; **não publicar como está**):
   `~/.cache/lume-wakeword/runs/v5/model/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite`
   (60.808 bytes, SHA-256 `d5288c594dbe784f15a76d88510eb27aae36f72255e75e30c60eaebd86525a77`; entrada
@@ -380,11 +380,66 @@ aquecem com piso sintético):**
 
 ## Decisões pendentes
 
-- Runtime no app (LiteRT empacotado × Play services × ONNX não streaming).
-- Hospedagem do modelo (GitHub Release × git).
-- Usar ou não vozes multi-locutor derivadas de `lessac` (licença da base `verificar`) e as RIR do MIT
-  (`verificar`; alternativa: RIR sintética).
+- ~~Runtime no app~~ e ~~hospedagem do modelo~~: decididos na issue #90 (LiteRT 1.4.2 empacotado;
+  modelo no APK/git, abaixo).
+- Licenças confirmadas (pesquisa de fontes): a base `lessac` da `libritts_r` (Blizzard 2013) é só
+  pesquisa/não comercial; o Piper não adiciona licença nem garantia. As RIR do MIT são CC BY 4.0 só por
+  fontes secundárias (a oficial é omissa). Aceitável no app privado/teste interno; para distribuição
+  pública/comercial, retreinar sem `libritts_r`/`lessac` e usar RIR sintética (pyroomacoustics) ou
+  com licença explícita (junto ao retreino da issue #91).
 - Coleta de voz real do usuário (consentimento) para teste e, opcionalmente, fine-tune.
 - v6: incluir hard negatives reais da voz do usuário no treino/validação (com held-out novo),
   reequilibrar background/ruído/TV e critério de seleção de checkpoint; decidir até onde o modelo
   com dados privados fica só no uso pessoal.
+
+## Integração no app (issue #90)
+
+**Decisão do usuário (26/12/2026):** substituir já o "Hey Jarvis" pelo "oi, lume" v3, mesmo abaixo
+do baseline, porque "Hey Jarvis" é ambíguo com a identidade do Lume; o v3 fica marcado como
+**experimental** até um modelo melhor (v5+, issue #91). Na mesma data, o usuário decidiu **remover o
+openWakeWord/Hey Jarvis por completo** (sem rollback por configuração) e, com ele, o KWS sherpa
+(que só existia como alternativa "Hey Jarvis"). O único motor é o microWakeWord.
+
+| Tema | Decisão | Evidência |
+| --- | --- | --- |
+| Motor | `MicroWakeWordDetector` implementa `WakeWordDetector`: PCM16 em blocos de 10 ms → `MicroFrontend` → 3 fatias int8 por inferência (30 ms) → probabilidade uint8 / 255 → média das últimas 5 → limiar 0,5 e refratário 1,5 s (`MwwConfig`). Sem `WakeEngine`: `SherpaVoiceEngineLoader` recebe a fábrica do detector. | [MicroWakeWord.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/MicroWakeWord.kt), [LumePorts.kt](../../app/src/main/java/com/tiago/androidassistant/core/LumePorts.kt) |
+| Front-end | **Port em Kotlin** do *micro_frontend* (TFLite Micro) + kiss_fftr de 16 bits, inteiro e bit a bit, em vez de JNI: sem código nativo próprio nem CMake/NDK no build; a fidelidade é provada por teste (features idênticas ao `pymicro-features` 2.0.2 em todos os frames). | [MicroFrontend.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/MicroFrontend.kt), `MicroFrontendTest` |
+| Runtime | **LiteRT 1.4.2** (`com.google.ai.edge.litert:litert`, Apache-2.0): executa `VAR_HANDLE`/`READ_VARIABLE`/`ASSIGN_VARIABLE` do modelo streaming; `libtensorflowlite_jni.so` ~4,5 MB arm64 / ~6,3 MB x86_64; Java puro, sem dependências. O 2.x (o `ai-edge-litert` 2.5.0 da avaliação) foi descartado no app: exige metadata Kotlin 2.4 (o projeto usa 2.2.21), puxa Guava/coroutines-guava/lifecycle e o acelerador GPU (+3 MB/ABI). Play services LiteRT descartado (depende do GMS, inicialização assíncrona). Não conflita com o ORT 1.28.2 estático do sherpa-onnx (únicos `.so` de inferência: `libsherpa-onnx-jni.so` e `libtensorflowlite_jni.so`). | [libs.versions.toml](../../gradle/libs.versions.toml), [proguard-rules.pro](../../app/proguard-rules.pro) (`-keep org.tensorflow.lite.**`) |
+| Distribuição | Modelo de 60.808 bytes **no APK e no git** (`assets/wake/oi_lume_v3.tflite`), SHA-256 conferido ao carregar (`MicroWakeWordModel`); sem download, sem rede. Removidos o download do openWakeWord (~3,7 MB do GitHub) e do KWS (~6 MB do ModelScope): a 1ª escuta baixa só Whisper + Silero (~104 MB). | [ADR 0012](0012-modelos-e-binarios.md) |
+| Licença | Modelo próprio Apache-2.0; dados de treino só permissivos (CC0/CC BY/Apache) com atribuições CC BY 4.0; **risco confirmado** para distribuição pública/comercial: base `lessac` da voz `libritts_r` é só pesquisa e as RIR do MIT têm CC BY 4.0 só por fontes secundárias (mitigação: retreinar sem elas, RIR sintética). O app é privado (teste interno). | [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md), `licenses/MicroWakeWord-oi-lume-NOTICE.txt`, [ADR 0015](0015-licencas-e-atribuicoes.md) |
+| Alimentação | Mesmo `AudioRecord` 16 kHz mono do fan-out (`AudioCapture`), blocos de 100 ms; `WakeDiagRecorder`/`collect=1` intactos. `wake.conf` ganha `refractory_ms` e `window`; `threshold` aceita 0..2 (acima de 1 desliga o disparo, para coleta); um `wake.conf` antigo continua válido. | [AudioDiagnostics.kt](../../app/src/main/java/com/tiago/androidassistant/core/AudioDiagnostics.kt) |
+| UI | Selo **Experimental** (`LumeBadge`, tom `WARNING`) ao lado de "Ouvindo “oi, Lume”" no estado de espera da tela principal (com conversa o selo de espera some, #83, e o experimental junto); dica "fale perto do celular". Strings "Hey Jarvis" → "oi, Lume". | [docs/design/README.md](../design/README.md), `AssistantPresentation.HeroCopy.experimentalWake` |
+
+**Paridade Kotlin × Python** (`tools/wakeword/golden.py`: `pymicro-features` 2.0.2 +
+`ai-edge-litert` 2.5.0, o caminho do `evaluate.py`), em 6 WAVs TTS Kokoro do conjunto de validação
+(3 positivos, 3 negativos; `app/src/androidTest/assets/wake/`, golden `mww_v3_golden.json`):
+
+- features uint16: **idênticas** em todos os frames (tolerância 0, `MicroFrontendTest`);
+- entradas int8 do modelo: **idênticas** (`MicroWakeWordTest`); scores (média de 5) com |Δ| ≤ 1e-5
+  (ordem de soma de float32); positivos disparam a 0,5 (máx 1,00), negativos "oi, boa noite"/"oi,
+  mãe" não (0,01/0,17) e **"boi lume" dispara a 0,5 (0,58)** — risco conhecido, mantido como teste;
+- LiteRT 1.4.2 no Android × `ai-edge-litert` 2.5.0: `MicroWakeWordDeviceTest` (saída uint8 ±2 LSB e
+  mesmo resultado de disparo). Resultado no emulador: ver o PR.
+
+Diferenças deliberadas da referência: entrada int8 satura em vez do *wrap* do `numpy.astype` (só
+com features > ~26) e o refratário conta amostras (1,5 s = 50 inferências; o `evaluate.py` pula 50
+scores, uma a mais).
+
+**Riscos aceitos (experimental):** recall ~45% a 0,5 na voz real pelo microfone do app (80% perto,
+25–35% a 1 m e com TV); falsos aceites em frases parecidas com "lume" (18 em ~2 min), fala livre (2
+em 3 min) e TV (1 em 10 min). Sem rollback para Hey Jarvis; o caminho de melhoria é retreinar (#91)
+e trocar o asset + SHA-256.
+
+**Verificar no A32 (passos):**
+
+1. Instalar o debug desta branch (`mise run install`, `ANDROID_SERIAL` do A32) e conferir, em
+   `adb logcat -s Assistant`, `microWakeWord "oi, lume" (experimental): limiar 0.5`.
+2. Tela ligada, app aberto: "oi, Lume" a ~30 cm (10×) e a 1 m (10×); anotar disparos; conferir o selo
+   **Experimental** e a dica na tela principal (claro/escuro).
+3. **Sempre ouvindo** ligado, tela apagada (≥ 5 min) e app em segundo plano: 10× "oi, Lume" perto;
+   o painel deve abrir sobre o bloqueio (ADR 0008).
+4. 10 min de TV/conversa sem a wake word: contar falsos disparos (`KWS diag: detecção`).
+5. CPU/bateria: `adb shell top -H -p $(adb shell pidof com.tiago.lume)` em escuta e `dumpsys
+   batterystats` após 30 min de tela apagada; comparar com o histórico do KWS (42% de um núcleo).
+6. Registrar aqui e na issue #90.
+

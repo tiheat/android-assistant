@@ -108,7 +108,7 @@ class AssistantControllerTest {
 
         override fun accept(samples: FloatArray): List<WakeWordDetection> {
             processed += samples.size
-            return if (samples.any { it == WAKE_LEVEL }) listOf(WakeWordDetection("HEY_JARVIS", processed)) else emptyList()
+            return if (samples.any { it == WAKE_LEVEL }) listOf(WakeWordDetection("OI_LUME", processed)) else emptyList()
         }
 
         override fun reset() {

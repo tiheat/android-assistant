@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 
 /**
- * Estado da rede ativa para o download dos modelos (~108 MB). Abstraído para testar a
+ * Estado da rede ativa para o download dos modelos (~104 MB). Abstraído para testar a
  * política sem Android: implementação real consulta `ConnectivityManager.isActiveNetworkMetered`.
  */
 fun interface NetworkStatus {

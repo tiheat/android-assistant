@@ -97,8 +97,8 @@ android {
                 "proguard-rules.pro",
             )
             // Tabela de símbolos nativos no AAB (BUNDLE-METADATA/...debugsymbols) para o Play Console
-            // (ADR 0028). Os .so de sherpa/ORT/Sentry já vêm stripped dos AARs: só o JNI Java do ORT
-            // (libonnxruntime4j_jni.so) contribui (~200 KB, fora do download do aparelho).
+            // (ADR 0028). Os .so de sherpa/LiteRT/Sentry já vêm stripped dos AARs (verificar o tamanho
+            // da tabela depois da troca do openWakeWord pelo LiteRT, ADR 0027).
             ndk {
                 debugSymbolLevel = "SYMBOL_TABLE"
             }
@@ -117,20 +117,11 @@ android {
 
     packaging {
         jniLibs {
-            // ABIs fora do abiFilters. O AAR "static" do sherpa ainda traz um lib/x86/libonnxruntime.so,
-            // que colidiria com o do onnxruntime-android no merge (que acontece antes do filtro de ABI).
+            // ABIs fora do abiFilters (o AAR "static" do sherpa traz lib/x86 e o LiteRT armeabi-v7a).
             excludes += listOf("lib/x86/**", "lib/armeabi-v7a/**")
         }
     }
 
-    testOptions {
-        unitTests.all {
-            // Modelos openWakeWord reais para OpenWakeWordOnnxTest (`mise run oww-models`); sem eles o teste é pulado.
-            it.systemProperty("oww.models", layout.buildDirectory.dir("oww-models").get().asFile.absolutePath)
-            // Opcional: WAV real do usuário (kws_last.wav do device) para o relatório de scores.
-            System.getenv("OWW_USER_WAV")?.let { wav -> it.systemProperty("oww.userWav", wav) }
-        }
-    }
 }
 
 // Assinatura do release (ADR 0019). Keystore e senhas só por variável de ambiente (secrets do CI
@@ -211,11 +202,6 @@ if (System.getenv("SENTRY_AUTH_TOKEN").isNullOrBlank()) {
     }
 }
 
-// Nos testes JVM, o ORT desktop (com nativos de macOS/Linux) substitui o AAR Android.
-configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
-    exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android")
-}
-
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
@@ -233,13 +219,13 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.androidx.datastore.preferences)
     // sherpa-onnx (STT/VAD on-device). Não publicado no Maven Central: AAR do release, variante
-    // com ONNX Runtime 1.28.2 linkado estático no JNI do sherpa (o ORT Java do openWakeWord é
-    // 1.28.0; não exporta libonnxruntime.so, que viria em versão própria 1.28.2 e conflitaria):
+    // com ONNX Runtime 1.28.2 linkado estático no JNI do sherpa (único ORT do APK):
     // https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
     implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"))
-    // openWakeWord (wake word "Hey Jarvis"): os 3 modelos ONNX rodam no ORT Java.
-    implementation(libs.onnxruntime.android)
-    // Sentry: erros, ANR, crashes nativos (sherpa/ORT), tracing e logs. Sem Session Replay (ADR 0018).
+    // Wake word "oi, lume" (microWakeWord, ADR 0027): modelo TFLite streaming no LiteRT (Apache-2.0,
+    // libtensorflowlite_jni.so ~4,5 MB arm64 / ~6,3 MB x86_64; não conflita com o ORT estático do sherpa).
+    implementation(libs.litert)
+    // Sentry: erros, ANR, crashes nativos (sherpa/LiteRT), tracing e logs. Sem Session Replay (ADR 0018).
     implementation(libs.sentry.android.core)
     implementation(libs.sentry.android.ndk)
     debugImplementation(libs.androidx.compose.ui.tooling)
@@ -249,8 +235,6 @@ dependencies {
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
-    // Testes JVM rodam os modelos openWakeWord de verdade (paridade com a referência Python).
-    testImplementation(libs.onnxruntime.jvm)
 
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

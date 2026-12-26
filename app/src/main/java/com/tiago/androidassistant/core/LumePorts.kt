@@ -23,18 +23,7 @@ import com.tiago.androidassistant.audio.vad.SherpaSileroVadEngine
 import com.tiago.androidassistant.audio.vad.VadConfig
 import com.tiago.androidassistant.audio.vad.VoiceActivityDetector
 import com.tiago.androidassistant.audio.stt.WhisperModelFiles
-import com.tiago.androidassistant.audio.wake.KwsModelCatalog
-import com.tiago.androidassistant.audio.wake.KwsModelFiles
-import com.tiago.androidassistant.audio.wake.OnnxOwwInference
-import com.tiago.androidassistant.audio.wake.OpenWakeWordDetector
-import com.tiago.androidassistant.audio.wake.OwwConfig
-import com.tiago.androidassistant.audio.wake.OwwModelCatalog
-import com.tiago.androidassistant.audio.wake.OwwModelFiles
-import com.tiago.androidassistant.audio.wake.OwwModelState
-import com.tiago.androidassistant.audio.wake.OwwModelStore
-import com.tiago.androidassistant.audio.wake.KwsModelState
-import com.tiago.androidassistant.audio.wake.KwsModelStore
-import com.tiago.androidassistant.audio.wake.SherpaKwsWakeWordDetector
+import com.tiago.androidassistant.audio.wake.MwwConfig
 import com.tiago.androidassistant.audio.wake.WakeWordDetector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,7 +33,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -97,19 +85,10 @@ class ModelLoadException(message: String, cause: Throwable? = null) : Exception(
 const val METERED_DOWNLOAD_DEFERRED_MESSAGE =
     "Download dos modelos adiado: aguardando Wi-Fi/rede não medida"
 
-/** Motor da wake word "Hey Jarvis". */
-enum class WakeEngine {
-    /** openWakeWord hey_jarvis (ONNX; padrão do app: reconhece a voz real do usuário). */
-    OPEN_WAKE_WORD,
-
-    /** KWS open-vocabulary do sherpa-onnx (gigaspeech 3.3M); alternativa, só dispara bem com TTS/inglês nativo. */
-    SHERPA_KWS,
-}
-
 /**
- * Modelos e motores on-device por etapa ([VoiceEngineLoader]): baixa os modelos da wake word
- * ([WakeEngine]: openWakeWord ~3,7 MB, padrão; ou KWS sherpa ~6 MB) e Whisper + Silero
- * (~104 MB) com progresso conjunto; cria cada motor fora da main thread.
+ * Modelos e motores on-device por etapa ([VoiceEngineLoader]): a wake word "oi, lume"
+ * (microWakeWord v3, experimental; modelo de 61 KB dentro do APK, sem download) e Whisper +
+ * Silero (~104 MB, baixados com progresso); cria cada motor fora da main thread.
  *
  * A1 (vazamento): a criação nativa não é interrompível. O resultado fica fora do
  * withContext(NonCancellable): se o chamador foi cancelado, a volta para o dispatcher dele
@@ -118,24 +97,13 @@ enum class WakeEngine {
  */
 class SherpaVoiceEngineLoader(
     private val sttModels: ModelStore,
-    private val kwsModels: KwsModelStore,
-    private val keywordsFile: () -> File,
-    private val owwModels: OwwModelStore? = null,
-    private val wakeEngine: WakeEngine = if (owwModels != null) WakeEngine.OPEN_WAKE_WORD else WakeEngine.SHERPA_KWS,
-    /** Lido a cada carga do detector (permite calibrar o limiar sem recompilar). */
-    private val owwConfig: () -> OwwConfig = { OwwConfig() },
-    /** Cada score do openWakeWord (diagnóstico). */
-    private val onWakeScore: ((Float) -> Unit)? = null,
+    /** Lido a cada carga do detector (permite calibrar limiar/refratário sem recompilar). */
+    private val wakeConfig: () -> MwwConfig = { MwwConfig() },
+    /** Criação do detector "oi, lume" (bloqueante, nativo: LiteRT). Trocável nos testes JVM. */
+    private val wakeFactory: (MwwConfig) -> WakeWordDetector,
     private val vadConfig: VadConfig = VadConfig(),
-    private val kwsBytes: Long = KwsModelCatalog.DEFAULT.totalBytes,
-    private val owwBytes: Long = OwwModelCatalog.DEFAULT.totalBytes,
     private val sttBytes: Long = SttModelCatalog.DEFAULT.totalBytes,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    /** Criação dos motores (bloqueante, nativo). Trocáveis nos testes JVM. */
-    private val wakeFactory: (KwsModelFiles) -> WakeWordDetector = { SherpaKwsWakeWordDetector(it, keywordsFile()) },
-    private val owwFactory: (OwwModelFiles, OwwConfig) -> WakeWordDetector = { files, config ->
-        OpenWakeWordDetector(OnnxOwwInference(files, config.numThreads), config, onWakeScore)
-    },
     private val vadFactory: (File) -> VoiceActivityDetector = {
         VoiceActivityDetector(
             SherpaSileroVadEngine(it, vadConfig),
@@ -149,12 +117,6 @@ class SherpaVoiceEngineLoader(
     private val log: (String) -> Unit = {},
 ) : VoiceEngineLoader {
 
-    init {
-        require(wakeEngine != WakeEngine.OPEN_WAKE_WORD || owwModels != null) { "openWakeWord sem OwwModelStore" }
-    }
-
-    private val wakeBytes: Long get() = if (wakeEngine == WakeEngine.OPEN_WAKE_WORD) owwBytes else kwsBytes
-
     // Cargas saudáveis correm em paralelo (VAD e Whisper). O mutex e a geração só
     // coordenam o caminho de reparo quando uma carga nativa falha: quem chega depois
     // espera a reparação e recarrega em vez de relançar a falha antiga.
@@ -164,41 +126,8 @@ class SherpaVoiceEngineLoader(
     }
 
     private val sttGate = ModelSetGate()
-    private val kwsGate = ModelSetGate()
-    private val owwGate = ModelSetGate()
 
-    /** Estado do download dos modelos da wake word escolhida: (baixando?, bytes prontos). */
-    private fun wakeProgress(): Flow<Pair<Boolean, Long>> = when (wakeEngine) {
-        WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).state.map {
-            when (it) {
-                is OwwModelState.Downloading -> true to it.downloadedBytes
-                is OwwModelState.Ready -> false to owwBytes
-                else -> false to 0L
-            }
-        }
-        WakeEngine.SHERPA_KWS -> kwsModels.state.map {
-            when (it) {
-                is KwsModelState.Downloading -> true to it.downloadedBytes
-                is KwsModelState.Ready -> false to kwsBytes
-                else -> false to 0L
-            }
-        }
-    }
-
-    private fun wakeReady(): Boolean = when (wakeEngine) {
-        WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).refresh() is OwwModelState.Ready
-        WakeEngine.SHERPA_KWS -> kwsModels.refresh() is KwsModelState.Ready
-    }
-
-    private suspend fun ensureWakeModels(downloadGuard: (() -> Unit)?) {
-        when (wakeEngine) {
-            WakeEngine.OPEN_WAKE_WORD -> checkNotNull(owwModels).ensureReady(downloadGuard)
-            WakeEngine.SHERPA_KWS -> kwsModels.ensureReady(downloadGuard)
-        }
-    }
-
-    override fun requiresDownload(): Boolean =
-        !wakeReady() || sttModels.refresh() !is ModelState.Ready
+    override fun requiresDownload(): Boolean = sttModels.refresh() !is ModelState.Ready
 
     /** Guard chamado a cada arquivo/bloco: aborta se a rede virar medida no meio do download. */
     private fun meteredGuard(): () -> Unit = {
@@ -208,13 +137,9 @@ class SherpaVoiceEngineLoader(
     }
 
     override suspend fun ensureModels(onProgress: (Float?) -> Unit, downloadMode: ModelDownloadMode) {
-        // O progresso mede só o que falta: conjuntos já no disco não contam.
-        val wakePresent = wakeReady()
-        val sttPresent = sttModels.refresh() is ModelState.Ready
-        val alreadyPresent = (if (wakePresent) wakeBytes else 0L) +
-            (if (sttPresent) sttBytes else 0L)
-        val needsDownload = !wakePresent || !sttPresent
-        // P2-8: restauração automática (boot/sticky/retry) não gasta ~108 MB em rede medida.
+        // O progresso mede só o que falta (a wake word vem no APK).
+        val needsDownload = sttModels.refresh() !is ModelState.Ready
+        // P2-8: restauração automática (boot/sticky/retry) não gasta ~104 MB em rede medida.
         // Modelos já presentes seguem sem rede; o uso manual passa ALLOW_METERED.
         val downloadGuard = if (downloadMode == ModelDownloadMode.UNMETERED_ONLY && needsDownload) {
             meteredGuard().also { it() }
@@ -223,12 +148,9 @@ class SherpaVoiceEngineLoader(
         }
         coroutineScope {
             val progress = launch {
-                combine(wakeProgress(), sttModels.state) { w, s -> downloadProgress(w, s, alreadyPresent) }.collect { p ->
-                    if (p != null) onProgress(p)
-                }
+                sttModels.state.collect { s -> downloadProgress(s)?.let(onProgress) }
             }
             try {
-                ensureWakeModels(downloadGuard)
                 sttModels.ensureReady(downloadGuard)
             } catch (e: CancellationException) {
                 throw e
@@ -241,24 +163,10 @@ class SherpaVoiceEngineLoader(
         onProgress(null)
     }
 
-    override suspend fun loadWake(): WakeWordDetector = when (wakeEngine) {
-        WakeEngine.OPEN_WAKE_WORD -> {
-            val store = checkNotNull(owwModels)
-            withModelRecovery("palavra de ativação (openWakeWord)", owwGate, { store.discardIfCorrupt() }) {
-                val files = models { store.ensureReady() }
-                val config = owwConfig()
-                log("openWakeWord: limiar ${config.threshold}")
-                create("palavra de ativação (openWakeWord)") { owwFactory(files, config) }
-            }
-        }
-        WakeEngine.SHERPA_KWS -> withModelRecovery(
-            "palavra de ativação (KWS)",
-            kwsGate,
-            { kwsModels.discardIfCorrupt() },
-        ) {
-            val files = models { kwsModels.ensureReady() }
-            create("palavra de ativação (KWS)") { wakeFactory(files) }
-        }
+    override suspend fun loadWake(): WakeWordDetector {
+        val config = wakeConfig()
+        log("microWakeWord \"oi, lume\" (experimental): limiar ${config.threshold}, refratário ${config.refractoryMs} ms")
+        return create("palavra de ativação (oi, lume)") { wakeFactory(config) }
     }
 
     override suspend fun loadVad(): VoiceActivityDetector = withModelRecovery(
@@ -335,18 +243,10 @@ class SherpaVoiceEngineLoader(
         return checkNotNull(created)
     }
 
-    /** Fração baixada do que faltava, ou `null` se nada está baixando agora. */
-    private fun downloadProgress(wake: Pair<Boolean, Long>, stt: ModelState, alreadyPresent: Long): Float? {
-        val (wakeDownloading, wakeDone) = wake
-        if (!wakeDownloading && stt !is ModelState.Downloading) return null
-        val sttDone = when (stt) {
-            is ModelState.Downloading -> stt.downloadedBytes
-            is ModelState.Ready -> sttBytes
-            else -> 0L
-        }
-        val toDownload = wakeBytes + sttBytes - alreadyPresent
-        val done = wakeDone + sttDone - alreadyPresent
-        return if (toDownload <= 0) 0f else (done.toFloat() / toDownload).coerceIn(0f, 1f)
+    /** Fração baixada do Whisper + Silero, ou `null` se nada está baixando agora. */
+    private fun downloadProgress(stt: ModelState): Float? {
+        if (stt !is ModelState.Downloading) return null
+        return if (sttBytes <= 0) 0f else (stt.downloadedBytes.toFloat() / sttBytes).coerceIn(0f, 1f)
     }
 }
 

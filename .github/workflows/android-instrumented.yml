@@ -122,11 +122,11 @@ jobs:
           key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
           restore-keys: android-deps-${{ runner.os }}-
 
-      - name: Cache dos modelos de voz (~114 MB)
+      - name: Cache dos modelos de voz (~104 MB)
         uses: actions/cache@v6
         with:
           path: app/build/device-models
-          key: device-models-${{ runner.os }}-${{ hashFiles('mise.toml', 'app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/KwsModelStore.kt') }}
+          key: device-models-${{ runner.os }}-${{ hashFiles('mise.toml', 'app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt') }}
           restore-keys: device-models-${{ runner.os }}-
 
       - name: Baixa dependências nativas e modelos de voz
@@ -239,11 +239,11 @@ jobs:
           key: android-deps-${{ runner.os }}-${{ hashFiles('mise.toml') }}
           restore-keys: android-deps-${{ runner.os }}-
 
-      - name: Cache dos modelos de voz (~114 MB)
+      - name: Cache dos modelos de voz (~104 MB)
         uses: actions/cache@v6
         with:
           path: app/build/device-models
-          key: device-models-${{ runner.os }}-${{ hashFiles('mise.toml', 'app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt', 'app/src/main/java/com/tiago/androidassistant/audio/wake/KwsModelStore.kt') }}
+          key: device-models-${{ runner.os }}-${{ hashFiles('mise.toml', 'app/src/main/java/com/tiago/androidassistant/audio/stt/ModelStore.kt') }}
           restore-keys: device-models-${{ runner.os }}-
 
       - name: Baixa dependências nativas e modelos de voz

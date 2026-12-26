@@ -96,3 +96,24 @@ uso pessoal e não deve ser publicado como está. Resultados e próximos passos 
 (int8, entrada `[1,3,40]` int8, saída `[1,1]` uint8; ~61 KB) e a versão float em
 `tflite_stream_state_internal/`. O v5 (issue #91) segue o mesmo formato e fica em
 `$WW_DATA/runs/v5/` (privado; ver ADR 0027).
+
+## Modelo no app e paridade Kotlin × Python (issue #90)
+
+O app empacota o v3 em `app/src/main/assets/wake/oi_lume_v3.tflite` (SHA-256 em
+`MicroWakeWordModel`). Para trocar de modelo: copie o novo `stream_state_internal_quant.tflite` para
+esse caminho, atualize `MicroWakeWordModel.SHA256`/`BYTES` (e os limiares do `MwwConfig`, se mudarem),
+regenere o golden e rode `mise run check`:
+
+```bash
+# ambiente mínimo (Python 3.11): pymicro-features 2.0.2, ai-edge-litert 2.5.0, numpy, soundfile
+python -I tools/wakeword/golden.py --model app/src/main/assets/wake/oi_lume_v3.tflite \
+  --out app/src/androidTest/assets/wake/mww_v3_golden.json app/src/androidTest/assets/wake/*.wav
+```
+
+`golden.py` roda o mesmo caminho do `evaluate.py` (features do `pymicro-features`, quantização do
+`microwakeword.inference`, LiteRT, média de 5) e grava features, entradas int8, saídas uint8 e scores;
+`MicroFrontendTest`/`MicroWakeWordTest` (JVM) e `MicroWakeWordDeviceTest` (aparelho) comparam o
+Kotlin com ele. Os WAVs de `androidTest/assets/wake/` foram gerados com
+`golden.py --pad 7 --write-padded DIR` a partir de clipes Kokoro do split de validação (ver
+`THIRD_PARTY_NOTICES.md`). Também serve para pontuar WAVs puxados do aparelho
+(`mise run wake-diag-pull`; um pico por arquivo).

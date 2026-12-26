@@ -1,14 +1,28 @@
 # ADR 0004 — Wake word: openWakeWord `hey_jarvis`
 
-- **Status:** validada (Galaxy A32) — decisão sobre manter "Hey Jarvis" ou trocar de wake word `pendente`
+- **Status:** validada (Galaxy A32, histórico) — **substituída** em 26/12/2026 pelo
+  [ADR 0027](0027-wake-word-oi-lume-microwakeword.md): o "Hey Jarvis" (openWakeWord) e o KWS sherpa
+  foram **removidos** do app na issue [#90](https://github.com/tiheat/lume-android-assistant/issues/90);
+  a única wake word é "oi, Lume" (microWakeWord v3, experimental). Este registro fica como histórico.
 - **Registrado em:** 22/12/2026
-- **Evidências:** [OpenWakeWord.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OpenWakeWord.kt),
-  [OwwModelStore.kt](../../app/src/main/java/com/tiago/androidassistant/audio/wake/OwwModelStore.kt),
+- **Evidências (até a issue #90; arquivos removidos, ver o histórico do git):** `OpenWakeWord.kt`,
+  `OwwModelStore.kt`,
   [WakeDiagRecorder.kt](../../app/src/main/java/com/tiago/androidassistant/core/WakeDiagRecorder.kt),
   [AppContainer.kt](../../app/src/main/java/com/tiago/androidassistant/AppContainer.kt),
-  [mise.toml](../../mise.toml), [README — Wake word](../../README.md#wake-word-openwakeword),
+  [mise.toml](../../mise.toml),
   [PR #1](https://github.com/tiheat/lume-android-assistant/pull/1),
   [PR #13](https://github.com/tiheat/lume-android-assistant/pull/13)
+
+## Substituição (issue #90, 26/12/2026)
+
+O usuário decidiu trocar o "Hey Jarvis" (ambíguo com a identidade do Lume) pelo "oi, Lume" e
+**remover o openWakeWord por completo**, sem rollback: motor (`OpenWakeWordDetector`,
+`OnnxOwwInference`), catálogo/download (`OwwModelStore`, `filesDir/models/oww-0.5.1/`), KWS sherpa
+(`SherpaKwsWakeWordDetector`, `KwsModelStore`, `keywords.txt`), `WakeEngine`, ORT Java
+(`onnxruntime-android`/JVM 1.28.0), WAVs `hey_jarvis_*`, `mise run oww-models`/`wake-score` e os
+avisos CC BY-NC-SA 4.0. Os modelos antigos já baixados ficam órfãos em `filesDir/models/oww-0.5.1/`
+e `kws-*` em aparelhos que usaram versões anteriores (não são lidos; somem ao limpar os dados do
+app). Motor novo, paridade, riscos e passos no A32: [ADR 0027](0027-wake-word-oi-lume-microwakeword.md#integração-no-app-issue-90).
 
 ## Contexto
 
@@ -86,7 +100,7 @@ primeiro motor), e por fim **openWakeWord**.
 
 ## Links
 
-- [README — Wake word: openWakeWord](../../README.md#wake-word-openwakeword)
+- [README — Wake word "oi, Lume" (atual)](../../README.md#wake-word-oi-lume-microwakeword-experimental)
 - [README — Escuta sempre ligada](../../README.md#escuta-sempre-ligada)
 - [PR #1 — openWakeWord com diagnóstico e calibração](https://github.com/tiheat/lume-android-assistant/pull/1)
 - [PR #13 — dump de áudio de diagnóstico opt-in (privacidade/armazenamento)](https://github.com/tiheat/lume-android-assistant/pull/13)

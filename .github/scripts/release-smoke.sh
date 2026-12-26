@@ -8,7 +8,7 @@
 # O APK é assinado com a chave de DEBUG (-PreleaseDebugSigning=true, ADR 0019) só para instalar;
 # nunca distribuir.
 # Mesma assinatura do debug: instalado por cima do debug, reaproveita os modelos já semeados
-# (sem baixar ~114 MB). Sem modelos, o app baixa (rede) e o R-03 demora mais.
+# (sem baixar ~104 MB). Sem modelos, o app baixa (rede) e o R-03 demora mais.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 # shellcheck source=e2e-ui.sh
@@ -48,7 +48,7 @@ fi
 libs="$(unzip -Z1 "$APK" 'lib/*' 2>/dev/null)"
 missing=""
 for abi in arm64-v8a x86_64; do
-  for lib in libsherpa-onnx-jni.so libonnxruntime4j_jni.so libonnxruntime.so; do
+  for lib in libsherpa-onnx-jni.so libtensorflowlite_jni.so; do
     grep -qx "lib/$abi/$lib" <<<"$libs" || missing="$missing $abi/$lib"
   done
 done
@@ -98,7 +98,7 @@ if tap_text "$(app_string assistant_start_listening)" 30; then
   if [ "$text" = "$listening" ]; then
     result R-03 PASS "serviço em '$text'"
   elif [[ "$text" == *Microfone* ]]; then
-    # Passe FRACO: os modelos e o openWakeWord (ORT) carregaram, mas o microfone do emulador não
+    # Passe FRACO: os modelos e a wake word "oi, Lume" (LiteRT) carregaram, mas o microfone do emulador não
     # abriu; o sherpa-onnx só é exercido no R-04. No aparelho o esperado é o texto de escuta.
     result R-03 WEAK "motores carregados; microfone indisponível ('$text') — passe fraco, ver R-04"
   else

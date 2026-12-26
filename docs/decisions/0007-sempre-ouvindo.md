@@ -79,5 +79,5 @@ de bateria. Android 14/15 restringem iniciar FGS de microfone pelo background.
 ## Links
 
 - [README — Escuta sempre ligada](../../README.md#escuta-sempre-ligada)
-- [README — Wake word (Permissões)](../../README.md#wake-word-openwakeword)
+- [README — Wake word (Permissões)](../../README.md#wake-word-oi-lume-microwakeword-experimental)
 - [README — Testes de device](../../README.md#testes)

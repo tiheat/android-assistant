@@ -20,6 +20,8 @@ data class HeroCopy(
     val waves: Boolean = false,
     /** Mini ondas se mexem (só enquanto ouve: aguardando a wake word ou capturando o comando). */
     val wavesMoving: Boolean = false,
+    /** Selo "Experimental" ao lado do estado: esperando a wake word "oi, Lume" v3 (ADR 0027). */
+    val experimentalWake: Boolean = false,
 )
 
 /** Cartão de erro da sessão: título do que houve + instrução útil. */
@@ -53,7 +55,7 @@ object AssistantPresentation {
                 if (downloading) R.string.assistant_hint_downloading else R.string.assistant_hint_loading,
             )
         }
-        LumeOrbPhase.LISTEN -> HeroCopy(R.string.assistant_status_listening, R.string.assistant_title_listening, R.string.assistant_hint_listening, waves = true, wavesMoving = true)
+        LumeOrbPhase.LISTEN -> HeroCopy(R.string.assistant_status_listening, R.string.assistant_title_listening, R.string.assistant_hint_listening, waves = true, wavesMoving = true, experimentalWake = true)
         LumeOrbPhase.CAPTURE -> if (status is AssistantState.Confirming) {
             HeroCopy(R.string.assistant_status_confirming, R.string.assistant_title_confirming, R.string.assistant_hint_confirming, waves = true, wavesMoving = true)
         } else {
@@ -98,7 +100,7 @@ object AssistantPresentation {
         !micDenied && (status == AssistantState.Stopped || status is AssistantState.Preparing || status == AssistantState.Listening)
 
     /**
-     * Selo de estado no cabeçalho compacto (com conversa, issue #83): o "Ouvindo 'Hey Jarvis'" de
+     * Selo de estado no cabeçalho compacto (com conversa, issue #83): o "Ouvindo 'oi, Lume'" de
      * espera sai, porque com o chat iniciado ele só repete o orbe. Os outros estados (capturando,
      * confirmando, pensando, falando, erro, permissão, preparando) seguem com o selo. Sem selo, o
      * estado continua anunciado pela descrição do orbe na região viva.

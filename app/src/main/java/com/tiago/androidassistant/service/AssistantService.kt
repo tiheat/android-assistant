@@ -152,7 +152,7 @@ class AssistantService : Service() {
     }
 
     /**
-     * Restauração automática em rede medida com modelos faltando: não baixa ~108 MB sem o
+     * Restauração automática em rede medida com modelos faltando: não baixa ~104 MB sem o
      * usuário ver. Mantém a notificação de espera e tenta de novo com espera crescente
      * (30 s … 10 min); quando o Wi-Fi/rede não medida voltar, baixa e escuta. O usuário pode
      * tocar Iniciar escuta na UI (ALLOW_METERED) quando quiser baixar na rede atual.

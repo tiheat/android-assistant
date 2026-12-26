@@ -18,7 +18,7 @@ sealed interface AssistantState {
      */
     data class Preparing(val progress: Float?) : AssistantState
 
-    /** Microfone aberto, KWS esperando "Hey Jarvis". */
+    /** Microfone aberto, KWS esperando "oi, Lume". */
     data object Listening : AssistantState
 
     /** Wake word ouvida: o VAD está segmentando o comando. [speechDetected] = já há fala. */

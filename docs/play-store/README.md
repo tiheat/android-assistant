@@ -19,7 +19,7 @@ Ordem de upload dos screenshots: 01 → 05.
 
 ## O que cada screenshot mostra
 
-1. **Escuta** – “Diga ‘Hey Jarvis’”: tela principal ouvindo a wake word, com “Sempre ouvindo” ligado.
+1. **Escuta** – “Diga ‘oi, Lume’”: tela principal ouvindo a wake word (selo **Experimental**), com “Sempre ouvindo” ligado.
 2. **Conversa** – pergunta e resposta por voz (“Que horas são em Tóquio?”, dado fictício).
 3. **Aparência** – modo claro/escuro/sistema e os 4 temas (Creme, Maré, Lavanda, Floresta).
 4. **Assistente** – Configurações → Sistema: assistente padrão do Android e painel em tela cheia.
@@ -38,7 +38,7 @@ fictícios. O ícone vem de `ic_launcher_background.xml` + `ic_launcher_foregrou
 - Gráfico de destaque: 1024×500, JPEG ou PNG de 24 bits (sem alfa), ≤ 15 MB.
 - Screenshots de telefone: 2 a 8, JPEG ou PNG 24 bits, 320–3840 px por lado, lado maior no máximo
   2× o menor (9:16 atende; para ser elegível a destaque em mais telas, a Play recomenda ≥ 1080 px).
-- Sem promessa de recurso inexistente: textos limitam-se a wake word “Hey Jarvis”, voz em português,
+- Sem promessa de recurso inexistente: textos limitam-se a wake word “oi, Lume” (experimental), voz em português,
   assistente padrão, temas e voz no aparelho/LiteLLM, que existem no app hoje.
 
 ## Como subir

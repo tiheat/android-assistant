@@ -22,7 +22,7 @@ O serviço só entra em primeiro plano quando o usuário liga **Sempre ouvindo**
 | --- | --- | --- | --- |
 | 1 | 0–7 s | Abrir o Lume | Home do Android e app aberto, “Sempre ouvindo” desligado. |
 | 2 | 7–13 s | Permissão de microfone | Diálogo “Allow Lume to record audio?” (permissão revogada antes). |
-| 3 | 13–18 s | Permissão concedida: “Sempre ouvindo” ligado | A partir de 13,0 s o rótulo muda para “Ouvindo ‘Hey Jarvis’” e aparece “Parar escuta” (antes: “Desligado” e “Carregando a voz”); a legenda 2 cobre esse trecho. O indicador verde de mic aparece no canto da barra de status em alguns quadros, mas a legenda não depende dele. |
+| 3 | 13–18 s | Permissão concedida: “Sempre ouvindo” ligado | A partir de 13,0 s o rótulo muda para “Ouvindo ‘Hey Jarvis’” (vídeo gravado antes da issue #90; hoje o texto é “Ouvindo “oi, Lume”” com o selo Experimental — o comportamento do FGS não mudou) e aparece “Parar escuta” (antes: “Desligado” e “Carregando a voz”); a legenda 2 cobre esse trecho. O indicador verde de mic aparece no canto da barra de status em alguns quadros, mas a legenda não depende dele. |
 | 4 | 18–23,5 s | Notificação persistente do serviço em primeiro plano | Gaveta com a notificação do Lume e o indicador verde de microfone no topo. |
 | 5 | 23,5–30,5 s | O Android lista o Lume em “Apps ativos” | Painel rápido → “1 app is active” → lista com Lume. |
 | 6 | 30,5–35 s | De volta ao app e depois à Home | Home do Android e gaveta com a notificação do Lume ainda ativa. Na Home não há indicador de mic visível; a legenda só afirma a notificação. |
@@ -37,7 +37,7 @@ O serviço só entra em primeiro plano quando o usuário liga **Sempre ouvindo**
 
 Play Console → app Lume → **Política e programas → Conteúdo do app → Permissões de serviço em
 primeiro plano** (*Foreground service permissions*) → declaração de **Microfone**
-(`FOREGROUND_SERVICE_MICROPHONE`): descreva o uso (escuta de wake word “Hey Jarvis” enquanto o usuário
+(`FOREGROUND_SERVICE_MICROPHONE`): descreva o uso (escuta de wake word “oi, Lume” enquanto o usuário
 mantém “Sempre ouvindo” ligado, com notificação persistente e botão Parar) e **anexe o MP4** (ou cole um link
 não listado do vídeo). A Play aceita link de vídeo (YouTube, não listado) ou arquivo; se pedir link,
 suba o MP4 como não listado.

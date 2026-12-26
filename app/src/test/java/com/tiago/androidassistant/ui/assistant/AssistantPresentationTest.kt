@@ -76,6 +76,14 @@ class AssistantPresentationTest {
     }
 
     @Test
+    fun `selo Experimental so na espera da wake word oi Lume`() {
+        assertTrue(AssistantPresentation.hero(AssistantState.Listening).experimentalWake)
+        listOf(AssistantState.Stopped, AssistantState.Thinking, AssistantState.Speaking, AssistantState.Transcribing).forEach {
+            assertFalse("$it", AssistantPresentation.hero(it).experimentalWake)
+        }
+    }
+
+    @Test
     fun `acoes da base por estado`() {
         assertEquals(listOf(MainAction.START), AssistantPresentation.actions(AssistantState.Stopped))
         assertEquals(listOf(MainAction.RETRY), AssistantPresentation.actions(AssistantState.Error("x")))
