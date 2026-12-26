@@ -17,7 +17,7 @@ internal testing saíram com `isMinifyEnabled = false` (sem ofuscação nem enco
 release e o plugin do Sentry ([ADR 0018](0018-sentry.md)) já estavam prontos para o mapping: com
 minify ligado o `release.yml` falha sem `SENTRY_AUTH_TOKEN` ou sem o plugin, e o mapping nunca vai
 para o artifact. Decisão do usuário: ligar o R8 em PR separado, antes da produção. O 0.1.3 saiu sem R8
-(como combinado); o R8 entra no 0.1.4, depois da validação do Whisper no A32.
+(como combinado); o R8 entra no 0.1.4, que vai ao teste interno para a validação do Whisper no A32 (`verificar`: ainda não ocorreu).
 
 ## Decisão
 
